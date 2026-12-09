@@ -5,11 +5,14 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::DirEntryExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::{Block, List, ListItem};
+
+use crate::archive::{self, Archive};
 
 struct Entry {
     name: OsString,
@@ -26,7 +29,8 @@ enum EntryKind {
 }
 
 pub(crate) struct Panel {
-    pub(crate) path: PathBuf,
+    path: PathBuf,
+    mount: Option<Mount>,
     entries: Vec<Entry>,
     marks: HashMap<OsString, u64>,
     cursor: usize,
@@ -34,18 +38,59 @@ pub(crate) struct Panel {
     page_size: usize,
 }
 
+struct Mount {
+    archive: Arc<Archive>,
+    previous: Box<Panel>,
+}
+
 impl Panel {
     pub(crate) fn new(path: PathBuf) -> io::Result<Self> {
         let path = fs::canonicalize(path)?;
         let entries = read_directory(&path)?;
-        Ok(Self {
+        Ok(Self::at(path, entries))
+    }
+
+    fn at(path: PathBuf, entries: Vec<Entry>) -> Self {
+        Self {
             path,
+            mount: None,
             entries,
             marks: HashMap::new(),
             cursor: 0,
             top: 0,
             page_size: 1,
-        })
+        }
+    }
+
+    pub(crate) fn local_directory(&self) -> Option<&Path> {
+        self.mount.is_none().then_some(&self.path)
+    }
+
+    pub(crate) fn archive(&self) -> Option<Arc<Archive>> {
+        self.mount.as_ref().map(|mount| Arc::clone(&mount.archive))
+    }
+
+    pub(crate) fn archive_candidate(&self) -> Option<PathBuf> {
+        let entry = self.entries.get(self.cursor)?;
+        let path = self.path.join(&entry.name);
+        (self.mount.is_none() && entry.kind == EntryKind::Other && archive::is_supported(&path))
+            .then_some(path)
+    }
+
+    pub(crate) fn mount(&mut self, archive: Archive) {
+        let archive = Arc::new(archive);
+        let entries = archive_entries(&archive, Path::new(""));
+        let previous = std::mem::replace(self, Self::at(PathBuf::new(), entries));
+        self.mount = Some(Mount {
+            archive,
+            previous: Box::new(previous),
+        });
+    }
+
+    pub(crate) fn file_to_view(&self) -> Option<PathBuf> {
+        let entry = self.entries.get(self.cursor)?;
+        matches!(entry.kind, EntryKind::Other | EntryKind::Symlink)
+            .then(|| self.path.join(&entry.name))
     }
 
     pub(crate) fn enter(&mut self) -> io::Result<()> {
@@ -62,6 +107,12 @@ impl Panel {
     }
 
     pub(crate) fn parent(&mut self) -> io::Result<()> {
+        if self.path.as_os_str().is_empty()
+            && let Some(mount) = self.mount.take()
+        {
+            *self = *mount.previous;
+            return self.refresh();
+        }
         let Some(parent) = self.path.parent() else {
             return Ok(());
         };
@@ -78,7 +129,11 @@ impl Panel {
     }
 
     fn change_directory(&mut self, path: PathBuf) -> io::Result<()> {
-        let entries = read_directory(&path)?;
+        let entries = if let Some(mount) = &self.mount {
+            archive_entries(&mount.archive, &path)
+        } else {
+            read_directory(&path)?
+        };
         self.path = path;
         self.entries = entries;
         self.cursor = 0;
@@ -88,6 +143,9 @@ impl Panel {
     }
 
     pub(crate) fn refresh(&mut self) -> io::Result<()> {
+        if self.mount.is_some() {
+            return Ok(());
+        }
         let entries = read_directory(&self.path)?;
         let cursor_name = self.entries.get(self.cursor).map(|entry| &entry.name);
         self.cursor = entries
@@ -169,9 +227,16 @@ impl Panel {
         } else {
             Style::default().fg(Color::Gray)
         };
-        let block = Block::bordered()
-            .border_style(border)
-            .title(format!(" {} ", display_path(&self.path)));
+        let title = if let Some(mount) = &self.mount {
+            format!(
+                " {}!/{path} [read-only] ",
+                display_path(mount.archive.path()),
+                path = display_path(&self.path)
+            )
+        } else {
+            format!(" {} ", display_path(&self.path))
+        };
+        let block = Block::bordered().border_style(border).title(title);
         let inner = block.inner(area);
         frame.render_widget(block, area);
         if inner.is_empty() {
@@ -249,6 +314,33 @@ fn read_directory(path: &Path) -> io::Result<Vec<Entry>> {
             inode: entry.ino(),
         });
     }
+    sort_entries(&mut entries);
+    if path.parent().is_some() {
+        entries.insert(0, parent_entry());
+    }
+    Ok(entries)
+}
+
+fn archive_entries(archive: &Archive, path: &Path) -> Vec<Entry> {
+    let mut entries: Vec<_> = archive
+        .list(path)
+        .into_iter()
+        .map(|member| Entry {
+            name: member.name,
+            kind: if member.is_dir {
+                EntryKind::Directory
+            } else {
+                EntryKind::Other
+            },
+            inode: 0,
+        })
+        .collect();
+    sort_entries(&mut entries);
+    entries.insert(0, parent_entry());
+    entries
+}
+
+fn sort_entries(entries: &mut [Entry]) {
     entries.sort_unstable_by(|left, right| {
         let left_is_directory = left.kind == EntryKind::Directory;
         let right_is_directory = right.kind == EntryKind::Directory;
@@ -256,17 +348,14 @@ fn read_directory(path: &Path) -> io::Result<Vec<Entry>> {
             .cmp(&left_is_directory)
             .then_with(|| left.name.cmp(&right.name))
     });
-    if path.parent().is_some() {
-        entries.insert(
-            0,
-            Entry {
-                name: OsString::from(".."),
-                kind: EntryKind::Parent,
-                inode: 0,
-            },
-        );
+}
+
+fn parent_entry() -> Entry {
+    Entry {
+        name: OsString::from(".."),
+        kind: EntryKind::Parent,
+        inode: 0,
     }
-    Ok(entries)
 }
 
 pub(crate) fn display_path(path: &Path) -> String {

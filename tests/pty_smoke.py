@@ -56,11 +56,11 @@ class Terminal:
     def send(self, keys):
         os.write(self.master, keys)
 
-    def wait_for(self, message):
+    def wait_for(self, message, *, absent=None):
         deadline = time.monotonic() + 10
         while True:
             screen = render_screen(self.output)
-            if message in screen:
+            if message in screen and (absent is None or absent not in screen):
                 return
             remaining = deadline - time.monotonic()
             if remaining <= 0 or not select.select([self.master], [], [], remaining)[0]:

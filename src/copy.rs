@@ -8,9 +8,15 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use tempfile::{NamedTempFile, tempdir_in};
+use rustix::fs::{CWD, RenameFlags, renameat_with};
+use tempfile::{NamedTempFile, TempDir, tempdir_in};
 
 use crate::panels::display_path;
+
+#[path = "file_ops.rs"]
+mod file_ops;
+
+pub(crate) use file_ops::{mkdir, start_delete, start_move};
 
 const CHUNK_SIZE: usize = 128 * 1024;
 
@@ -44,6 +50,25 @@ pub(crate) struct Job {
 }
 
 pub(crate) fn start(sources: Vec<PathBuf>, destination: PathBuf) -> io::Result<Job> {
+    start_job("farma-copy", move |worker| {
+        worker.copy_selection(&sources, &destination)
+    })
+}
+
+pub(crate) fn start_prepared(
+    destination: PathBuf,
+    prepare: impl FnOnce(&AtomicBool) -> io::Result<(Vec<PathBuf>, TempDir)> + Send + 'static,
+) -> io::Result<Job> {
+    start_job("farma-copy", move |worker| {
+        let (sources, _scratch) = prepare(&worker.cancel)?;
+        worker.copy_selection(&sources, &destination)
+    })
+}
+
+fn start_job(
+    name: &str,
+    work: impl FnOnce(&mut Worker) -> io::Result<()> + Send + 'static,
+) -> io::Result<Job> {
     let cancel = Arc::new(AtomicBool::new(false));
     let bytes = Arc::new(AtomicU64::new(0));
     let (send, events) = mpsc::sync_channel(2);
@@ -55,13 +80,12 @@ pub(crate) fn start(sources: Vec<PathBuf>, destination: PathBuf) -> io::Result<J
         report: Report::default(),
     };
     let thread = thread::Builder::new()
-        .name("farma-copy".to_owned())
+        .name(name.to_owned())
         .spawn(move || {
-            if let Err(error) = worker.copy_selection(&sources, &destination) {
-                worker
-                    .report
-                    .errors
-                    .push(format!("{}: {error}", display_path(&destination)));
+            if let Err(error) = work(&mut worker)
+                && !(worker.cancelled() && error.kind() == io::ErrorKind::Interrupted)
+            {
+                worker.report.errors.push(error.to_string());
             }
             worker.report.cancelled = worker.cancel.load(Ordering::Relaxed);
             let _ = worker.send.send(Event::Finished(worker.report));
@@ -89,7 +113,10 @@ impl Worker {
 
     fn check_cancel(&self) -> io::Result<()> {
         if self.cancelled() {
-            return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "operation cancelled",
+            ));
         }
         Ok(())
     }
@@ -224,7 +251,7 @@ impl Worker {
         original: &Metadata,
         parent: &Metadata,
         existing: Option<&Metadata>,
-    ) -> io::Result<()> {
+    ) -> io::Result<Metadata> {
         self.check_publish(target, parent, existing)?;
         let mut input = OpenOptions::new()
             .read(true)
@@ -239,14 +266,14 @@ impl Worker {
         check_same_version(original, &input.metadata()?)?;
         check_same_version(original, &fs::symlink_metadata(source)?)?;
         self.check_publish(target, parent, existing)?;
-        if existing.is_some() {
-            staged.persist(target).map_err(|error| error.error)?;
+        let published = if existing.is_some() {
+            staged.persist(target).map_err(|error| error.error)?
         } else {
             staged
                 .persist_noclobber(target)
-                .map_err(|error| error.error)?;
-        }
-        Ok(())
+                .map_err(|error| error.error)?
+        };
+        published.metadata()
     }
 
     fn stage_file(
@@ -284,19 +311,21 @@ impl Worker {
         original: &Metadata,
         parent: &Metadata,
         existing: Option<&Metadata>,
-    ) -> io::Result<()> {
+    ) -> io::Result<Metadata> {
         let link = fs::read_link(source)?;
         check_same_version(original, &fs::symlink_metadata(source)?)?;
         self.check_publish(target, parent, existing)?;
+        let scratch = tempdir_in(target.parent().expect("target parent"))?;
+        let staged = scratch.path().join("link");
+        symlink(link, &staged)?;
+        let copied = fs::symlink_metadata(&staged)?;
+        self.check_publish(target, parent, existing)?;
         if existing.is_some() {
-            let scratch = tempdir_in(target.parent().expect("target parent"))?;
-            let staged = scratch.path().join("link");
-            symlink(link, &staged)?;
-            self.check_publish(target, parent, existing)?;
-            fs::rename(staged, target)
+            fs::rename(staged, target)?;
         } else {
-            symlink(link, target)
+            renameat_with(CWD, staged, CWD, target, RenameFlags::NOREPLACE)?;
         }
+        Ok(copied)
     }
 
     fn copy_directory(

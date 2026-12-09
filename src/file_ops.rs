@@ -1,0 +1,564 @@
+use std::ffi::{OsStr, OsString};
+use std::fs::{self, File};
+use std::io;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+
+use rustix::fd::AsFd;
+use rustix::fs::{
+    AtFlags, Dir, FileType, Mode, OFlags, RenameFlags, Stat, fstat, llistxattr_query, mkdirat,
+    open, openat, renameat, renameat_with, statat, unlinkat,
+};
+use rustix::io::Errno;
+
+use super::{Job, Worker, metadata_if_exists, start_job};
+use crate::panels::display_path;
+
+pub(crate) fn mkdir(parent: &Path, name: &OsStr) -> io::Result<()> {
+    validate_leaf(name)?;
+    mkdirat(open_directory(parent)?, name, Mode::from_raw_mode(0o777))?;
+    Ok(())
+}
+
+pub(crate) fn start_move(
+    sources: Vec<PathBuf>,
+    destination: PathBuf,
+    rename_to: Option<OsString>,
+) -> io::Result<Job> {
+    if let Some(name) = &rename_to {
+        validate_leaf(name)?;
+        if sources.len() != 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "select one entry to rename",
+            ));
+        }
+    }
+    start_job("farma-move", move |worker| {
+        worker.move_selection(&sources, &destination, rename_to.as_deref())
+    })
+}
+
+pub(crate) fn start_delete(sources: Vec<PathBuf>) -> io::Result<Job> {
+    start_job("farma-delete", move |worker| {
+        for source in &sources {
+            worker.check_cancel()?;
+            let result = (|| {
+                let (parent, name) = open_parent(source)?;
+                let entry = stat_entry(&parent, name)?;
+                let parent_stat = fstat(&parent)?;
+                worker.delete_entry(&parent, name, &entry, &parent_stat, 0)
+            })();
+            worker.record_operation_error(source, result);
+        }
+        Ok(())
+    })
+}
+
+fn validate_leaf(name: &OsStr) -> io::Result<()> {
+    if name.is_empty() || name == "." || name == ".." || name.as_bytes().contains(&b'/') {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "enter a single file or directory name",
+        ));
+    }
+    Ok(())
+}
+
+fn open_directory(path: &Path) -> io::Result<File> {
+    Ok(File::from(open(
+        path,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?))
+}
+
+fn open_parent(path: &Path) -> io::Result<(File, &OsStr)> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::other("missing parent directory"))?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::other("missing file name"))?;
+    validate_leaf(name)?;
+    Ok((open_directory(parent)?, name))
+}
+
+fn stat_entry(parent: impl AsFd, name: impl AsRef<Path>) -> io::Result<Stat> {
+    Ok(statat(parent, name.as_ref(), AtFlags::SYMLINK_NOFOLLOW)?)
+}
+
+fn optional_stat(parent: impl AsFd, name: impl AsRef<Path>) -> io::Result<Option<Stat>> {
+    match statat(parent, name.as_ref(), AtFlags::SYMLINK_NOFOLLOW) {
+        Ok(stat) => Ok(Some(stat)),
+        Err(Errno::NOENT) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn same_entry(left: &Stat, right: &Stat) -> bool {
+    left.st_dev == right.st_dev && left.st_ino == right.st_ino
+}
+
+fn same_version(left: &Stat, right: &Stat) -> bool {
+    same_entry(left, right)
+        && left.st_mode == right.st_mode
+        && left.st_size == right.st_size
+        && (left.st_mtime, left.st_mtime_nsec) == (right.st_mtime, right.st_mtime_nsec)
+        && (left.st_ctime, left.st_ctime_nsec) == (right.st_ctime, right.st_ctime_nsec)
+}
+
+fn same_destination(before: Option<&Stat>, now: Option<&Stat>) -> bool {
+    match (before, now) {
+        (Some(before), Some(now)) => same_version(before, now),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+fn matches_metadata(stat: &Stat, metadata: &fs::Metadata) -> bool {
+    i128::from(stat.st_dev) == i128::from(metadata.dev())
+        && stat.st_ino == metadata.ino()
+        && u64::from(stat.st_mode) == u64::from(metadata.mode())
+        && i128::from(stat.st_size) == i128::from(metadata.len())
+        && i128::from(stat.st_mtime) == i128::from(metadata.mtime())
+        && i128::from(stat.st_mtime_nsec) == i128::from(metadata.mtime_nsec())
+        && i128::from(stat.st_ctime) == i128::from(metadata.ctime())
+        && i128::from(stat.st_ctime_nsec) == i128::from(metadata.ctime_nsec())
+}
+
+fn is_case_alias(parent: &File, name: &OsStr) -> io::Result<bool> {
+    for entry in Dir::read_from(parent)? {
+        if entry?.file_name().to_bytes() == name.as_bytes() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+impl Worker {
+    fn move_selection(
+        &mut self,
+        sources: &[PathBuf],
+        destination: &Path,
+        rename_to: Option<&OsStr>,
+    ) -> io::Result<()> {
+        let destination = destination.canonicalize()?;
+        let directory = open_directory(&destination)?;
+        for source in sources {
+            self.check_cancel()?;
+            let result = self.move_entry(source, &destination, &directory, rename_to);
+            self.record_operation_error(source, result);
+        }
+        Ok(())
+    }
+
+    fn move_entry(
+        &mut self,
+        source: &Path,
+        destination: &Path,
+        directory: &File,
+        rename_to: Option<&OsStr>,
+    ) -> io::Result<()> {
+        let (parent, name) = open_parent(source)?;
+        let target_name = rename_to.unwrap_or(name);
+        let original = stat_entry(&parent, name)?;
+        let existing = optional_stat(directory, target_name)?;
+        let target = destination.join(target_name);
+        if let Some(existing) = &existing {
+            if same_entry(&original, existing) {
+                if name != target_name
+                    && same_entry(&fstat(&parent)?, &fstat(directory)?)
+                    && is_case_alias(directory, target_name)?
+                {
+                    self.check_cancel()?;
+                    if !same_version(&original, &stat_entry(&parent, name)?)
+                        || !same_version(existing, &stat_entry(directory, target_name)?)
+                    {
+                        return Err(io::Error::other("entry changed before rename"));
+                    }
+                    renameat(&parent, name, directory, target_name)?;
+                    self.report.copied += 1;
+                    return Ok(());
+                }
+                return Err(io::Error::other(
+                    "source and destination are the same entry",
+                ));
+            }
+            let source_is_dir = FileType::from_raw_mode(original.st_mode) == FileType::Directory;
+            if source_is_dir != (FileType::from_raw_mode(existing.st_mode) == FileType::Directory) {
+                return Err(io::Error::other(
+                    "cannot replace a directory with a file or vice versa",
+                ));
+            }
+            if !self.resolve_conflict(&target)? {
+                self.report.skipped += 1;
+                return Ok(());
+            }
+        }
+        self.check_cancel()?;
+        if !same_version(&original, &stat_entry(&parent, name)?) {
+            return Err(io::Error::other("source changed before move"));
+        }
+        if !same_destination(
+            existing.as_ref(),
+            optional_stat(directory, target_name)?.as_ref(),
+        ) {
+            return Err(io::Error::other("destination changed before move"));
+        }
+        let result = if existing.is_some() {
+            renameat(&parent, name, directory, target_name)
+        } else {
+            renameat_with(
+                &parent,
+                name,
+                directory,
+                target_name,
+                RenameFlags::NOREPLACE,
+            )
+        };
+        if result == Err(Errno::XDEV) {
+            self.move_across_device(
+                source,
+                &target,
+                &original,
+                existing.as_ref(),
+                (&parent, name),
+                directory,
+            )?;
+        } else {
+            result?;
+        }
+        self.report.copied += 1;
+        Ok(())
+    }
+
+    fn move_across_device(
+        &mut self,
+        source: &Path,
+        target: &Path,
+        original: &Stat,
+        existing: Option<&Stat>,
+        (parent, name): (&File, &OsStr),
+        destination: &File,
+    ) -> io::Result<()> {
+        let kind = FileType::from_raw_mode(original.st_mode);
+        if !matches!(kind, FileType::RegularFile | FileType::Symlink) {
+            return Err(io::Error::other(
+                "cross-filesystem moves support regular files and symlinks. Source retained",
+            ));
+        }
+        let sparse = kind == FileType::RegularFile
+            && original.st_blocks.saturating_mul(512) < original.st_size;
+        if original.st_nlink > 1
+            || sparse
+            || original.st_mode & 0o7000 != 0
+            || has_extended_attributes(source)?
+        {
+            return Err(io::Error::other(
+                "cross-filesystem move cannot preserve this entry's layout or attributes. Source retained",
+            ));
+        }
+        let target_parent = fs::metadata(target.parent().expect("move destination has parent"))?;
+        let target_before = metadata_if_exists(target)?;
+        let source_before = fs::symlink_metadata(source)?;
+        if !matches_metadata(original, &source_before) {
+            return Err(io::Error::other("source changed before move"));
+        }
+        let target_matches = match (existing, target_before.as_ref()) {
+            (Some(before), Some(now)) => matches_metadata(before, now),
+            (None, None) => true,
+            _ => false,
+        };
+        let destination = fstat(destination)?;
+        if !target_matches || !matches_metadata(&destination, &target_parent) {
+            return Err(io::Error::other("destination changed before move"));
+        }
+        let published = if kind == FileType::Symlink {
+            self.copy_symlink(
+                source,
+                target,
+                &source_before,
+                &target_parent,
+                target_before.as_ref(),
+            )?
+        } else {
+            self.copy_file(
+                source,
+                target,
+                &source_before,
+                &target_parent,
+                target_before.as_ref(),
+            )?
+        };
+        if self.cancelled() {
+            return Err(io::Error::other(
+                "copied, source retained after cancellation",
+            ));
+        }
+        if !stat_entry(parent, name).is_ok_and(|now| same_version(original, &now)) {
+            return Err(io::Error::other(
+                "copied, source retained because it changed",
+            ));
+        }
+        let copied = fs::symlink_metadata(target)
+            .map_err(|error| io::Error::other(format!("copied, source retained: {error}")))?;
+        if !super::same_entry(&published, &copied)
+            || published.len() != copied.len()
+            || published.mode() != copied.mode()
+            || published.modified()? != copied.modified()?
+        {
+            return Err(io::Error::other(
+                "copied, source retained because the destination changed",
+            ));
+        }
+        if (original.st_uid, original.st_gid) != (copied.uid(), copied.gid()) {
+            return Err(io::Error::other(
+                "copied, source retained because its owner or group differs",
+            ));
+        }
+        unlinkat(parent, name, AtFlags::empty())
+            .map_err(|error| io::Error::other(format!("copied, source retained: {error}")))?;
+        Ok(())
+    }
+
+    fn delete_entry(
+        &mut self,
+        parent: &File,
+        name: &OsStr,
+        original: &Stat,
+        selected_parent: &Stat,
+        depth: usize,
+    ) -> io::Result<()> {
+        self.check_cancel()?;
+        if depth >= 128 {
+            return Err(io::Error::other("directory nesting limit reached"));
+        }
+        if original.st_dev != selected_parent.st_dev {
+            return Err(io::Error::other("refusing to delete across a mount"));
+        }
+        let directory = FileType::from_raw_mode(original.st_mode) == FileType::Directory;
+        let flags = if directory {
+            let child = open_delete_directory(parent, name)?;
+            if !same_entry(&fstat(&child)?, original) {
+                return Err(io::Error::other("directory changed before delete"));
+            }
+            for entry in Dir::read_from(&child)? {
+                self.check_cancel()?;
+                let entry = entry?;
+                let name = OsStr::from_bytes(entry.file_name().to_bytes());
+                if name == "." || name == ".." {
+                    continue;
+                }
+                let stat = stat_entry(&child, name)?;
+                if stat.st_ino != entry.ino() {
+                    return Err(io::Error::other("directory entry changed before delete"));
+                }
+                self.delete_entry(&child, name, &stat, original, depth + 1)
+                    .map_err(|error| {
+                        io::Error::new(
+                            error.kind(),
+                            format!("{}: {error}", display_path(Path::new(name))),
+                        )
+                    })?;
+            }
+            AtFlags::REMOVEDIR
+        } else {
+            AtFlags::empty()
+        };
+        self.check_cancel()?;
+        if !same_entry(original, &stat_entry(parent, name)?) {
+            return Err(io::Error::other("entry changed before delete"));
+        }
+        unlinkat(parent, name, flags)?;
+        self.report.copied += 1;
+        Ok(())
+    }
+
+    fn record_operation_error(&mut self, source: &Path, result: io::Result<()>) {
+        if let Err(error) = result
+            && !(self.cancelled() && error.kind() == io::ErrorKind::Interrupted)
+        {
+            self.report
+                .errors
+                .push(format!("{}: {error}", display_path(source)));
+        }
+    }
+}
+
+fn open_delete_directory(parent: &File, name: &OsStr) -> io::Result<File> {
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    #[cfg(target_os = "linux")]
+    {
+        use rustix::fs::{ResolveFlags, openat2};
+        match openat2(parent, name, flags, Mode::empty(), ResolveFlags::NO_XDEV) {
+            Ok(dir) => return Ok(File::from(dir)),
+            Err(Errno::NOSYS) => {}
+            Err(Errno::XDEV) => return Err(io::Error::other("refusing to delete across a mount")),
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(File::from(openat(parent, name, flags, Mode::empty())?))
+}
+
+fn has_extended_attributes(path: &Path) -> io::Result<bool> {
+    match llistxattr_query(path) {
+        Ok(size) => Ok(size != 0),
+        Err(Errno::NOTSUP) => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::copy::{Decision, Event, Report};
+    use std::os::unix::fs::symlink;
+    use std::time::Duration;
+
+    fn finish(job: Job) -> Report {
+        let Event::Finished(report) = job.events.recv_timeout(Duration::from_secs(5)).unwrap()
+        else {
+            panic!("expected job to finish");
+        };
+        job.thread.join().unwrap();
+        report
+    }
+
+    #[test]
+    fn move_does_not_replace_a_changed_collision_target() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let source = directory.path().join("old");
+        let target = directory.path().join("new");
+        fs::write(&source, b"source")?;
+        fs::write(&target, b"before")?;
+        let job = start_move(
+            vec![source.clone()],
+            directory.path().to_owned(),
+            Some("new".into()),
+        )?;
+        let Event::Conflict { respond, .. } =
+            job.events.recv_timeout(Duration::from_secs(5)).unwrap()
+        else {
+            panic!("expected collision");
+        };
+        fs::write(&target, b"existing file changed")?;
+        respond.send(Decision::Overwrite).unwrap();
+        let report = finish(job);
+        assert_eq!(report.copied, 0);
+        assert_eq!(report.errors.len(), 1);
+        assert_eq!(fs::read(&source)?, b"source");
+        assert_eq!(fs::read(&target)?, b"existing file changed");
+
+        fs::remove_file(&target)?;
+        let report = finish(start_move(
+            vec![source.clone()],
+            directory.path().to_owned(),
+            Some("new".into()),
+        )?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_eq!(report.copied, 1);
+        assert_eq!(fs::read(&target)?, b"source");
+        assert!(!source.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn mkdir_validates_leaf_and_never_replaces_existing_entry() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        for name in [
+            "",
+            ".",
+            "..",
+            "../outside",
+            "/absolute",
+            "nested/name",
+            "trailing/",
+        ] {
+            assert_eq!(
+                mkdir(directory.path(), OsStr::new(name))
+                    .unwrap_err()
+                    .kind(),
+                io::ErrorKind::InvalidInput,
+            );
+        }
+        mkdir(directory.path(), OsStr::new("new dir"))?;
+        assert_eq!(
+            mkdir(directory.path(), OsStr::new("new dir"))
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::AlreadyExists,
+        );
+        assert!(directory.path().join("new dir").is_dir());
+        Ok(())
+    }
+
+    #[test]
+    fn rename_with_only_case_changed_updates_the_directory_entry() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let source = directory.path().join("lower");
+        fs::write(&source, b"original")?;
+        let report = finish(start_move(
+            vec![source],
+            directory.path().to_owned(),
+            Some("LOWER".into()),
+        )?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_eq!(report.copied, 1);
+        assert_eq!(
+            fs::read_dir(directory.path())?.next().unwrap()?.file_name(),
+            "LOWER"
+        );
+        assert_eq!(fs::read(directory.path().join("LOWER"))?, b"original");
+        Ok(())
+    }
+
+    #[test]
+    fn delete_unlinks_symlinks_and_accounts_for_removed_entries() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let source = directory.path().join("tree");
+        let outside = directory.path().join("outside");
+        fs::create_dir_all(source.join("nested"))?;
+        fs::create_dir(&outside)?;
+        fs::write(outside.join("keep"), b"original")?;
+        fs::write(source.join("nested/file"), b"delete")?;
+        symlink(&outside, source.join("link"))?;
+        let report = finish(start_delete(vec![source.clone()])?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_eq!(report.copied, 4);
+        assert!(!source.exists());
+        assert_eq!(fs::read(outside.join("keep"))?, b"original");
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn cross_device_move_retains_unsupported_directory() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let Ok(destination) = tempfile::tempdir_in("/dev/shm") else {
+            return Ok(());
+        };
+        if fs::metadata(directory.path())?.dev() == fs::metadata(destination.path())?.dev() {
+            return Ok(());
+        }
+        let file = directory.path().join("file");
+        fs::write(&file, b"contents")?;
+        let source = directory.path().join("tree");
+        fs::create_dir(&source)?;
+        fs::write(source.join("keep"), b"contents")?;
+        let report = finish(start_move(
+            vec![file.clone(), source.clone()],
+            destination.path().to_owned(),
+            None,
+        )?);
+        assert_eq!(report.copied, 1);
+        assert_eq!(report.errors.len(), 1);
+        assert!(report.errors[0].contains("Source retained"));
+        assert_eq!(fs::read(destination.path().join("file"))?, b"contents");
+        assert!(!file.exists());
+        assert!(!destination.path().join("tree").exists());
+        assert_eq!(fs::read(source.join("keep"))?, b"contents");
+        Ok(())
+    }
+}

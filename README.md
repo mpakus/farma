@@ -2,7 +2,7 @@
 
 Build a terminal file manager around Far’s two-panel workflow. A user should be able to select files in one panel, copy them to the other, enter an archive, preview a member, and open a source file in an editor with highlighting and completion. The same commands should work over SSH and in a local terminal. A graphical terminal can additionally display image, document and video thumbnails.
 
-## Run the first milestone
+## Run Farma
 
 Run this in a macOS or Linux terminal with stable Rust.
 
@@ -12,7 +12,17 @@ rtk cargo run --locked -- /path/to/left /path/to/right
 
 Both paths default to the current directory. Tab switches panels. Use the arrows, Home, End, and Page Up/Down to move, Enter to open a directory, and Backspace to go to its parent. Space toggles a mark, and Insert toggles and advances. F5 copies the marked items or the current entry to the other panel. Press Enter to confirm, then use O to replace or merge, S to skip, or Escape to cancel if a destination exists.
 
-A copy runs in the background, so you can browse while it runs. Press Escape to stop it. An overwrite leaves the original file in place until the replacement is complete. Entries already copied before cancellation stay in the destination. The copy preserves symlinks as links and regular file modes and modification times. F10 or Q exits. The first milestone runs one copy job at a time and lists each directory synchronously.
+| Key | Action |
+| --- | --- |
+| F3 | View the current file. F4 or X toggles text and hex. Arrow keys, Page Up/Down, Home and End navigate the view. Esc or F3 returns to the panels. |
+| F6 | Move the marked entries or current item to the other panel. Shift+F6 or R renames a single selected item in place. |
+| F7 | Create a directory in the active panel. |
+| F8 | Permanently delete selected entries and directory contents. Press Y at the confirmation to proceed. |
+| Enter on ZIP, TAR, TAR.GZ or TGZ | Browse a read-only archive. Use F3 to view a member and F5 to extract selected entries to the other panel. Backspace at the archive root restores the original panel. |
+| Esc | Back out of a dialog or cancel the active file operation. |
+| F10 or Q | Exit. |
+
+File jobs run one at a time in the background. A staged overwrite keeps the original file in place until the replacement is complete. Cancellation preserves entries already copied, moved or deleted. Same-filesystem moves use rename, while cross-filesystem moves support regular files and symlinks whose metadata can be preserved. A directory on a different filesystem stays in place with an error. Directory listings are synchronous.
 
 Run the unit tests and terminal smoke test from the project root.
 
@@ -20,6 +30,7 @@ Run the unit tests and terminal smoke test from the project root.
 rtk cargo test --locked
 rtk cargo build --locked
 rtk proxy python3 tests/pty_smoke.py
+rtk proxy python3 tests/pty_milestone2.py
 ```
 
 ## Rewrite design
