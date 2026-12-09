@@ -2,6 +2,18 @@
 
 An extension is a trusted, explicitly installed executable plus a manifest. It can implement an editor service, a virtual file provider, a previewer or a command. Run it on demand over stdio. This lets a colorizer stay warm while an editor is open and allows a crashed decoder to be restarted without losing the host’s buffers. An executable runs with the user’s OS permissions. Capability declarations control host routing and brokered access. OS sandboxing would require additional platform-specific enforcement.
 
+## Editor plugins in Farma
+
+Farma starts with a bundled Tree-sitter Rust colorizer and buffer-word completion. For language-server completion in Rust files, point `FARMA_LSP` at an absolute executable such as rust-analyzer. Provide extra arguments as a JSON string array in `FARMA_LSP_ARGS`. The adapter synchronizes the open UTF-8 buffer, translates LSP positions to byte ranges, and applies an accepted completion as one undo step. Buffer-word completion remains available when the server is missing, incompatible or slow.
+
+An external colorizer can be set with `FARMA_HIGHLIGHTER` and optional `FARMA_HIGHLIGHTER_ARGS` using the same path and argument conventions. The editor starts the explicitly configured program for a bounded request. Each frame is a four-byte big-endian length followed by UTF-8 JSON. Stdout is reserved for replies.
+
+1. The host sends `{"method":"hello","major":1}`. Reply with `{"major":1}`.
+2. The host sends an `editor.highlight` request with `revision`, `path`, `text`, `start_byte` and `end_byte`. Return the same revision and a `spans` array.
+3. Each span supplies `start_byte`, `end_byte` and a `kind` of `comment`, `string`, `keyword`, `type`, `number` or `function`. The offsets are half-open UTF-8 byte ranges. The editor checks the boundary and revision before applying a span.
+
+Bundled highlighting accepts buffers up to 2 MiB. External highlighting and LSP completion accept snapshots up to 256 KiB. The [test colorizer](../tests/highlight_fixture.py) implements this protocol. The manifest and unified provider API below describe subsequent work.
+
 ## Discovery and wire contract
 
 Discover manifests in the installed bundle and the user’s configured plugin directory. Ignore executables or manifests that happen to be in the browsed directory. Read manifests without starting processes. Match declared roles, language IDs, media types and a bounded content prefix. Prefer a user override, then a matching installed provider in configured order. Record the selected provider in diagnostics. Validate executable paths relative to their installation.

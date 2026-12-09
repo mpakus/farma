@@ -15,6 +15,7 @@ Both paths default to the current directory. Tab switches panels. Use the arrows
 | Key | Action |
 | --- | --- |
 | F3 | View the current file. F4 or X toggles text and hex. Arrow keys, Page Up/Down, Home and End navigate the view. Esc or F3 returns to the panels. |
+| F4 | Edit the current local text file. F2 saves, F12 saves to a new path, and Esc returns to the panels. |
 | F6 | Move the marked entries or current item to the other panel. Shift+F6 or R renames a single selected item in place. |
 | F7 | Create a directory in the active panel. |
 | F8 | Permanently delete selected entries and directory contents. Press Y at the confirmation to proceed. |
@@ -24,6 +25,20 @@ Both paths default to the current directory. Tab switches panels. Use the arrows
 
 File jobs run one at a time in the background. A staged overwrite keeps the original file in place until the replacement is complete. Cancellation preserves entries already copied, moved or deleted. Same-filesystem moves use rename, while cross-filesystem moves support regular files and symlinks whose metadata can be preserved. A directory on a different filesystem stays in place with an error. Directory listings are synchronous.
 
+## Edit text
+
+Use Ctrl+Z and Ctrl+Y for undo and redo. Ctrl+F searches for literal text, F3 finds the next match, and Ctrl+R replaces a match. Shift+arrow keys extend a selection. Ctrl+N or Ctrl+Space opens completion. The built-in colorizer highlights Rust, and the editor can complete words from the buffer without a server.
+
+The editor preserves UTF-8 and BOM-marked UTF-16, including the original BOM and existing line endings. It caps editable files at 8 MiB and offers F3 for other inputs. F2 stages a replacement and checks whether the destination changed. Use F12 to save a new copy while keeping the original, or use the explicit overwrite or reload choice when a save conflict is shown.
+
+Plugins are opt-in. Set `FARMA_LSP` to an absolute language-server executable path. If you installed rust-analyzer with rustup, use the toolchain’s executable.
+
+```sh
+FARMA_LSP="$(rtk proxy rustup which rust-analyzer)" rtk cargo run --locked -- /path/to/project/src
+```
+
+Use `FARMA_LSP_ARGS` for an optional JSON array of arguments. `FARMA_HIGHLIGHTER` and `FARMA_HIGHLIGHTER_ARGS` configure an external colorizer. [Editor plugin protocol](docs/plugins.md#editor-plugins-in-farma)
+
 Run the unit tests and terminal smoke test from the project root.
 
 ```sh
@@ -31,7 +46,10 @@ rtk cargo test --locked
 rtk cargo build --locked
 rtk proxy python3 tests/pty_smoke.py
 rtk proxy python3 tests/pty_milestone2.py
+rtk proxy python3 tests/pty_editor.py
 ```
+
+To include the real language-server check, pass `--rust-analyzer "$(rtk proxy rustup which rust-analyzer)"` to `tests/pty_editor.py`.
 
 ## Rewrite design
 

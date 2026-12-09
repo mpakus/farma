@@ -1,0 +1,497 @@
+mod lsp;
+mod syntax;
+mod wire;
+
+use std::env;
+use std::fmt::Write as _;
+use std::io;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use serde::Deserialize;
+use serde_json::json;
+
+const MAX_PLUGIN_TEXT: usize = 256 * 1024;
+const MAX_EDITOR_TEXT: usize = 2 * 1024 * 1024;
+const MAX_ITEMS: usize = 32;
+const MAX_SPANS: usize = 4096;
+
+#[derive(Clone, Copy, Deserialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum HighlightKind {
+    Comment,
+    String,
+    Keyword,
+    Type,
+    Number,
+    Function,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Highlight {
+    pub range: Range<usize>,
+    pub kind: HighlightKind,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Completion {
+    pub label: String,
+    pub insert: String,
+    pub range: Range<usize>,
+}
+
+pub(crate) struct CompletionReply {
+    pub revision: u64,
+    pub offset: usize,
+    pub items: Vec<Completion>,
+}
+
+#[derive(Clone)]
+struct Program {
+    executable: PathBuf,
+    args: Vec<String>,
+}
+
+impl Program {
+    fn configured(key: &str) -> io::Result<Option<Self>> {
+        let Some(executable) = env::var_os(key).map(PathBuf::from) else {
+            return Ok(None);
+        };
+        if executable.as_os_str().is_empty() {
+            return Ok(None);
+        }
+        if !executable.is_absolute() {
+            return Err(io::Error::other(format!(
+                "{key} requires an absolute executable path"
+            )));
+        }
+        let args = match env::var(format!("{key}_ARGS")) {
+            Ok(text) if text.len() <= 16 * 1024 => serde_json::from_str::<Vec<String>>(&text)
+                .map_err(|_| {
+                    io::Error::other(format!("{key}_ARGS requires a JSON string array"))
+                })?,
+            Ok(_) | Err(env::VarError::NotUnicode(_)) => {
+                return Err(io::Error::other(format!("{key}_ARGS is invalid")));
+            }
+            Err(env::VarError::NotPresent) => Vec::new(),
+        };
+        Ok(Some(Self { executable, args }))
+    }
+}
+
+pub(crate) struct EditorPlugins {
+    path: PathBuf,
+    syntax: Option<syntax::RustSyntax>,
+    highlighter: Option<Program>,
+    highlight_job: Option<HighlightJob>,
+    highlighted: Option<(View, Vec<Highlight>)>,
+    lsp: Option<Program>,
+    server: Option<lsp::Worker>,
+    completion: Option<(u64, usize, Arc<AtomicBool>)>,
+    status: String,
+}
+
+impl EditorPlugins {
+    pub(crate) fn new(path: &Path) -> Self {
+        let syntax = (path.extension().is_some_and(|extension| extension == "rs"))
+            .then(syntax::RustSyntax::new)
+            .flatten();
+        let highlighter = Program::configured("FARMA_HIGHLIGHTER");
+        let lsp = Program::configured("FARMA_LSP");
+        let mut status = if syntax.is_some() {
+            "Rust syntax · Buffer completion".to_owned()
+        } else {
+            "Buffer completion".to_owned()
+        };
+        for (name, plugin) in [("highlighter", &highlighter), ("LSP", &lsp)] {
+            match plugin {
+                Ok(Some(_)) => {
+                    let _ = write!(status, " · {name} configured");
+                }
+                Err(error) => {
+                    let _ = write!(status, " · {error}");
+                }
+                Ok(None) => {}
+            }
+        }
+        Self {
+            path: path.to_owned(),
+            syntax,
+            highlighter: highlighter.ok().flatten(),
+            highlight_job: None,
+            highlighted: None,
+            lsp: lsp.ok().flatten(),
+            server: None,
+            completion: None,
+            status,
+        }
+    }
+
+    pub(crate) fn status(&self) -> &str {
+        &self.status
+    }
+
+    pub(crate) fn highlight(
+        &mut self,
+        text: &str,
+        revision: u64,
+        visible: Range<usize>,
+    ) -> Vec<Highlight> {
+        if text.len() > MAX_EDITOR_TEXT || visible.is_empty() {
+            if let Some(syntax) = &mut self.syntax {
+                syntax.clear();
+            }
+            if let Some(job) = &self.highlight_job {
+                job.stop.store(true, Ordering::Relaxed);
+            }
+            return Vec::new();
+        }
+        let view = View { revision, visible };
+        if let Some((current, spans)) = &self.highlighted
+            && *current == view
+        {
+            if let Some(syntax) = &mut self.syntax
+                && syntax.has_pending()
+            {
+                syntax.clear();
+            }
+            return spans.clone();
+        }
+        if let Some(job) = &self.highlight_job {
+            if job.view != view {
+                job.stop.store(true, Ordering::Relaxed);
+            }
+        } else if text.len() <= MAX_PLUGIN_TEXT
+            && let Some(program) = &self.highlighter
+        {
+            match HighlightJob::start(program.clone(), &self.path, text, view.clone()) {
+                Ok(job) => self.highlight_job = Some(job),
+                Err(error) => {
+                    self.status = format!("Highlighter unavailable · {error}");
+                    self.highlighter = None;
+                }
+            }
+        }
+        self.syntax.as_mut().map_or_else(Vec::new, |syntax| {
+            syntax.highlight(text, revision, view.visible)
+        })
+    }
+
+    pub(crate) fn complete(&mut self, text: &str, offset: usize, revision: u64) -> Vec<Completion> {
+        self.cancel();
+        if text.len() > MAX_EDITOR_TEXT || !text.is_char_boundary(offset) {
+            "Completion paused for large buffers".clone_into(&mut self.status);
+            return Vec::new();
+        }
+        let fallback = buffer_completion(text, offset);
+        if text.len() > MAX_PLUGIN_TEXT {
+            "Buffer completion · LSP paused for large buffers".clone_into(&mut self.status);
+            return fallback;
+        }
+        if self.server.is_none()
+            && let Some(program) = &self.lsp
+        {
+            match lsp::Worker::start(program.clone(), self.path.clone()) {
+                Ok(worker) => self.server = Some(worker),
+                Err(error) => self.status = format!("LSP unavailable · {error}"),
+            }
+        }
+        if let Some(worker) = &self.server {
+            let cancel = Arc::new(AtomicBool::new(false));
+            let request = lsp::Request {
+                revision,
+                offset,
+                text: text.to_owned(),
+                cancel: Arc::clone(&cancel),
+            };
+            if worker.requests.try_send(request).is_ok() {
+                self.completion = Some((revision, offset, cancel));
+                "LSP completing · Buffer suggestions available".clone_into(&mut self.status);
+            } else {
+                "Language server busy · Buffer completion".clone_into(&mut self.status);
+            }
+        }
+        fallback
+    }
+
+    pub(crate) fn cancel(&mut self) {
+        if let Some((_, _, cancel)) = self.completion.take() {
+            cancel.store(true, Ordering::Relaxed);
+            "Buffer completion".clone_into(&mut self.status);
+        }
+    }
+
+    pub(crate) fn has_pending(&self) -> bool {
+        self.highlight_job.is_some()
+            || self.has_completion_pending()
+            || self
+                .syntax
+                .as_ref()
+                .is_some_and(syntax::RustSyntax::has_pending)
+    }
+
+    pub(crate) fn has_completion_pending(&self) -> bool {
+        self.completion.is_some()
+    }
+
+    pub(crate) fn poll(&mut self) -> Option<CompletionReply> {
+        self.poll_highlighter();
+        let server = self.server.as_ref()?;
+        loop {
+            let event = match server.replies().try_recv() {
+                Ok(event) => event,
+                Err(TryRecvError::Empty) => return None,
+                Err(TryRecvError::Disconnected) => {
+                    let pending = self.completion.take();
+                    self.server = None;
+                    "Language server stopped · Buffer completion".clone_into(&mut self.status);
+                    return pending.map(|(revision, offset, _)| CompletionReply {
+                        revision,
+                        offset,
+                        items: Vec::new(),
+                    });
+                }
+            };
+            if !self
+                .completion
+                .as_ref()
+                .is_some_and(|(revision, offset, cancel)| {
+                    *revision == event.revision
+                        && *offset == event.offset
+                        && Arc::ptr_eq(cancel, &event.cancel)
+                })
+            {
+                continue;
+            }
+            self.completion = None;
+            let items = match event.result {
+                Ok(items) if !items.is_empty() => {
+                    "LSP completion".clone_into(&mut self.status);
+                    items
+                }
+                Ok(_) => {
+                    "LSP returned no suggestions · Buffer completion".clone_into(&mut self.status);
+                    Vec::new()
+                }
+                Err(error) => {
+                    self.status = format!("LSP unavailable · {error} · Buffer completion");
+                    Vec::new()
+                }
+            };
+            return Some(CompletionReply {
+                revision: event.revision,
+                offset: event.offset,
+                items,
+            });
+        }
+    }
+
+    fn poll_highlighter(&mut self) {
+        let Some(job) = &self.highlight_job else {
+            return;
+        };
+        let result = match job.replies.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err(io::Error::other("process stopped")),
+        };
+        let job = self.highlight_job.take().expect("active highlight job");
+        if job.stop.load(Ordering::Relaxed) {
+            return;
+        }
+        match result {
+            Ok(spans) => {
+                self.highlighted = Some((job.view.clone(), spans));
+                if !self.status.contains("LSP complet") {
+                    "External highlighter · Buffer completion".clone_into(&mut self.status);
+                }
+            }
+            Err(error) => {
+                self.status = format!("Highlighter unavailable · {error}");
+                self.highlighter = None;
+            }
+        }
+    }
+}
+
+fn is_word(character: char) -> bool {
+    character.is_alphanumeric() || character == '_'
+}
+
+fn word_range(text: &str, offset: usize) -> Range<usize> {
+    let start = text[..offset]
+        .rfind(|character| !is_word(character))
+        .map_or(0, |byte| {
+            byte + text[byte..].chars().next().map_or(0, char::len_utf8)
+        });
+    let end = text[offset..]
+        .find(|character| !is_word(character))
+        .map_or(text.len(), |byte| offset + byte);
+    start..end
+}
+
+fn buffer_completion(text: &str, offset: usize) -> Vec<Completion> {
+    let word = word_range(text, offset);
+    let prefix = &text[word.start..offset];
+    if prefix.is_empty() {
+        return Vec::new();
+    }
+    let mut distinct = std::collections::BTreeSet::new();
+    for candidate in text.split(|character| !is_word(character)) {
+        if candidate.len() <= 256
+            && candidate.len() > prefix.len()
+            && candidate.starts_with(prefix)
+            && candidate != &text[word.clone()]
+        {
+            distinct.insert(candidate);
+            if distinct.len() == MAX_ITEMS {
+                break;
+            }
+        }
+    }
+    distinct
+        .into_iter()
+        .map(|candidate| Completion {
+            label: candidate.to_owned(),
+            insert: candidate.to_owned(),
+            range: word.clone(),
+        })
+        .collect()
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct View {
+    revision: u64,
+    visible: Range<usize>,
+}
+
+struct HighlightJob {
+    view: View,
+    stop: Arc<AtomicBool>,
+    replies: Receiver<io::Result<Vec<Highlight>>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl HighlightJob {
+    fn start(program: Program, path: &Path, text: &str, view: View) -> io::Result<Self> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let cancel = Arc::clone(&stop);
+        let (send, replies) = mpsc::sync_channel(1);
+        let document = (
+            path.to_string_lossy().into_owned(),
+            text.to_owned(),
+            view.clone(),
+        );
+        let thread = thread::Builder::new()
+            .name("farma-highlighter".to_owned())
+            .spawn(move || {
+                let reply =
+                    external_highlight(&program, &document.0, &document.1, &document.2, &cancel);
+                let _ = send.send(reply);
+            })?;
+        Ok(Self {
+            view,
+            stop,
+            replies,
+            thread: Some(thread),
+        })
+    }
+}
+
+impl Drop for HighlightJob {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+fn external_highlight(
+    program: &Program,
+    path: &str,
+    text: &str,
+    view: &View,
+    stop: &AtomicBool,
+) -> io::Result<Vec<Highlight>> {
+    #[derive(Deserialize)]
+    struct ResultFrame {
+        revision: u64,
+        spans: Vec<ProtocolSpan>,
+    }
+    #[derive(Deserialize)]
+    struct ProtocolSpan {
+        start_byte: usize,
+        end_byte: usize,
+        kind: HighlightKind,
+    }
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut process = wire::Process::spawn(program, wire::Format::Plugin)?;
+    let stopped = || stop.load(Ordering::Relaxed);
+    process.send(&json!({"method": "hello", "major": 1}), deadline, &stopped)?;
+    if process.receive(deadline, &stopped)?["major"] != 1 {
+        return Err(io::Error::other("incompatible protocol"));
+    }
+    process.send(
+        &json!({
+            "method": "editor.highlight",
+            "revision": view.revision,
+            "path": path,
+            "text": text,
+            "start_byte": view.visible.start,
+            "end_byte": view.visible.end,
+        }),
+        deadline,
+        &stopped,
+    )?;
+    let reply: ResultFrame = serde_json::from_value(process.receive(deadline, &stopped)?)
+        .map_err(|_| io::Error::other("invalid highlight response"))?;
+    if reply.revision != view.revision || reply.spans.len() > MAX_SPANS {
+        return Err(io::Error::other("invalid highlight revision or span count"));
+    }
+    let spans: Vec<_> = reply
+        .spans
+        .into_iter()
+        .map(|span| Highlight {
+            range: span.start_byte..span.end_byte,
+            kind: span.kind,
+        })
+        .collect();
+    if spans.iter().any(|span| {
+        span.range.is_empty()
+            || !text.is_char_boundary(span.range.start)
+            || !text.is_char_boundary(span.range.end)
+    }) || spans
+        .windows(2)
+        .any(|pair| pair[0].range.end > pair[1].range.start)
+    {
+        return Err(io::Error::other("invalid highlight byte ranges"));
+    }
+    Ok(spans
+        .into_iter()
+        .filter(|span| span.range.end > view.visible.start && span.range.start < view.visible.end)
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn completion_uses_unicode_prefix_and_replaces_the_whole_word() {
+        let text = "café capital capstone capzzz";
+        let offset = text.len() - 3;
+        let suggestions = buffer_completion(text, offset);
+        assert_eq!(suggestions.len(), 2);
+        assert_eq!(suggestions[0].label, "capital");
+        assert_eq!(&text[suggestions[0].range.clone()], "capzzz");
+        let text = "café cafeteria caféine caf";
+        let suggestions = buffer_completion(text, text.len());
+        assert!(suggestions.iter().any(|item| item.label == "caféine"));
+    }
+}

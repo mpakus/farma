@@ -1,0 +1,982 @@
+use std::borrow::Cow;
+use std::collections::VecDeque;
+use std::io;
+use std::ops::Range;
+use std::path::PathBuf;
+
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Layout, Position, Rect};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
+use ropey::Rope;
+use unicode_segmentation::{GraphemeCursor, GraphemeIncomplete, UnicodeSegmentation};
+use unicode_width::UnicodeWidthStr;
+
+use crate::document::{Document, MAX_TEXT_BYTES, Overwrite};
+use crate::editor_plugins::{Completion, EditorPlugins, Highlight, HighlightKind};
+use crate::panels::display_path;
+
+const HISTORY_BYTES: usize = 8 * 1024 * 1024;
+const HISTORY_EDITS: usize = 512;
+const PLUGIN_BYTES: usize = 2 * 1024 * 1024;
+const COMPLETIONS: usize = 12;
+const INPUT_BYTES: usize = 4096;
+
+struct Edit {
+    start: usize,
+    removed: String,
+    inserted: String,
+    before: u64,
+    after: u64,
+}
+
+impl Edit {
+    fn bytes(&self) -> usize {
+        self.removed.len() + self.inserted.len()
+    }
+}
+
+enum Prompt {
+    Search { replace: bool },
+    Replace { query: String },
+    SaveAs,
+    Overwrite(Overwrite),
+    Unsaved,
+}
+
+pub(crate) struct Editor {
+    document: Document,
+    buffer: Rope,
+    cursor: usize,
+    anchor: Option<usize>,
+    top: usize,
+    left: usize,
+    rows: usize,
+    column: Option<usize>,
+    undo: VecDeque<Edit>,
+    redo: Vec<Edit>,
+    history_bytes: usize,
+    typing: bool,
+    revision: u64,
+    state: u64,
+    saved: u64,
+    prompt: Option<Prompt>,
+    input: String,
+    search: String,
+    status: String,
+    plugins: EditorPlugins,
+    plugin_text: Option<String>,
+    completion_request: Option<(u64, usize)>,
+    completions: Vec<Completion>,
+    choice: usize,
+}
+
+impl Editor {
+    pub(crate) fn open(path: PathBuf) -> io::Result<Self> {
+        let mut document = Document::open(path)?;
+        let buffer = Rope::from_str(&document.take_text());
+        let plugins = EditorPlugins::new(document.path());
+        Ok(Self {
+            document,
+            buffer,
+            cursor: 0,
+            anchor: None,
+            top: 0,
+            left: 0,
+            rows: 1,
+            column: None,
+            undo: VecDeque::new(),
+            redo: Vec::new(),
+            history_bytes: 0,
+            typing: false,
+            revision: 0,
+            state: 0,
+            saved: 0,
+            prompt: None,
+            input: String::new(),
+            search: String::new(),
+            status: String::new(),
+            plugins,
+            plugin_text: None,
+            completion_request: None,
+            completions: Vec::new(),
+            choice: 0,
+        })
+    }
+
+    fn dirty(&self) -> bool {
+        self.state != self.saved
+    }
+
+    fn range(&self) -> Range<usize> {
+        let anchor = self.anchor.unwrap_or(self.cursor);
+        anchor.min(self.cursor)..anchor.max(self.cursor)
+    }
+
+    pub(crate) fn request_close(&mut self) -> bool {
+        self.typing = false;
+        self.cancel_completion();
+        if self.dirty() {
+            self.prompt = Some(Prompt::Unsaved);
+            false
+        } else {
+            true
+        }
+    }
+
+    pub(crate) fn key(&mut self, key: KeyEvent) -> bool {
+        if key.kind == KeyEventKind::Release {
+            return true;
+        }
+        if self.prompt.is_some() {
+            return self.prompt_key(key);
+        }
+        if self.completion_key(key.code) {
+            return true;
+        }
+        let control = key.modifiers.contains(KeyModifiers::CONTROL);
+        let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+        if let KeyCode::Char(ch) = key.code
+            && !key
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT | KeyModifiers::SUPER)
+            && !ch.is_control()
+        {
+            let mut encoded = [0; 4];
+            self.edit(self.range(), ch.encode_utf8(&mut encoded), true);
+            return true;
+        }
+        self.typing = false;
+        match key.code {
+            KeyCode::F(2) => {
+                self.save();
+            }
+            KeyCode::F(7) => self.ask(Prompt::Search { replace: false }),
+            KeyCode::F(3) => self.find_next(),
+            KeyCode::Esc => return !self.request_close(),
+            KeyCode::Enter => self.edit(self.range(), self.document.newline(), false),
+            KeyCode::Tab if !control => self.edit(self.range(), "\t", false),
+            KeyCode::Backspace | KeyCode::Delete => self.remove(key.code),
+            KeyCode::Char('z' | 'Z') if control && !shift => self.undo(),
+            KeyCode::Char('y' | 'Y' | 'z' | 'Z') if control => self.redo(),
+            KeyCode::Char('f' | 'F') if control => self.ask(Prompt::Search { replace: false }),
+            KeyCode::Char('r' | 'R' | 'h' | 'H') if control => {
+                self.ask(Prompt::Search { replace: true });
+            }
+            KeyCode::Char('s' | 'S') if control && shift => self.ask(Prompt::SaveAs),
+            KeyCode::Char('s' | 'S') if control => {
+                self.save();
+            }
+            KeyCode::Char('n' | 'N' | ' ') if control => self.complete(),
+            KeyCode::Char('a' | 'A') if control => self.move_to(self.buffer.len_bytes(), Some(0)),
+            KeyCode::F(12) => self.ask(Prompt::SaveAs),
+            code => self.navigate(code, control, shift),
+        }
+        true
+    }
+
+    pub(crate) fn paste(&mut self, text: &str) {
+        self.typing = false;
+        if self.prompt.as_ref().is_some_and(prompt_takes_text) {
+            for ch in text.chars().filter(|ch| !ch.is_control()) {
+                if self.input.len() + ch.len_utf8() > INPUT_BYTES {
+                    break;
+                }
+                self.input.push(ch);
+            }
+        } else if self.prompt.is_none() {
+            self.edit(self.range(), text, false);
+        }
+    }
+
+    fn remove(&mut self, key: KeyCode) {
+        let mut range = self.range();
+        if range.is_empty() {
+            let forward = key == KeyCode::Delete;
+            let next = grapheme_boundary(&self.buffer, self.cursor, forward);
+            range = next.min(self.cursor)..next.max(self.cursor);
+        }
+        self.edit(range, "", false);
+    }
+
+    fn navigate(&mut self, code: KeyCode, control: bool, shift: bool) {
+        let line = self.buffer.byte_to_line(self.cursor);
+        let anchor = shift.then_some(self.anchor.unwrap_or(self.cursor));
+        let next = match code {
+            KeyCode::Left | KeyCode::Right => {
+                let forward = code == KeyCode::Right;
+                let selection = self.range();
+                if !shift && !selection.is_empty() {
+                    if forward {
+                        selection.end
+                    } else {
+                        selection.start
+                    }
+                } else {
+                    grapheme_boundary(&self.buffer, self.cursor, forward)
+                }
+            }
+            KeyCode::Home => {
+                if control {
+                    0
+                } else {
+                    self.buffer.line_to_byte(line)
+                }
+            }
+            KeyCode::End => {
+                if control {
+                    self.buffer.len_bytes()
+                } else {
+                    line_end(&self.buffer, line)
+                }
+            }
+            KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown => {
+                let last = self.buffer.len_lines() - 1;
+                let to = match code {
+                    KeyCode::Up => line.saturating_sub(1),
+                    KeyCode::Down => (line + 1).min(last),
+                    KeyCode::PageUp => line.saturating_sub(self.rows),
+                    _ => (line + self.rows).min(last),
+                };
+                let current_char = self.buffer.byte_to_char(self.cursor);
+                let column = self
+                    .column
+                    .unwrap_or(current_char - self.buffer.line_to_char(line));
+                let at = self.buffer.char_to_byte(
+                    (self.buffer.line_to_char(to) + column)
+                        .min(self.buffer.byte_to_char(line_end(&self.buffer, to))),
+                );
+                let previous = grapheme_boundary(&self.buffer, at, false);
+                let cursor = if grapheme_boundary(&self.buffer, previous, true) > at {
+                    previous
+                } else {
+                    at
+                };
+                self.move_to(cursor, anchor);
+                self.column = Some(column);
+                return;
+            }
+            _ => return,
+        };
+        self.move_to(next, anchor);
+    }
+
+    fn move_to(&mut self, cursor: usize, anchor: Option<usize>) {
+        self.cancel_completion();
+        self.cursor = cursor;
+        self.anchor = anchor;
+        self.column = None;
+    }
+
+    fn edit(&mut self, range: Range<usize>, insert: &str, typed: bool) {
+        if !insert.chars().all(editable_char) {
+            self.status = "The edit contains unsupported control characters.".into();
+            return;
+        }
+        if self.buffer.len_bytes() - range.len() + insert.len() > MAX_TEXT_BYTES {
+            self.status = "Editor size limit reached.".into();
+            return;
+        }
+        if range.is_empty() && insert.is_empty() {
+            return;
+        }
+        let removed = self.buffer.byte_slice(range.clone()).to_string();
+        if removed == insert {
+            self.move_to(range.end, None);
+            return;
+        }
+        self.history_bytes -= self.redo.iter().map(Edit::bytes).sum::<usize>();
+        self.redo.clear();
+        let start = range.start;
+        self.apply(range, insert);
+        let before = self.state;
+        self.state = self.revision;
+        if typed
+            && self.typing
+            && removed.is_empty()
+            && let Some(previous) = self.undo.back_mut()
+            && previous.start + previous.inserted.len() == start
+        {
+            previous.inserted.push_str(insert);
+            previous.after = self.state;
+            self.history_bytes += insert.len();
+        } else {
+            let edit = Edit {
+                start,
+                removed,
+                inserted: insert.into(),
+                before,
+                after: self.state,
+            };
+            self.history_bytes += edit.bytes();
+            self.undo.push_back(edit);
+        }
+        while self.history_bytes > HISTORY_BYTES || self.undo.len() > HISTORY_EDITS {
+            if let Some(edit) = self.undo.pop_front() {
+                self.history_bytes -= edit.bytes();
+            }
+        }
+        self.typing = typed;
+    }
+
+    fn apply(&mut self, range: Range<usize>, insert: &str) {
+        let start = self.buffer.byte_to_char(range.start);
+        let end = self.buffer.byte_to_char(range.end);
+        self.buffer.remove(start..end);
+        self.buffer.insert(start, insert);
+        self.move_to(range.start + insert.len(), None);
+        self.revision += 1;
+        self.plugin_text = None;
+        self.status.clear();
+    }
+
+    fn undo(&mut self) {
+        if let Some(edit) = self.undo.pop_back() {
+            self.apply(edit.start..edit.start + edit.inserted.len(), &edit.removed);
+            self.state = edit.before;
+            self.redo.push(edit);
+            self.status = "Undone".into();
+        } else {
+            self.status = "Nothing to undo".into();
+        }
+    }
+
+    fn redo(&mut self) {
+        if let Some(edit) = self.redo.pop() {
+            self.apply(edit.start..edit.start + edit.removed.len(), &edit.inserted);
+            self.state = edit.after;
+            self.undo.push_back(edit);
+            self.status = "Redone".into();
+        } else {
+            self.status = "Nothing to redo".into();
+        }
+    }
+
+    fn ask(&mut self, prompt: Prompt) {
+        self.cancel_completion();
+        self.input.clear();
+        self.prompt = Some(prompt);
+    }
+
+    fn prompt_key(&mut self, key: KeyEvent) -> bool {
+        let Some(prompt) = self.prompt.take() else {
+            return true;
+        };
+        if key.code == KeyCode::Esc {
+            self.input.clear();
+            return true;
+        }
+        match prompt {
+            Prompt::Unsaved => match key.code {
+                KeyCode::Char('n' | 'N') => return false,
+                KeyCode::Char('y' | 'Y') | KeyCode::F(2) => return !self.save(),
+                _ => self.prompt = Some(Prompt::Unsaved),
+            },
+            Prompt::Overwrite(approval) => self.overwrite_key(approval, key.code),
+            prompt if key.code == KeyCode::Enter => self.submit(prompt),
+            prompt => {
+                self.update_input(key);
+                self.prompt = Some(prompt);
+            }
+        }
+        true
+    }
+
+    fn update_input(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Backspace => {
+                self.input.pop();
+            }
+            KeyCode::Char(ch)
+                if !ch.is_control()
+                    && !key.modifiers.intersects(
+                        KeyModifiers::CONTROL | KeyModifiers::ALT | KeyModifiers::SUPER,
+                    )
+                    && self.input.len() + ch.len_utf8() <= INPUT_BYTES =>
+            {
+                self.input.push(ch);
+            }
+            _ => {}
+        }
+    }
+
+    fn submit(&mut self, prompt: Prompt) {
+        let value = std::mem::take(&mut self.input);
+        match prompt {
+            Prompt::Search { .. } if value.is_empty() => self.status = "Enter text to find.".into(),
+            Prompt::Search { replace: false } => {
+                self.search = value;
+                self.find_next();
+            }
+            Prompt::Search { replace: true } => self.ask(Prompt::Replace { query: value }),
+            Prompt::Replace { query } => {
+                let selected = self.range();
+                let at = if !selected.is_empty()
+                    && self.buffer.byte_slice(selected.clone()) == query.as_str()
+                {
+                    Some(selected)
+                } else {
+                    self.find(&query)
+                };
+                self.search = query;
+                if let Some(at) = at {
+                    self.edit(at, &value, false);
+                } else {
+                    self.status = "No match".into();
+                }
+            }
+            Prompt::SaveAs if !value.is_empty() => {
+                let text = self.buffer.to_string();
+                match self.document.save_as(PathBuf::from(value), &text) {
+                    Ok(()) => {
+                        self.plugins = EditorPlugins::new(self.document.path());
+                        self.saved();
+                    }
+                    Err(error) => self.status = format!("Save As failed: {error}"),
+                }
+            }
+            Prompt::SaveAs | Prompt::Overwrite(_) | Prompt::Unsaved => {}
+        }
+    }
+
+    fn find(&self, query: &str) -> Option<Range<usize>> {
+        if query.is_empty() {
+            return None;
+        }
+        let text = self.buffer.to_string();
+        let start = text[self.cursor..]
+            .find(query)
+            .map(|at| self.cursor + at)
+            .or_else(|| text.find(query))?;
+        Some(start..start + query.len())
+    }
+
+    fn find_next(&mut self) {
+        if self.search.is_empty() {
+            self.ask(Prompt::Search { replace: false });
+        } else if let Some(range) = self.find(&self.search) {
+            self.move_to(range.end, Some(range.start));
+            self.status = "Match found".into();
+        } else {
+            self.status = "No match".into();
+        }
+    }
+
+    fn save(&mut self) -> bool {
+        self.typing = false;
+        if !self.dirty() {
+            self.saved();
+            return true;
+        }
+        let text = self.buffer.to_string();
+        match self.document.save(&text) {
+            Ok(()) => {
+                self.saved();
+                true
+            }
+            Err(error) => {
+                self.status = format!("Save failed: {error}");
+                if error.kind() == io::ErrorKind::AlreadyExists
+                    && let Ok(approval) = self.document.prepare_overwrite()
+                {
+                    self.ask(Prompt::Overwrite(approval));
+                }
+                false
+            }
+        }
+    }
+
+    fn saved(&mut self) {
+        self.saved = self.state;
+        self.status = "Saved".into();
+    }
+
+    fn overwrite_key(&mut self, approval: Overwrite, key: KeyCode) {
+        match key {
+            KeyCode::Char('o' | 'O') => {
+                let text = self.buffer.to_string();
+                match self.document.overwrite(approval, &text) {
+                    Ok(()) => self.saved(),
+                    Err(error) => self.status = format!("Save failed: {error}"),
+                }
+            }
+            KeyCode::Char('a' | 'A') => self.ask(Prompt::SaveAs),
+            KeyCode::Char('r' | 'R') => match Self::open(self.document.path().to_owned()) {
+                Ok(editor) => *self = editor,
+                Err(error) => self.status = format!("Reload failed: {error}"),
+            },
+            _ => self.prompt = Some(Prompt::Overwrite(approval)),
+        }
+    }
+
+    fn ensure_plugin_text(&mut self) -> bool {
+        if self.buffer.len_bytes() > PLUGIN_BYTES {
+            return false;
+        }
+        self.plugin_text
+            .get_or_insert_with(|| self.buffer.to_string());
+        true
+    }
+
+    fn complete(&mut self) {
+        self.cancel_completion();
+        if !self.ensure_plugin_text() {
+            self.status = "Completion is available in documents up to 2 MiB.".into();
+            return;
+        }
+        if let Some(text) = &self.plugin_text {
+            let items = self.plugins.complete(text, self.cursor, self.revision);
+            self.completion_request = Some((self.revision, self.cursor));
+            self.set_completions(items);
+        }
+        self.status = if self.plugins.has_completion_pending() {
+            "Waiting for completion…".into()
+        } else if self.completions.is_empty() {
+            "No completions".into()
+        } else {
+            String::new()
+        };
+    }
+
+    pub(crate) fn has_pending(&self) -> bool {
+        self.plugins.has_pending()
+    }
+
+    pub(crate) fn poll(&mut self) {
+        if let Some(reply) = self.plugins.poll()
+            && self.completion_request == Some((reply.revision, reply.offset))
+            && (self.revision, self.cursor) == (reply.revision, reply.offset)
+        {
+            if !reply.items.is_empty() {
+                self.set_completions(reply.items);
+            }
+            if self.completions.is_empty() {
+                self.status = "No completions".into();
+            } else {
+                self.status.clear();
+            }
+        }
+    }
+
+    fn set_completions(&mut self, items: Vec<Completion>) {
+        self.completions = items
+            .into_iter()
+            .filter(|item| self.valid_edit(&item.range, &item.insert))
+            .take(COMPLETIONS)
+            .collect();
+        self.choice = 0;
+    }
+
+    fn valid_edit(&self, range: &Range<usize>, insert: &str) -> bool {
+        range.start <= self.cursor
+            && self.cursor <= range.end
+            && range.end <= self.buffer.len_bytes()
+            && [range.start, range.end]
+                .into_iter()
+                .all(|byte| self.buffer.char_to_byte(self.buffer.byte_to_char(byte)) == byte)
+            && insert.len() <= 16 * 1024
+            && insert.chars().all(editable_char)
+    }
+
+    fn cancel_completion(&mut self) {
+        if self.completion_request.take().is_some() {
+            self.plugins.cancel();
+        }
+        self.completions.clear();
+        self.choice = 0;
+    }
+
+    fn completion_key(&mut self, code: KeyCode) -> bool {
+        if self.completion_request.is_none() {
+            return false;
+        }
+        match code {
+            KeyCode::Esc => {
+                self.cancel_completion();
+                self.status.clear();
+            }
+            KeyCode::Up if !self.completions.is_empty() => {
+                self.choice = self.choice.saturating_sub(1);
+            }
+            KeyCode::Down if !self.completions.is_empty() => {
+                self.choice = (self.choice + 1).min(self.completions.len() - 1);
+            }
+            KeyCode::Enter if !self.completions.is_empty() => {
+                let accepted = self.completions.swap_remove(self.choice);
+                self.edit(accepted.range, &accepted.insert, false);
+                self.cancel_completion();
+            }
+            _ => {
+                self.cancel_completion();
+                return false;
+            }
+        }
+        true
+    }
+
+    pub(crate) fn draw(&mut self, frame: &mut Frame<'_>) {
+        let [body, status, help] = Layout::vertical([
+            Constraint::Min(1),
+            Constraint::Length(1),
+            Constraint::Length(1),
+        ])
+        .areas(frame.area());
+        let marker = if self.dirty() { " *" } else { "" };
+        let block = Block::bordered().title(format!(
+            " Editor{marker}  {} ",
+            display_path(self.document.path())
+        ));
+        let inside = block.inner(body);
+        let line = self.buffer.byte_to_line(self.cursor);
+        self.scroll(inside, line);
+        let bottom = (self.top + self.rows).min(self.buffer.len_lines());
+        let viewport = self.buffer.line_to_byte(self.top)..self.buffer.line_to_byte(bottom);
+        let highlights = if self.ensure_plugin_text() {
+            self.plugin_text.as_ref().map_or_else(Vec::new, |text| {
+                self.plugins.highlight(text, self.revision, viewport)
+            })
+        } else {
+            Vec::new()
+        };
+        let lines: Vec<_> = (self.top..bottom)
+            .map(|row| self.render_row(row, usize::from(inside.width), &highlights))
+            .collect();
+        frame.render_widget(Paragraph::new(lines).block(block), body);
+        let col = self.buffer.byte_to_char(self.cursor) - self.buffer.line_to_char(line);
+        let status_text = format!(
+            "{}  {}  Ln {}, Col {}",
+            safe_text(&self.status),
+            safe_text(self.plugins.status()),
+            line + 1,
+            col + 1
+        );
+        frame.render_widget(Paragraph::new(status_text), status);
+        frame.render_widget(
+            Paragraph::new("F2 Save  F12 Save As  Ctrl+Z/Y Undo/Redo  Ctrl+F Find  Ctrl+R Replace  Ctrl+N Complete  Esc Close"),
+            help,
+        );
+        if self.prompt.is_some() || !self.completions.is_empty() {
+            self.draw_popup(frame);
+        } else if !inside.is_empty() {
+            let visual_col = self.cursor_column(line).min(usize::from(inside.width - 1));
+            frame.set_cursor_position(Position::new(
+                inside.x + u16::try_from(visual_col).unwrap_or(0),
+                inside.y + u16::try_from(line - self.top).unwrap_or(0),
+            ));
+        }
+    }
+
+    fn scroll(&mut self, inside: Rect, line: usize) {
+        self.rows = usize::from(inside.height).max(1);
+        self.top = self.top.min(line).max(line + 1 - (line + 1).min(self.rows));
+        let col = self.buffer.byte_to_char(self.cursor) - self.buffer.line_to_char(line);
+        let width = usize::from(inside.width).max(1);
+        self.left = self.left.min(col).max(col.saturating_sub(width - 1));
+        let actual = self.cursor_column(line);
+        if actual >= width {
+            self.left = (self.left + actual + 1 - width).min(col);
+        }
+    }
+
+    fn cursor_column(&self, line: usize) -> usize {
+        let start = self.buffer.line_to_char(line) + self.left;
+        let end = self.buffer.byte_to_char(self.cursor);
+        let text = self.buffer.slice(start..end).to_string();
+        text.graphemes(true)
+            .fold(0, |width, grapheme| width + piece(grapheme, width).width())
+    }
+
+    fn render_row(&self, line: usize, limit: usize, highlights: &[Highlight]) -> Line<'static> {
+        let end = self.buffer.byte_to_char(line_end(&self.buffer, line));
+        let first = (self.buffer.line_to_char(line) + self.left).min(end);
+        let pos = self.buffer.char_to_byte(first);
+        let text = self
+            .buffer
+            .slice(first..(first + 4 * limit).min(end))
+            .to_string();
+        let selection = self.range();
+        let mut column = 0;
+        let mut spans: Vec<Span<'static>> = Vec::new();
+        let mut highlight = highlights.partition_point(|span| span.range.end <= pos);
+        for (index, grapheme) in text.grapheme_indices(true) {
+            let byte = pos + index;
+            while highlights
+                .get(highlight)
+                .is_some_and(|span| span.range.end <= byte)
+            {
+                highlight += 1;
+            }
+            let terminal = piece(grapheme, column);
+            column += terminal.width();
+            if column > limit {
+                break;
+            }
+            let color = highlights
+                .get(highlight)
+                .filter(|span| span.range.contains(&byte))
+                .map(|span| highlight_color(span.kind));
+            let mut style = Style::default();
+            if let Some(color) = color {
+                style = style.fg(color);
+            }
+            if byte < selection.end
+                && byte + grapheme.len() > selection.start
+                && !selection.is_empty()
+            {
+                style = style.add_modifier(Modifier::REVERSED);
+            }
+            if let Some(last) = spans.last_mut().filter(|last| last.style == style) {
+                last.content.to_mut().push_str(&terminal);
+            } else {
+                spans.push(Span::styled(terminal.into_owned(), style));
+            }
+        }
+        Line::from(spans)
+    }
+
+    fn draw_popup(&self, frame: &mut Frame<'_>) {
+        let (title, body) = match &self.prompt {
+            Some(Prompt::Search { replace: false }) => {
+                ("Find text", format!("{}▏", safe_text(&self.input)))
+            }
+            Some(Prompt::Search { replace: true }) => {
+                ("Replace text", format!("Find\n{}▏", safe_text(&self.input)))
+            }
+            Some(Prompt::Replace { .. }) => (
+                "Replacement",
+                format!("{}▏\n\nEnter Replace next", safe_text(&self.input)),
+            ),
+            Some(Prompt::SaveAs) => ("Save As", format!("New path\n{}▏", safe_text(&self.input))),
+            Some(Prompt::Overwrite(_)) => (
+                "Save conflict",
+                format!(
+                    "{}\nAn overwrite can detach this pathname from its hard links.\n\nO Overwrite   A Save As   R Reload and discard   Esc Keep editing",
+                    safe_text(&self.status)
+                ),
+            ),
+            Some(Prompt::Unsaved) => (
+                "Unsaved changes",
+                "Y Save and close   N Discard   Esc Keep editing".into(),
+            ),
+            None => {
+                let mut items = String::new();
+                for (index, item) in self.completions.iter().enumerate() {
+                    items.push_str(if index == self.choice { "> " } else { "  " });
+                    items.push_str(&safe_text(&item.label));
+                    items.push('\n');
+                }
+                ("Completion", items)
+            }
+        };
+        let screen = frame.area();
+        let height = if self.prompt.is_some() {
+            8
+        } else {
+            u16::try_from(self.completions.len() + 2).unwrap_or(8)
+        };
+        let width = screen.width.min(72);
+        let height = screen.height.min(height);
+        let area = Rect::new(
+            screen.x + (screen.width - width) / 2,
+            screen.y + (screen.height - height) / 2,
+            width,
+            height,
+        );
+        frame.render_widget(Clear, area);
+        frame.render_widget(
+            Paragraph::new(body)
+                .wrap(Wrap { trim: false })
+                .block(Block::bordered().title(title)),
+            area,
+        );
+    }
+}
+
+fn highlight_color(kind: HighlightKind) -> Color {
+    match kind {
+        HighlightKind::Comment => Color::DarkGray,
+        HighlightKind::String => Color::Green,
+        HighlightKind::Keyword => Color::Magenta,
+        HighlightKind::Type => Color::Cyan,
+        HighlightKind::Number => Color::Yellow,
+        HighlightKind::Function => Color::Blue,
+    }
+}
+
+fn piece(grapheme: &str, column: usize) -> Cow<'_, str> {
+    if grapheme == "\t" {
+        Cow::Borrowed(&"    "[..4 - column % 4])
+    } else if grapheme.chars().any(unsafe_cell) {
+        Cow::Borrowed("�")
+    } else {
+        Cow::Borrowed(grapheme)
+    }
+}
+
+fn editable_char(ch: char) -> bool {
+    !ch.is_control() || matches!(ch, '\t' | '\r' | '\n' | '\u{000c}')
+}
+
+fn unsafe_cell(ch: char) -> bool {
+    ch.is_control()
+        || matches!(ch, '\u{061c}' | '\u{200e}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+fn safe_text(text: &str) -> String {
+    text.chars()
+        .map(|ch| if unsafe_cell(ch) { '�' } else { ch })
+        .collect()
+}
+
+fn prompt_takes_text(prompt: &Prompt) -> bool {
+    matches!(
+        prompt,
+        Prompt::Search { .. } | Prompt::Replace { .. } | Prompt::SaveAs
+    )
+}
+
+fn line_end(buffer: &Rope, line: usize) -> usize {
+    let start = buffer.line_to_byte(line);
+    let mut end = buffer.line_to_byte(line + 1);
+    while end > start && matches!(buffer.byte(end - 1), b'\n' | b'\r') {
+        end -= 1;
+    }
+    end
+}
+
+fn grapheme_boundary(buffer: &Rope, offset: usize, forward: bool) -> usize {
+    let len = buffer.len_bytes();
+    let mut cursor = GraphemeCursor::new(offset, len, true);
+    let mut chunk_at = if forward {
+        offset
+    } else {
+        offset.saturating_sub(1)
+    };
+    loop {
+        let (chunk, start, _, _) = buffer.chunk_at_byte(chunk_at);
+        let boundary = if forward {
+            cursor.next_boundary(chunk, start)
+        } else {
+            cursor.prev_boundary(chunk, start)
+        };
+        match boundary {
+            Ok(boundary) => return boundary.unwrap_or(offset),
+            Err(GraphemeIncomplete::NextChunk) => chunk_at = start + chunk.len(),
+            Err(GraphemeIncomplete::PrevChunk) => chunk_at = start.saturating_sub(1),
+            Err(GraphemeIncomplete::PreContext(end)) => {
+                let (context, start, _, _) = buffer.chunk_at_byte(end - 1);
+                cursor.provide_context(&context[..end - start], start);
+            }
+            Err(GraphemeIncomplete::InvalidOffset) => return offset,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn fixture(content: &[u8]) -> (tempfile::TempDir, Editor) {
+        let scratch = tempfile::tempdir().unwrap();
+        let path = scratch.path().join("note.txt");
+        fs::write(&path, content).unwrap();
+        let editor = Editor::open(path).unwrap();
+        (scratch, editor)
+    }
+
+    fn press(editor: &mut Editor, code: KeyCode, modifiers: KeyModifiers) -> bool {
+        editor.key(KeyEvent::new(code, modifiers))
+    }
+
+    fn type_text(editor: &mut Editor, text: &str) {
+        for ch in text.chars() {
+            assert!(press(editor, KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+    }
+
+    #[test]
+    fn typed_run_undo_redo_and_save_preserve_existing_line_endings() {
+        let (_scratch, mut editor) = fixture(b"a\r\nb\n");
+        press(&mut editor, KeyCode::End, KeyModifiers::CONTROL);
+        type_text(&mut editor, "café");
+        assert!(editor.dirty());
+        press(&mut editor, KeyCode::Char('z'), KeyModifiers::CONTROL);
+        assert_eq!(editor.buffer, "a\r\nb\n");
+        assert!(!editor.dirty());
+        press(&mut editor, KeyCode::Char('y'), KeyModifiers::CONTROL);
+        assert_eq!(editor.buffer, "a\r\nb\ncafé");
+        press(&mut editor, KeyCode::Enter, KeyModifiers::NONE);
+        press(&mut editor, KeyCode::F(2), KeyModifiers::NONE);
+        assert_eq!(
+            fs::read(editor.document.path()).unwrap(),
+            "a\r\nb\ncafé\r\n".as_bytes()
+        );
+        assert!(!editor.dirty());
+    }
+
+    #[test]
+    fn find_and_replace_select_exact_bytes_and_undo_as_one_edit() {
+        let (_scratch, mut editor) = fixture("é word word".as_bytes());
+        press(&mut editor, KeyCode::Char('f'), KeyModifiers::CONTROL);
+        type_text(&mut editor, "word");
+        press(&mut editor, KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(editor.range(), 3..7);
+        press(&mut editor, KeyCode::F(3), KeyModifiers::NONE);
+        assert_eq!(editor.range(), 8..12);
+        press(&mut editor, KeyCode::Char('r'), KeyModifiers::CONTROL);
+        type_text(&mut editor, "word");
+        press(&mut editor, KeyCode::Enter, KeyModifiers::NONE);
+        type_text(&mut editor, "text");
+        press(&mut editor, KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(editor.buffer, "é word text");
+        press(&mut editor, KeyCode::Char('z'), KeyModifiers::CONTROL);
+        assert_eq!(editor.buffer, "é word word");
+    }
+
+    #[test]
+    fn completion_replaces_the_selected_word_and_conflict_keeps_buffer() {
+        let (_scratch, mut editor) = fixture(b"prefix\npre");
+        press(&mut editor, KeyCode::End, KeyModifiers::CONTROL);
+        press(&mut editor, KeyCode::Char('n'), KeyModifiers::CONTROL);
+        assert_eq!(editor.completions[0].label, "prefix");
+        press(&mut editor, KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(editor.buffer, "prefix\nprefix");
+        fs::write(editor.document.path(), b"external contents").unwrap();
+        assert!(!editor.request_close());
+        assert!(press(&mut editor, KeyCode::Char('y'), KeyModifiers::NONE));
+        assert!(matches!(editor.prompt, Some(Prompt::Overwrite(_))));
+        assert!(editor.dirty());
+        assert_eq!(editor.buffer, "prefix\nprefix");
+        assert_eq!(
+            fs::read(editor.document.path()).unwrap(),
+            b"external contents"
+        );
+    }
+
+    #[test]
+    fn escape_keeps_dirty_text_until_the_user_confirms_close() {
+        let (_scratch, mut editor) = fixture(b"original");
+        assert!(!press(&mut editor, KeyCode::Esc, KeyModifiers::NONE));
+        type_text(&mut editor, "new ");
+        assert!(press(&mut editor, KeyCode::Esc, KeyModifiers::NONE));
+        assert!(matches!(editor.prompt, Some(Prompt::Unsaved)));
+        assert!(press(&mut editor, KeyCode::Esc, KeyModifiers::NONE));
+        assert!(editor.dirty());
+        assert_eq!(editor.buffer, "new original");
+    }
+
+    #[test]
+    fn backspace_removes_a_grapheme_and_navigates_across_rope_chunks() {
+        let previous_bytes = "x".repeat(1020);
+        let text = format!("{previous_bytes}e\u{301}\r\n");
+        let (_scratch, mut editor) = fixture(text.as_bytes());
+        press(&mut editor, KeyCode::End, KeyModifiers::NONE);
+        press(&mut editor, KeyCode::Backspace, KeyModifiers::NONE);
+        assert_eq!(editor.buffer, format!("{previous_bytes}\r\n").as_str());
+        press(&mut editor, KeyCode::Right, KeyModifiers::NONE);
+        assert_eq!(editor.cursor, editor.buffer.len_bytes());
+    }
+}

@@ -12,6 +12,7 @@ from pty_smoke import DOWN, HOME, launch, confirm_copy
 
 
 F3 = b"\x1bOR"
+F4 = b"\x1bOS"
 F6 = b"\x1b[17~"
 F7 = b"\x1b[18~"
 F8 = b"\x1b[19~"
@@ -111,7 +112,9 @@ def archives(binary, root):
             term.wait_for("folder/")
             term.send(DOWN + ENTER)
             term.wait_for("member.txt")
-            term.send(DOWN + F3)
+            term.send(DOWN + F4)
+            term.wait_for("Use F5 to extract before editing.")
+            term.send(F3)
             term.wait_for(data.decode().strip())
             term.send(F3)
             term.wait_for("F8 Delete")

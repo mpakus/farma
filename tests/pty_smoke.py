@@ -56,8 +56,8 @@ class Terminal:
     def send(self, keys):
         os.write(self.master, keys)
 
-    def wait_for(self, message, *, absent=None):
-        deadline = time.monotonic() + 10
+    def wait_for(self, message, *, absent=None, timeout=10):
+        deadline = time.monotonic() + timeout
         while True:
             screen = render_screen(self.output)
             if message in screen and (absent is None or absent not in screen):
@@ -78,7 +78,7 @@ class Terminal:
 
 
 @contextmanager
-def launch(binary, left, right):
+def launch(binary, left, right, *, env=None):
     master, slave = os.openpty()
     original = termios.tcgetattr(slave)
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
@@ -88,7 +88,7 @@ def launch(binary, left, right):
             stdin=slave,
             stdout=slave,
             stderr=slave,
-            env={**os.environ, "TERM": "xterm-256color"},
+            env={**os.environ, "TERM": "xterm-256color", **(env or {})},
             start_new_session=True,
         ) as process:
             try:

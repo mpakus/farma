@@ -1,5 +1,8 @@
 mod archive;
 mod copy;
+mod document;
+mod editor;
+mod editor_plugins;
 mod panels;
 mod viewer;
 
@@ -13,7 +16,11 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{SyncSender, TryRecvError};
 use std::time::Duration;
 
-use crossterm::event::{Event, EventStream, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use crossterm::event::{
+    DisableBracketedPaste, EnableBracketedPaste, Event, EventStream, KeyCode, KeyEvent,
+    KeyEventKind, KeyModifiers,
+};
+use crossterm::execute;
 use futures_util::StreamExt;
 use ratatui::layout::{Constraint, Layout};
 use ratatui::prelude::Frame;
@@ -24,12 +31,12 @@ use tokio::time::{Instant, sleep_until};
 
 use archive::Archive;
 use copy::{Decision, Event as CopyEvent, Job, Report};
+use editor::Editor;
 use panels::{Panel, display_path};
 use viewer::Viewer;
 
 const USAGE: &str = "Usage: farma [--] [LEFT [RIGHT]]";
-const KEYS: &str =
-    "F3 View  F5 Copy  F6 Move  F7 Mkdir  F8 Delete  F10 Quit  Tab Switch  Space Mark  R Rename";
+const KEYS: &str = "F3 View  F4 Edit  F5 Copy  F6 Move  F7 Mkdir  F8 Delete  F10 Quit  Tab Switch  Space Mark  R Rename";
 const JOB_REFRESH: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Copy)]
@@ -91,11 +98,20 @@ enum Dialog {
 enum Opened {
     Archive(Archive),
     Viewer(Viewer),
+    Editor(Box<Editor>),
 }
 
 struct Opening {
     cancel: Arc<AtomicBool>,
     task: JoinHandle<io::Result<Opened>>,
+}
+
+struct BracketedPaste;
+
+impl Drop for BracketedPaste {
+    fn drop(&mut self) {
+        let _ = execute!(io::stdout(), DisableBracketedPaste);
+    }
 }
 
 struct App {
@@ -104,12 +120,17 @@ struct App {
     dialog: Option<Dialog>,
     job: Option<(Operation, Job)>,
     viewer: Option<Viewer>,
+    editor: Option<Box<Editor>>,
     opening: Option<Opening>,
     status: String,
 }
 
 impl App {
     fn draw(&mut self, frame: &mut Frame) {
+        if let Some(editor) = &mut self.editor {
+            editor.draw(frame);
+            return;
+        }
         if let Some(viewer) = &mut self.viewer {
             viewer.draw(frame);
             return;
@@ -231,9 +252,20 @@ impl App {
         if key.kind == KeyEventKind::Release {
             return true;
         }
-        if key.code == KeyCode::F(10)
-            || (key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL))
-        {
+        let quit = key.code == KeyCode::F(10)
+            || (key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL));
+        if let Some(editor) = &mut self.editor {
+            let close = if quit {
+                editor.request_close()
+            } else {
+                !editor.key(key)
+            };
+            if close {
+                self.close_editor();
+            }
+            return true;
+        }
+        if quit {
             return false;
         }
         if let Some(viewer) = &mut self.viewer {
@@ -286,6 +318,7 @@ impl App {
                 self.panels[self.active].down();
             }
             KeyCode::F(3) if self.job.is_none() => self.open_viewer(),
+            KeyCode::F(4) if self.job.is_none() => self.open_editor(),
             KeyCode::F(5) if self.job.is_none() => self.transfer(Operation::Copy),
             KeyCode::F(6) if self.job.is_none() && key.modifiers.contains(KeyModifiers::SHIFT) => {
                 self.rename();
@@ -319,6 +352,39 @@ impl App {
         });
     }
 
+    fn open_editor(&mut self) {
+        let panel = &self.panels[self.active];
+        if panel.local_directory().is_none() {
+            self.status = "The archive is read-only. Use F5 to extract before editing.".into();
+            return;
+        }
+        let Some(path) = panel.file_to_view() else {
+            self.status = "Select a local text file to edit.".into();
+            return;
+        };
+        self.status = format!("Opening editor for {}", display_path(&path));
+        self.open(move |_| Editor::open(path).map(Box::new).map(Opened::Editor));
+    }
+
+    fn close_editor(&mut self) {
+        self.editor = None;
+        self.status.clear();
+        if let Some(error) = self.refresh_panels() {
+            self.navigation_result(Err(error));
+        }
+    }
+
+    fn interrupt(&mut self) -> bool {
+        if let Some(editor) = &mut self.editor {
+            if editor.request_close() {
+                self.close_editor();
+            }
+            true
+        } else {
+            false
+        }
+    }
+
     fn open(&mut self, operation: impl FnOnce(&AtomicBool) -> io::Result<Opened> + Send + 'static) {
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&cancel);
@@ -342,6 +408,10 @@ impl App {
             }
             Ok(Opened::Viewer(viewer)) => {
                 self.viewer = Some(viewer);
+                self.status.clear();
+            }
+            Ok(Opened::Editor(editor)) => {
+                self.editor = Some(editor);
                 self.status.clear();
             }
             Err(error) => self.status = status_line(&error.to_string()),
@@ -639,18 +709,33 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
                         return Ok(());
                     }
                 },
+                Some(Event::Paste(text)) => {
+                    if let Some(editor) = &mut app.editor {
+                        editor.paste(&text);
+                    }
+                },
                 Some(_) => {},
                 None => return Ok(()),
             },
-            () = sleep_until(next_progress), if app.job.is_some() => {
-                app.poll_job();
+            () = sleep_until(next_progress),
+                if app.job.is_some() || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) =>
+            {
+                if let Some(editor) = &mut app.editor {
+                    editor.poll();
+                } else {
+                    app.poll_job();
+                }
                 next_progress = Instant::now() + JOB_REFRESH;
             },
             result = async { (&mut app.opening.as_mut().expect("opening task").task).await }, if app.opening.is_some() => {
                 app.finish_open(result.map_err(io::Error::other).and_then(|opened| opened));
             },
             _ = terminate.recv() => return Ok(()),
-            _ = interrupt.recv() => return Ok(()),
+            _ = interrupt.recv() => {
+                if !app.interrupt() {
+                    return Ok(());
+                }
+            },
         }
     }
 }
@@ -690,13 +775,21 @@ async fn main() -> io::Result<()> {
         dialog: None,
         job: None,
         viewer: None,
+        editor: None,
         opening: None,
         status: "↑/↓ Navigate · Enter Open · Backspace Parent".into(),
     };
     let mut terminal = ratatui::try_init().inspect_err(|_| {
         let _ = ratatui::try_restore();
     })?;
+    let paste = BracketedPaste;
+    if let Err(error) = execute!(io::stdout(), EnableBracketedPaste) {
+        drop(paste);
+        let _ = ratatui::try_restore();
+        return Err(error);
+    }
     let result = run(&mut terminal, &mut app).await;
+    drop(paste);
     let restore = ratatui::try_restore();
     app.shutdown();
     result.and(restore)
