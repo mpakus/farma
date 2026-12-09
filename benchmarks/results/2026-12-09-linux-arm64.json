@@ -1,0 +1,1198 @@
+{
+  "environment": "Docker Desktop Linux arm64 guest on the same Apple Silicon host, Debian 12 overlay filesystem, synthetic xterm PTY",
+  "machine": "aarch64",
+  "os": "PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nNAME=\"Debian GNU/Linux\"\nVERSION_ID=\"12\"\nVERSION=\"12 (bookworm)\"\nVERSION_CODENAME=bookworm\nID=debian\nHOME_URL=\"https://www.debian.org/\"\nSUPPORT_URL=\"https://www.debian.org/support\"\nBUG_REPORT_URL=\"https://bugs.debian.org/\"\n",
+  "kernel_release": "7.0.12-linuxkit",
+  "processor": "Architecture:                            aarch64\nCPU op-mode(s):                          64-bit\nByte Order:                              Little Endian\nCPU(s):                                  8\nOn-line CPU(s) list:                     0-7\nVendor ID:                               Apple\nModel name:                              -\nModel:                                   0\nThread(s) per core:                      1\nCore(s) per cluster:                     8\nSocket(s):                               -\nCluster(s):                              1\nStepping:                                0x0\nBogoMIPS:                                48.00\nFlags:                                   fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm jscvt fcma lrcpc dcpop sha3 asimddp sha512 asimdfhm dit uscat ilrcpc flagm sb paca pacg dcpodp flagm2 frint i8mm bf16 bti afp rpres\nVulnerability Gather data sampling:      Not affected\nVulnerability Ghostwrite:                Not affected\nVulnerability Indirect target selection: Not affected\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Not affected\nVulnerability Mds:                       Not affected\nVulnerability Meltdown:                  Not affected\nVulnerability Mmio stale data:           Not affected\nVulnerability Old microcode:             Not affected\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Not affected\nVulnerability Spec rstack overflow:      Not affected\nVulnerability Spec store bypass:         Vulnerable\nVulnerability Spectre v1:                Mitigation; __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; CSV2, but not BHB\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Not affected\nVulnerability Tsx async abort:           Not affected\nVulnerability Vmscape:                   Not affected",
+  "cpu_count": 8,
+  "memory_bytes": 8319770624,
+  "filesystem": "Filesystem     Type    1K-blocks     Used Available Use% Mounted on\noverlay        overlay 491818560 86613032 380189216  19% /",
+  "python": "3.11.2",
+  "terminal": {
+    "type": "xterm-256color",
+    "rows": 40,
+    "columns": 120
+  },
+  "locale": "C.UTF-8",
+  "warmup_pairs": 2,
+  "candidate": {
+    "build": "Farma 0.1.0 Cargo release for aarch64-unknown-linux-gnu at d603fc7, rustc 1.97.1 8bab26f4f",
+    "sha256": "a46996f8f26a057b3ae5ffaf7914a00236976063108618cf14c678241f98b06e"
+  },
+  "baseline": {
+    "build": "CMake Release, GCC 12.2.0, terminal-only with external plugins and uchardet disabled",
+    "release": "v_2.9.1 (3591802e656cdc0c835882651a7460732dd471f4)",
+    "version": "FAR2L Version: 2.9.1-beta",
+    "sha256": "db87f55ae86cbe500bd3ceea93960fa7144570be7c912dc7a66ec0f5ff22add4"
+  },
+  "results": {
+    "ordinary": {
+      "fixture": {
+        "left_files": 200,
+        "right_files": 200,
+        "manifest_sha256": "0f6806220b51381d8d89d7ceb9d2e672558ad7c9f2403a6d3cc7960b695b97d8",
+        "last_left_prefix": "left-000199"
+      },
+      "summary": {
+        "first_listing_ms": {
+          "pairs": 30,
+          "farma_median": 14.1025,
+          "far2l_median": 33.7225,
+          "farma_p95": 16.717,
+          "far2l_p95": 45.355,
+          "median_ratio": 0.41819260137890135,
+          "paired_bootstrap_ratio_ci95": [
+            0.40664641772378063,
+            0.4388789955027014
+          ]
+        },
+        "startup_ms": {
+          "pairs": 30,
+          "farma_median": 27.3055,
+          "far2l_median": 42.765,
+          "farma_p95": 31.542,
+          "far2l_p95": 54.763,
+          "median_ratio": 0.6385011107213843,
+          "paired_bootstrap_ratio_ci95": [
+            0.6197205426093259,
+            0.6563871426877002
+          ]
+        },
+        "navigation_ms": {
+          "pairs": 30,
+          "farma_median": 11.824,
+          "far2l_median": 8.3885,
+          "farma_p95": 13.675,
+          "far2l_p95": 9.358,
+          "median_ratio": 1.4095487870298622,
+          "paired_bootstrap_ratio_ci95": [
+            1.3533013205282112,
+            1.4568955294675678
+          ]
+        },
+        "idle_rss_kib": {
+          "pairs": 3,
+          "farma_median": 4912,
+          "far2l_median": 8524,
+          "farma_p95": 4916,
+          "far2l_p95": 8528,
+          "median_ratio": 0.5762552792116378,
+          "paired_bootstrap_ratio_ci95": [
+            0.5745778611632271,
+            0.5767245424683247
+          ]
+        }
+      },
+      "trials": [
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 10.874,
+            "startup_ms": 21.302,
+            "navigation_ms": 9.529,
+            "idle_trace": [
+              [
+                0.015,
+                4912
+              ],
+              [
+                500.828,
+                4912
+              ],
+              [
+                1002.113,
+                4912
+              ],
+              [
+                1503.094,
+                4912
+              ],
+              [
+                2008.433,
+                4912
+              ],
+              [
+                2505.556,
+                4912
+              ],
+              [
+                3000.966,
+                4912
+              ],
+              [
+                3506.546,
+                4912
+              ],
+              [
+                4006.402,
+                4912
+              ],
+              [
+                4502.724,
+                4912
+              ],
+              [
+                5000.9,
+                4912
+              ]
+            ],
+            "idle_rss_kib": 4912
+          },
+          "far2l": {
+            "first_listing_ms": 45.355,
+            "startup_ms": 54.763,
+            "navigation_ms": 8.545,
+            "idle_trace": [
+              [
+                0.009,
+                8520
+              ],
+              [
+                503.14,
+                8520
+              ],
+              [
+                1001.468,
+                8520
+              ],
+              [
+                1502.333,
+                8520
+              ],
+              [
+                2000.673,
+                8520
+              ],
+              [
+                2501.465,
+                8520
+              ],
+              [
+                3004.214,
+                8520
+              ],
+              [
+                3502.293,
+                8520
+              ],
+              [
+                4001.276,
+                8520
+              ],
+              [
+                4502.381,
+                8520
+              ],
+              [
+                5000.594,
+                8520
+              ]
+            ],
+            "idle_rss_kib": 8520
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 49.987,
+            "startup_ms": 60.209,
+            "navigation_ms": 9.358,
+            "idle_trace": [
+              [
+                0.024,
+                8528
+              ],
+              [
+                501.385,
+                8528
+              ],
+              [
+                1000.639,
+                8528
+              ],
+              [
+                1501.64,
+                8528
+              ],
+              [
+                2000.833,
+                8528
+              ],
+              [
+                2510.277,
+                8528
+              ],
+              [
+                3001.085,
+                8528
+              ],
+              [
+                3500.434,
+                8528
+              ],
+              [
+                4001.403,
+                8528
+              ],
+              [
+                4501.214,
+                8528
+              ],
+              [
+                5001.014,
+                8528
+              ]
+            ],
+            "idle_rss_kib": 8528
+          },
+          "farma": {
+            "first_listing_ms": 16.552,
+            "startup_ms": 32.558,
+            "navigation_ms": 14.541,
+            "idle_trace": [
+              [
+                0.03,
+                4900
+              ],
+              [
+                500.333,
+                4900
+              ],
+              [
+                1005.649,
+                4900
+              ],
+              [
+                1501.614,
+                4900
+              ],
+              [
+                2003.368,
+                4900
+              ],
+              [
+                2508.033,
+                4900
+              ],
+              [
+                3000.972,
+                4900
+              ],
+              [
+                3504.12,
+                4900
+              ],
+              [
+                4001.067,
+                4900
+              ],
+              [
+                4506.611,
+                4900
+              ],
+              [
+                5003.761,
+                4900
+              ]
+            ],
+            "idle_rss_kib": 4900
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 16.425,
+            "startup_ms": 31.542,
+            "navigation_ms": 13.675,
+            "idle_trace": [
+              [
+                0.012,
+                4916
+              ],
+              [
+                502.535,
+                4916
+              ],
+              [
+                1004.086,
+                4916
+              ],
+              [
+                1503.255,
+                4916
+              ],
+              [
+                2000.682,
+                4916
+              ],
+              [
+                2503.778,
+                4916
+              ],
+              [
+                3002.155,
+                4916
+              ],
+              [
+                3500.653,
+                4916
+              ],
+              [
+                4000.166,
+                4916
+              ],
+              [
+                4502.915,
+                4916
+              ],
+              [
+                5001.613,
+                4916
+              ]
+            ],
+            "idle_rss_kib": 4916
+          },
+          "far2l": {
+            "first_listing_ms": 38.402,
+            "startup_ms": 49.247,
+            "navigation_ms": 9.907,
+            "idle_trace": [
+              [
+                0.018,
+                8524
+              ],
+              [
+                500.758,
+                8524
+              ],
+              [
+                1005.301,
+                8524
+              ],
+              [
+                1502.855,
+                8524
+              ],
+              [
+                2009.666,
+                8524
+              ],
+              [
+                2506.099,
+                8524
+              ],
+              [
+                3003.623,
+                8524
+              ],
+              [
+                3505.663,
+                8524
+              ],
+              [
+                4000.789,
+                8524
+              ],
+              [
+                4506.047,
+                8524
+              ],
+              [
+                5005.46,
+                8524
+              ]
+            ],
+            "idle_rss_kib": 8524
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 41.36,
+            "startup_ms": 51.052,
+            "navigation_ms": 8.853
+          },
+          "farma": {
+            "first_listing_ms": 14.254,
+            "startup_ms": 27.497,
+            "navigation_ms": 12.055
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 14.5,
+            "startup_ms": 27.24,
+            "navigation_ms": 11.577
+          },
+          "far2l": {
+            "first_listing_ms": 35.264,
+            "startup_ms": 44.276,
+            "navigation_ms": 8.245
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 33.582,
+            "startup_ms": 42.471,
+            "navigation_ms": 8.125
+          },
+          "farma": {
+            "first_listing_ms": 13.753,
+            "startup_ms": 26.36,
+            "navigation_ms": 11.429
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 13.516,
+            "startup_ms": 26.888,
+            "navigation_ms": 12.179
+          },
+          "far2l": {
+            "first_listing_ms": 26.263,
+            "startup_ms": 34.368,
+            "navigation_ms": 7.402
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 34.061,
+            "startup_ms": 43.23,
+            "navigation_ms": 8.413
+          },
+          "farma": {
+            "first_listing_ms": 14.934,
+            "startup_ms": 28.142,
+            "navigation_ms": 12.0
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 10.615,
+            "startup_ms": 21.162,
+            "navigation_ms": 9.602
+          },
+          "far2l": {
+            "first_listing_ms": 34.119,
+            "startup_ms": 42.98,
+            "navigation_ms": 8.098
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 33.83,
+            "startup_ms": 43.06,
+            "navigation_ms": 8.45
+          },
+          "farma": {
+            "first_listing_ms": 13.794,
+            "startup_ms": 27.246,
+            "navigation_ms": 12.41
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 16.922,
+            "startup_ms": 31.024,
+            "navigation_ms": 12.808
+          },
+          "far2l": {
+            "first_listing_ms": 28.324,
+            "startup_ms": 36.848,
+            "navigation_ms": 7.767
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 32.355,
+            "startup_ms": 41.998,
+            "navigation_ms": 8.899
+          },
+          "farma": {
+            "first_listing_ms": 13.656,
+            "startup_ms": 25.525,
+            "navigation_ms": 10.996
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 13.765,
+            "startup_ms": 27.843,
+            "navigation_ms": 12.763
+          },
+          "far2l": {
+            "first_listing_ms": 39.246,
+            "startup_ms": 48.604,
+            "navigation_ms": 8.567
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 33.654,
+            "startup_ms": 42.609,
+            "navigation_ms": 8.195
+          },
+          "farma": {
+            "first_listing_ms": 16.717,
+            "startup_ms": 29.907,
+            "navigation_ms": 11.989
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 10.728,
+            "startup_ms": 21.635,
+            "navigation_ms": 9.962
+          },
+          "far2l": {
+            "first_listing_ms": 32.779,
+            "startup_ms": 41.459,
+            "navigation_ms": 7.934
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 32.655,
+            "startup_ms": 41.457,
+            "navigation_ms": 8.069
+          },
+          "farma": {
+            "first_listing_ms": 14.077,
+            "startup_ms": 27.875,
+            "navigation_ms": 12.602
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 12.963,
+            "startup_ms": 23.851,
+            "navigation_ms": 9.931
+          },
+          "far2l": {
+            "first_listing_ms": 31.175,
+            "startup_ms": 40.267,
+            "navigation_ms": 8.308
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 34.829,
+            "startup_ms": 44.038,
+            "navigation_ms": 8.408
+          },
+          "farma": {
+            "first_listing_ms": 14.365,
+            "startup_ms": 27.093,
+            "navigation_ms": 11.582
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 10.207,
+            "startup_ms": 20.855,
+            "navigation_ms": 9.67
+          },
+          "far2l": {
+            "first_listing_ms": 33.791,
+            "startup_ms": 42.921,
+            "navigation_ms": 8.352
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 29.569,
+            "startup_ms": 38.875,
+            "navigation_ms": 8.515
+          },
+          "farma": {
+            "first_listing_ms": 15.744,
+            "startup_ms": 27.582,
+            "navigation_ms": 11.087
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 10.798,
+            "startup_ms": 21.459,
+            "navigation_ms": 9.682
+          },
+          "far2l": {
+            "first_listing_ms": 34.261,
+            "startup_ms": 42.97,
+            "navigation_ms": 7.968
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 32.702,
+            "startup_ms": 41.476,
+            "navigation_ms": 8.032
+          },
+          "farma": {
+            "first_listing_ms": 14.033,
+            "startup_ms": 26.47,
+            "navigation_ms": 11.273
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 14.107,
+            "startup_ms": 26.334,
+            "navigation_ms": 11.116
+          },
+          "far2l": {
+            "first_listing_ms": 35.676,
+            "startup_ms": 45.058,
+            "navigation_ms": 8.539
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 33.131,
+            "startup_ms": 42.292,
+            "navigation_ms": 8.369
+          },
+          "farma": {
+            "first_listing_ms": 15.174,
+            "startup_ms": 28.166,
+            "navigation_ms": 11.822
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 16.213,
+            "startup_ms": 29.193,
+            "navigation_ms": 11.826
+          },
+          "far2l": {
+            "first_listing_ms": 29.466,
+            "startup_ms": 37.666,
+            "navigation_ms": 7.51
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 33.336,
+            "startup_ms": 42.155,
+            "navigation_ms": 8.069
+          },
+          "farma": {
+            "first_listing_ms": 14.098,
+            "startup_ms": 27.153,
+            "navigation_ms": 11.894
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 15.81,
+            "startup_ms": 29.901,
+            "navigation_ms": 12.828
+          },
+          "far2l": {
+            "first_listing_ms": 32.678,
+            "startup_ms": 41.913,
+            "navigation_ms": 8.433
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 31.616,
+            "startup_ms": 40.822,
+            "navigation_ms": 8.428
+          },
+          "farma": {
+            "first_listing_ms": 13.914,
+            "startup_ms": 27.365,
+            "navigation_ms": 12.25
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 14.581,
+            "startup_ms": 27.728,
+            "navigation_ms": 12.322
+          },
+          "far2l": {
+            "first_listing_ms": 37.315,
+            "startup_ms": 46.844,
+            "navigation_ms": 8.751
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 36.683,
+            "startup_ms": 45.96,
+            "navigation_ms": 8.484
+          },
+          "farma": {
+            "first_listing_ms": 14.793,
+            "startup_ms": 27.67,
+            "navigation_ms": 11.695
+          }
+        }
+      ]
+    },
+    "large": {
+      "fixture": {
+        "left_files": 100000,
+        "right_files": 200,
+        "manifest_sha256": "d6ce70352bba1f83bd011885a00474b1af3207376ea6711ec4c347cde310c033",
+        "last_left_prefix": "left-099999"
+      },
+      "summary": {
+        "first_listing_ms": {
+          "pairs": 8,
+          "farma_median": 33.655,
+          "far2l_median": 429.503,
+          "farma_p95": 37.867,
+          "far2l_p95": 442.343,
+          "median_ratio": 0.07835800914079763,
+          "paired_bootstrap_ratio_ci95": [
+            0.07059633884374708,
+            0.08209638358767568
+          ]
+        },
+        "startup_ms": {
+          "pairs": 8,
+          "farma_median": 44.05,
+          "far2l_median": 438.0105,
+          "farma_p95": 47.919,
+          "far2l_p95": 450.704,
+          "median_ratio": 0.10056836537023656,
+          "paired_bootstrap_ratio_ci95": [
+            0.09117242295247888,
+            0.10512378315822914
+          ]
+        },
+        "navigation_ms": {
+          "pairs": 8,
+          "farma_median": 9.2445,
+          "far2l_median": 7.7415,
+          "farma_p95": 10.001,
+          "far2l_p95": 7.903,
+          "median_ratio": 1.1941484208486728,
+          "paired_bootstrap_ratio_ci95": [
+            1.126934984520124,
+            1.257705813499805
+          ]
+        },
+        "idle_rss_kib": null
+      },
+      "trials": [
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 37.867,
+            "startup_ms": 47.919,
+            "navigation_ms": 9.163,
+            "last_entry_verified": true
+          },
+          "far2l": {
+            "first_listing_ms": 432.284,
+            "startup_ms": 440.69,
+            "navigation_ms": 7.731,
+            "last_entry_verified": true
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 427.715,
+            "startup_ms": 436.162,
+            "navigation_ms": 7.758,
+            "last_entry_verified": true
+          },
+          "farma": {
+            "first_listing_ms": 34.214,
+            "startup_ms": 44.676,
+            "navigation_ms": 9.592,
+            "last_entry_verified": true
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 35.425,
+            "startup_ms": 46.327,
+            "navigation_ms": 10.001,
+            "last_entry_verified": true
+          },
+          "far2l": {
+            "first_listing_ms": 430.726,
+            "startup_ms": 439.31,
+            "navigation_ms": 7.903,
+            "last_entry_verified": true
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 421.712,
+            "startup_ms": 430.026,
+            "navigation_ms": 7.628,
+            "last_entry_verified": true
+          },
+          "farma": {
+            "first_listing_ms": 32.86,
+            "startup_ms": 42.911,
+            "navigation_ms": 9.188,
+            "last_entry_verified": true
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 27.474,
+            "startup_ms": 36.955,
+            "navigation_ms": 8.693,
+            "last_entry_verified": true
+          },
+          "far2l": {
+            "first_listing_ms": 436.066,
+            "startup_ms": 444.519,
+            "navigation_ms": 7.783,
+            "last_entry_verified": true
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 442.343,
+            "startup_ms": 450.704,
+            "navigation_ms": 7.659,
+            "last_entry_verified": true
+          },
+          "farma": {
+            "first_listing_ms": 33.252,
+            "startup_ms": 43.879,
+            "navigation_ms": 9.749,
+            "last_entry_verified": true
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_listing_ms": 30.235,
+            "startup_ms": 39.816,
+            "navigation_ms": 8.736,
+            "last_entry_verified": true
+          },
+          "far2l": {
+            "first_listing_ms": 428.28,
+            "startup_ms": 436.711,
+            "navigation_ms": 7.752,
+            "last_entry_verified": true
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_listing_ms": 425.167,
+            "startup_ms": 433.566,
+            "navigation_ms": 7.719,
+            "last_entry_verified": true
+          },
+          "farma": {
+            "first_listing_ms": 34.058,
+            "startup_ms": 44.221,
+            "navigation_ms": 9.301,
+            "last_entry_verified": true
+          }
+        }
+      ]
+    },
+    "viewer": {
+      "fixture": {
+        "size_bytes": 4294967296,
+        "allocated_bytes": 12288,
+        "head_sha256": "69e1ddbe84f72fccd133062808cc579b97fbbf7b75913cfba04aa2b8a224c0ee",
+        "tail_sha256": "42edd630b1011cf207010a9dbcba322cb77169d1a7aa46c41bd7a9df282374ce",
+        "tail_offset": 4294967272
+      },
+      "summary": {
+        "first_page_ms": {
+          "pairs": 8,
+          "farma_median": 3.8994999999999997,
+          "far2l_median": 3.4415,
+          "farma_p95": 4.874,
+          "far2l_p95": 3.969,
+          "median_ratio": 1.1330815051576346,
+          "paired_bootstrap_ratio_ci95": [
+            1.0232998398136013,
+            1.2981516206804178
+          ]
+        }
+      },
+      "trials": [
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_page_ms": 3.002,
+            "before_kib": 4876,
+            "after_eof_kib": 4984
+          },
+          "far2l": {
+            "first_page_ms": 3.134,
+            "before_kib": 8464,
+            "after_eof_kib": 8688
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_page_ms": 3.733,
+            "before_kib": 8452,
+            "after_eof_kib": 8680
+          },
+          "farma": {
+            "first_page_ms": 4.846,
+            "before_kib": 4876,
+            "after_eof_kib": 4980
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_page_ms": 3.465,
+            "before_kib": 4872,
+            "after_eof_kib": 4976
+          },
+          "far2l": {
+            "first_page_ms": 3.15,
+            "before_kib": 8440,
+            "after_eof_kib": 8668
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_page_ms": 3.774,
+            "before_kib": 8460,
+            "after_eof_kib": 8688
+          },
+          "farma": {
+            "first_page_ms": 4.244,
+            "before_kib": 4868,
+            "after_eof_kib": 4976
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_page_ms": 3.103,
+            "before_kib": 4876,
+            "after_eof_kib": 4988
+          },
+          "far2l": {
+            "first_page_ms": 2.188,
+            "before_kib": 8452,
+            "after_eof_kib": 8680
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_page_ms": 3.786,
+            "before_kib": 8456,
+            "after_eof_kib": 8684
+          },
+          "farma": {
+            "first_page_ms": 3.924,
+            "before_kib": 4872,
+            "after_eof_kib": 4980
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "first_page_ms": 3.875,
+            "before_kib": 4876,
+            "after_eof_kib": 4988
+          },
+          "far2l": {
+            "first_page_ms": 2.922,
+            "before_kib": 8464,
+            "after_eof_kib": 8692
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "first_page_ms": 3.969,
+            "before_kib": 8448,
+            "after_eof_kib": 8676
+          },
+          "farma": {
+            "first_page_ms": 4.874,
+            "before_kib": 4872,
+            "after_eof_kib": 4980
+          }
+        }
+      ]
+    }
+  }
+}
