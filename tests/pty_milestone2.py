@@ -89,13 +89,14 @@ def files(binary, root):
 
 def archives(binary, root):
     for name in ("sample.zip", "sample.tar", "sample.tar.gz"):
+        is_zip = name.endswith(".zip")
         left, right = root / f"{name}-left", root / f"{name}-right"
         left.mkdir()
         right.mkdir()
         source = left / name
         data = b"Text from inside the archive\n"
         member = "folder/member.txt"
-        if name.endswith(".zip"):
+        if is_zip:
             with zipfile.ZipFile(source, "w", zipfile.ZIP_DEFLATED) as archive:
                 archive.writestr(member, data)
         else:
@@ -108,7 +109,7 @@ def archives(binary, root):
         with launch(binary, left, right) as term:
             term.wait_for(name)
             term.send(HOME + DOWN + ENTER)
-            term.wait_for("Read-only archive")
+            term.wait_for("ZIP archive" if is_zip else "Read-only archive")
             term.wait_for("folder/")
             term.send(DOWN + ENTER)
             term.wait_for("member.txt")
@@ -121,7 +122,12 @@ def archives(binary, root):
             term.send(F6)
             term.wait_for("Use F5 to extract.")
             term.send(F8)
-            term.wait_for("The archive is read-only.", absent="Use F5 to extract.")
+            if is_zip:
+                term.wait_for("Delete from ZIP")
+                term.send(ESC)
+                term.wait_for("member.txt", absent="Delete from ZIP")
+            else:
+                term.wait_for("The archive is read-only.", absent="Use F5 to extract.")
             confirm_copy(term)
             term.wait_for("Copy finished · 1 copied · 0 skipped · 0 errors")
             assert (right / "member.txt").read_bytes() == data

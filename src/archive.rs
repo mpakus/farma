@@ -70,6 +70,24 @@ impl Archive {
         &self.path
     }
 
+    pub(crate) fn is_zip(&self) -> bool {
+        matches!(Format::of(&self.path), Some(Format::Zip))
+    }
+
+    pub(crate) fn contains_directory(&self, directory: &Path) -> bool {
+        directory.as_os_str().is_empty() || self.entries.get(directory) == Some(&true)
+    }
+
+    pub(crate) fn check_version(&self, metadata: &Metadata) -> io::Result<()> {
+        if Stamp::from(metadata) == self.stamp {
+            Ok(())
+        } else {
+            Err(invalid(
+                "archive changed. Reopen it and select members again",
+            ))
+        }
+    }
+
     pub(crate) fn list(&self, dir: &Path) -> Vec<Member> {
         self.entries
             .range(dir.to_owned()..)
@@ -485,7 +503,7 @@ impl<R: Read + Seek> Read for LazyZipEntry<'_, R> {
     }
 }
 
-fn check_zip_count(file: &File, mut offset: u64, indexed: usize) -> io::Result<()> {
+pub(crate) fn check_zip_count(file: &File, mut offset: u64, indexed: usize) -> io::Result<()> {
     // The ZIP reader coalesces duplicate names. Count the actual central records
     // before allowing a name to select their contents.
     let mut count = 0;
@@ -684,7 +702,7 @@ fn member_path(bytes: &[u8]) -> io::Result<PathBuf> {
     Ok(clean)
 }
 
-fn add_to_index(
+pub(crate) fn add_to_index(
     index: &mut BTreeMap<PathBuf, bool>,
     path: &Path,
     directory: bool,

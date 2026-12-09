@@ -239,7 +239,11 @@ fn same_version(before: &Metadata, now: &Metadata) -> bool {
         && (before.ctime(), before.ctime_nsec()) == (now.ctime(), now.ctime_nsec())
 }
 
-fn preserve_metadata(original: &File, staged: &File, source: &Metadata) -> io::Result<()> {
+pub(crate) fn preserve_metadata(
+    original: &File,
+    staged: &File,
+    source: &Metadata,
+) -> io::Result<()> {
     let output = staged.metadata()?;
     if (source.uid(), source.gid()) != (output.uid(), output.gid()) {
         fchown(

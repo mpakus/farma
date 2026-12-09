@@ -4,16 +4,19 @@ mod document;
 mod editor;
 mod editor_plugins;
 mod panels;
+mod preview;
+mod quick_view;
 mod viewer;
+mod zip_write;
 
 use std::env;
 use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::io::{self, IsTerminal};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::mpsc::{SyncSender, TryRecvError};
+use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel};
 use std::time::Duration;
 
 use crossterm::event::{
@@ -33,10 +36,12 @@ use archive::Archive;
 use copy::{Decision, Event as CopyEvent, Job, Report};
 use editor::Editor;
 use panels::{Panel, display_path};
+use quick_view::QuickView;
 use viewer::Viewer;
+use zip_write::Change;
 
 const USAGE: &str = "Usage: farma [--] [LEFT [RIGHT]]";
-const KEYS: &str = "F3 View  F4 Edit  F5 Copy  F6 Move  F7 Mkdir  F8 Delete  F10 Quit  Tab Switch  Space Mark  R Rename";
+const KEYS: &str = "F3 View  F4 Edit  F5 Copy  F6 Move  F7 Mkdir  F8 Delete  F10 Quit  Ctrl+Q Quick view  Z Create ZIP  Tab Switch";
 const JOB_REFRESH: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Copy)]
@@ -44,6 +49,7 @@ enum Operation {
     Copy,
     Move,
     Delete,
+    Zip,
 }
 
 impl Operation {
@@ -52,6 +58,7 @@ impl Operation {
             Self::Copy => "Copy",
             Self::Move => "Move",
             Self::Delete => "Delete",
+            Self::Zip => "ZIP",
         }
     }
 
@@ -60,6 +67,7 @@ impl Operation {
             Self::Copy => "Copying",
             Self::Move => "Moving",
             Self::Delete => "Deleting",
+            Self::Zip => "Writing ZIP",
         }
     }
 
@@ -68,13 +76,21 @@ impl Operation {
             Self::Copy => "copied",
             Self::Move => "moved",
             Self::Delete => "deleted",
+            Self::Zip => "changed",
         }
     }
 }
 
 enum NamedAction {
-    Rename { source: PathBuf, parent: PathBuf },
+    Rename {
+        source: PathBuf,
+        parent: PathBuf,
+    },
     Directory(PathBuf),
+    CreateZip {
+        destination: PathBuf,
+        sources: Vec<PathBuf>,
+    },
 }
 
 enum Dialog {
@@ -89,6 +105,10 @@ enum Dialog {
         input: String,
     },
     Delete(Vec<PathBuf>),
+    Zip {
+        archive: Arc<Archive>,
+        change: Change,
+    },
     Collision {
         target: PathBuf,
         respond: SyncSender<Decision>,
@@ -122,6 +142,8 @@ struct App {
     viewer: Option<Viewer>,
     editor: Option<Box<Editor>>,
     opening: Option<Opening>,
+    quick_view: QuickView,
+    zip_index: Option<Receiver<io::Result<Archive>>>,
     status: String,
 }
 
@@ -144,14 +166,18 @@ impl App {
         let panels: [_; 2] =
             Layout::horizontal([Constraint::Ratio(1, 2), Constraint::Ratio(1, 2)]).areas(body);
         for (index, (panel, area)) in self.panels.iter_mut().zip(panels).enumerate() {
-            panel.draw(frame, area, index == self.active);
+            if self.quick_view.enabled && index != self.active {
+                self.quick_view.draw(frame, area);
+            } else {
+                panel.draw(frame, area, index == self.active);
+            }
         }
         let status_text = self.job.as_ref().map_or_else(
             || self.status.clone(),
             |(operation, job)| {
                 if job.cancel.load(Relaxed) {
                     format!("Cancelling {}", operation.label().to_ascii_lowercase())
-                } else if matches!(operation, Operation::Delete) {
+                } else if matches!(operation, Operation::Delete | Operation::Zip) {
                     operation.progress().into()
                 } else {
                     format!(
@@ -166,7 +192,12 @@ impl App {
             Paragraph::new(status_text).wrap(Wrap { trim: false }),
             status,
         );
-        frame.render_widget(Paragraph::new(KEYS), keys);
+        let help = if self.quick_view.enabled {
+            "Ctrl+Q Close quick view  [ / ] PDF page  F3 View  F5 Copy  Tab Switch"
+        } else {
+            KEYS
+        };
+        frame.render_widget(Paragraph::new(help), keys);
         self.draw_dialog(frame);
     }
 
@@ -199,6 +230,7 @@ impl App {
                 match action {
                     NamedAction::Rename { .. } => "Rename selection",
                     NamedAction::Directory(_) => "Create directory",
+                    NamedAction::CreateZip { .. } => "Create ZIP",
                 },
                 format!(
                     "New name\n{}_\n\nEnter Confirm   Esc Back",
@@ -213,6 +245,28 @@ impl App {
                     display_path(&sources[0])
                 ),
             ),
+            Some(Dialog::Zip { archive, change }) => match change {
+                Change::Add {
+                    sources, directory, ..
+                } => (
+                    "Update ZIP",
+                    format!(
+                        "Add {} item(s) to {}!/{}\nMatching files will be replaced.\n\nEnter Update   Esc Back",
+                        sources.len(),
+                        display_path(archive.path()),
+                        display_path(directory)
+                    ),
+                ),
+                Change::Delete { members, .. } => (
+                    "Delete from ZIP",
+                    format!(
+                        "Permanently remove {} item(s) from {}?\n\nY Delete   Esc Back",
+                        members.len(),
+                        display_path(archive.path())
+                    ),
+                ),
+                Change::Create { .. } => return,
+            },
             Some(Dialog::Collision { target, .. }) => (
                 "Destination exists",
                 format!(
@@ -274,7 +328,7 @@ impl App {
             }
             return true;
         }
-        if key.code == KeyCode::Char('q') && self.dialog.is_none() {
+        if key.code == KeyCode::Char('q') && key.modifiers.is_empty() && self.dialog.is_none() {
             return false;
         }
         if let Some(opening) = &self.opening {
@@ -286,6 +340,9 @@ impl App {
         }
         if self.dialog.is_some() {
             self.dialog_key(key);
+            return true;
+        }
+        if self.preview_key(key) {
             return true;
         }
 
@@ -319,16 +376,40 @@ impl App {
             }
             KeyCode::F(3) if self.job.is_none() => self.open_viewer(),
             KeyCode::F(4) if self.job.is_none() => self.open_editor(),
+            KeyCode::F(5) if self.job.is_none() && key.modifiers.contains(KeyModifiers::SHIFT) => {
+                self.create_zip();
+            }
             KeyCode::F(5) if self.job.is_none() => self.transfer(Operation::Copy),
             KeyCode::F(6) if self.job.is_none() && key.modifiers.contains(KeyModifiers::SHIFT) => {
                 self.rename();
             }
             KeyCode::F(6) if self.job.is_none() => self.transfer(Operation::Move),
             KeyCode::Char('r' | 'R') if self.job.is_none() => self.rename(),
+            KeyCode::Char('z' | 'Z') if self.job.is_none() => self.create_zip(),
             KeyCode::F(7) if self.job.is_none() => self.make_directory(),
             KeyCode::F(8) if self.job.is_none() => self.delete(),
             KeyCode::Esc => self.cancel_job(),
             _ => {}
+        }
+        true
+    }
+
+    fn preview_key(&mut self, key: KeyEvent) -> bool {
+        match key.code {
+            KeyCode::Char('q' | 'Q') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.quick_view.toggle();
+            }
+            KeyCode::Char('v' | 'V')
+                if !key
+                    .modifiers
+                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+            {
+                self.quick_view.toggle();
+            }
+            KeyCode::Char('[' | ']') if self.quick_view.enabled => {
+                self.quick_view.page(key.code == KeyCode::Char(']'));
+            }
+            _ => return false,
         }
         true
     }
@@ -355,7 +436,7 @@ impl App {
     fn open_editor(&mut self) {
         let panel = &self.panels[self.active];
         if panel.local_directory().is_none() {
-            self.status = "The archive is read-only. Use F5 to extract before editing.".into();
+            self.status = "Use F5 to extract before editing.".into();
             return;
         }
         let Some(path) = panel.file_to_view() else {
@@ -403,8 +484,12 @@ impl App {
         }
         match opened {
             Ok(Opened::Archive(archive)) => {
+                self.status = if archive.is_zip() {
+                    "ZIP archive · F3 View · F5 Extract · F8 Delete".into()
+                } else {
+                    "Read-only archive · F3 View · F5 Extract to the other panel".into()
+                };
                 self.panels[self.active].mount(archive);
-                self.status = "Read-only archive · F3 View · F5 Extract to the other panel".into();
             }
             Ok(Opened::Viewer(viewer)) => {
                 self.viewer = Some(viewer);
@@ -421,12 +506,32 @@ impl App {
     fn transfer(&mut self, operation: Operation) {
         let [source, target] = [&self.panels[self.active], &self.panels[self.active ^ 1]];
         let archive = source.archive();
+        if let Some((mounted, directory)) = target.zip_directory() {
+            if !matches!(operation, Operation::Copy) || archive.is_some() {
+                self.status = "Use F5 from a local panel to add files to a ZIP.".into();
+            } else {
+                let sources = source.sources();
+                if sources.is_empty() {
+                    self.status = "Select a file or directory to add.".into();
+                } else {
+                    self.dialog = Some(Dialog::Zip {
+                        archive: Arc::clone(mounted),
+                        change: Change::Add {
+                            path: mounted.path().to_path_buf(),
+                            directory: directory.to_path_buf(),
+                            sources,
+                        },
+                    });
+                }
+            }
+            return;
+        }
         let Some(destination) = target.local_directory() else {
             self.status = "The destination archive is read-only.".into();
             return;
         };
         if archive.is_some() && matches!(operation, Operation::Move) {
-            self.status = "The archive is read-only. Use F5 to extract.".into();
+            self.status = "Moving archive members is unavailable. Use F5 to extract.".into();
             return;
         }
         let sources = source.sources();
@@ -445,7 +550,11 @@ impl App {
     fn rename(&mut self) {
         let panel = &self.panels[self.active];
         let Some(parent) = panel.local_directory() else {
-            self.status = "The archive is read-only.".into();
+            self.status = if panel.zip_directory().is_some() {
+                "Rename a local copy and use F5 to add it to the ZIP.".into()
+            } else {
+                "The archive is read-only.".into()
+            };
             return;
         };
         let mut sources = panel.sources();
@@ -469,6 +578,8 @@ impl App {
                 action: NamedAction::Directory(parent.to_path_buf()),
                 input: String::new(),
             });
+        } else if self.panels[self.active].zip_directory().is_some() {
+            self.status = "Use F5 to add a local directory to the ZIP.".into();
         } else {
             self.status = "The archive is read-only.".into();
         }
@@ -476,15 +587,44 @@ impl App {
 
     fn delete(&mut self) {
         let panel = &self.panels[self.active];
-        if panel.local_directory().is_none() {
+        let zip = panel.zip_directory();
+        if panel.local_directory().is_none() && zip.is_none() {
             self.status = "The archive is read-only.".into();
             return;
         }
         let sources = panel.sources();
         if sources.is_empty() {
             self.status = "Select a file or directory to delete.".into();
+        } else if let Some((archive, _)) = zip {
+            self.dialog = Some(Dialog::Zip {
+                archive: Arc::clone(archive),
+                change: Change::Delete {
+                    path: archive.path().to_path_buf(),
+                    members: sources,
+                },
+            });
         } else {
             self.dialog = Some(Dialog::Delete(sources));
+        }
+    }
+
+    fn create_zip(&mut self) {
+        let [source, target] = [&self.panels[self.active], &self.panels[self.active ^ 1]];
+        if let (Some(_), Some(destination)) = (source.local_directory(), target.local_directory()) {
+            let sources = source.sources();
+            if sources.is_empty() {
+                self.status = "Select a file or directory to archive.".into();
+            } else {
+                self.dialog = Some(Dialog::Name {
+                    action: NamedAction::CreateZip {
+                        destination: destination.to_path_buf(),
+                        sources,
+                    },
+                    input: String::new(),
+                });
+            }
+        } else {
+            self.status = "Creating a ZIP requires two local panels.".into();
         }
     }
 
@@ -530,6 +670,17 @@ impl App {
             Dialog::Delete(sources) if matches!(key.code, KeyCode::Char('y' | 'Y')) => {
                 self.start_job(Operation::Delete, copy::start_delete(sources));
             }
+            Dialog::Zip { archive, change }
+                if matches!(
+                    (&change, key.code),
+                    (
+                        Change::Add { .. },
+                        KeyCode::Enter | KeyCode::Char('y' | 'Y')
+                    ) | (Change::Delete { .. }, KeyCode::Char('y' | 'Y'))
+                ) =>
+            {
+                self.start_zip(change, Some(archive));
+            }
             Dialog::Collision { respond, .. } if matches!(key.code, KeyCode::Char('o' | 'O')) => {
                 let _ = respond.send(Decision::Overwrite);
             }
@@ -565,7 +716,7 @@ impl App {
                     self.dialog = Some(Dialog::Name { action, input });
                 }
             }
-            Dialog::Transfer { .. } | Dialog::Delete(_)
+            Dialog::Transfer { .. } | Dialog::Delete(_) | Dialog::Zip { .. }
                 if matches!(key.code, KeyCode::Char('n' | 'N')) => {}
             other => self.dialog = Some(other),
         }
@@ -592,7 +743,49 @@ impl App {
                     );
                 }
             },
+            NamedAction::CreateZip {
+                destination,
+                sources,
+            } => {
+                if name.is_empty()
+                    || name == "."
+                    || name == ".."
+                    || name.as_encoded_bytes().contains(&b'/')
+                {
+                    self.status = "Enter one ZIP file name.".into();
+                    return;
+                }
+                let mut name = name;
+                if !Path::new(&name)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
+                {
+                    name.push(".zip");
+                }
+                self.start_zip(
+                    Change::Create {
+                        path: destination.join(name),
+                        sources,
+                    },
+                    None,
+                );
+            }
         }
+    }
+
+    fn start_zip(&mut self, change: Change, archive: Option<Arc<Archive>>) {
+        let (send, receive) = sync_channel(1);
+        let job = copy::start_counted("farma-zip", move |cancel| {
+            let changed = zip_write::apply(change, cancel, archive.as_deref())?;
+            if let Some(archive) = archive {
+                let _ = send.send(Archive::open(archive.path().to_path_buf(), cancel));
+            }
+            Ok(changed)
+        });
+        if job.is_ok() {
+            self.zip_index = Some(receive);
+        }
+        self.start_job(Operation::Zip, job);
     }
 
     fn start_job(&mut self, operation: Operation, job: io::Result<Job>) {
@@ -636,9 +829,26 @@ impl App {
             return;
         };
         let _ = job.thread.join();
-        let refresh_error = self.refresh_panels();
+        let archive_error = self
+            .zip_index
+            .take()
+            .and_then(|index| index.try_recv().ok())
+            .and_then(|result| match result {
+                Ok(archive) => {
+                    let archive = Arc::new(archive);
+                    for panel in &mut self.panels {
+                        panel.replace_archive(&archive);
+                    }
+                    None
+                }
+                Err(error) => Some(error),
+            });
+        self.quick_view.invalidate();
+        let refresh_error = self.refresh_panels().or(archive_error);
         self.status = if let Some(report) = report {
-            let action = if report.cancelled {
+            let action = if report.cancelled
+                && (!matches!(operation, Operation::Zip) || report.copied == 0)
+            {
                 "cancelled"
             } else {
                 "finished"
@@ -672,6 +882,7 @@ impl App {
 
     fn shutdown(&mut self) {
         self.cancel_job();
+        self.quick_view.suspend();
         if let Some(opening) = self.opening.take() {
             opening.cancel.store(true, Relaxed);
         }
@@ -701,6 +912,16 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
     let mut interrupt = signal(SignalKind::interrupt())?;
     let mut next_progress = Instant::now() + JOB_REFRESH;
     loop {
+        if app.quick_view.enabled
+            && app.editor.is_none()
+            && app.viewer.is_none()
+            && app.opening.is_none()
+        {
+            app.quick_view.update(&app.panels[app.active]);
+        } else {
+            app.quick_view.suspend();
+        }
+        app.quick_view.tick();
         terminal.draw(|frame| app.draw(frame))?;
         tokio::select! {
             event = input.next() => match event.transpose()? {
@@ -718,7 +939,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
                 None => return Ok(()),
             },
             () = sleep_until(next_progress),
-                if app.job.is_some() || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) =>
+                if app.job.is_some() || app.quick_view.pending() || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) =>
             {
                 if let Some(editor) = &mut app.editor {
                     editor.poll();
@@ -777,6 +998,8 @@ async fn main() -> io::Result<()> {
         viewer: None,
         editor: None,
         opening: None,
+        quick_view: QuickView::new(),
+        zip_index: None,
         status: "↑/↓ Navigate · Enter Open · Backspace Parent".into(),
     };
     let mut terminal = ratatui::try_init().inspect_err(|_| {

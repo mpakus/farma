@@ -19,11 +19,21 @@ Both paths default to the current directory. Tab switches panels. Use the arrows
 | F6 | Move the marked entries or current item to the other panel. Shift+F6 or R renames a single selected item in place. |
 | F7 | Create a directory in the active panel. |
 | F8 | Permanently delete selected entries and directory contents. Press Y at the confirmation to proceed. |
-| Enter on ZIP, TAR, TAR.GZ or TGZ | Browse a read-only archive. Use F3 to view a member and F5 to extract selected entries to the other panel. Backspace at the archive root restores the original panel. |
+| Enter on ZIP, TAR, TAR.GZ or TGZ | Browse an archive. Use F3 to view a member and F5 to extract selected entries to the other panel. Backspace at the archive root restores the original panel. |
+| Ctrl+Q or V | Show or hide Quick View in the passive panel. Use `[` and `]` to turn PDF pages. |
+| Shift+F5 or Z | Create a ZIP in the other local panel from the marked entries or current item. |
 | Esc | Back out of a dialog or cancel the active file operation. |
 | F10 or Q | Exit. |
 
 File jobs run one at a time in the background. A staged overwrite keeps the original file in place until the replacement is complete. Cancellation preserves entries already copied, moved or deleted. Same-filesystem moves use rename, while cross-filesystem moves support regular files and symlinks whose metadata can be preserved. A directory on a different filesystem stays in place with an error. Directory listings are synchronous.
+
+## Preview files and update ZIP archives
+
+Quick View follows the cursor. PNG and JPEG show a scaled thumbnail, PDF shows a page and its text, DOCX and ODT show paragraphs, and MP4, MOV, WebM and MKV show video metadata and a poster frame. It renders thumbnails as colored terminal cells. Set `NO_COLOR=1` for grayscale characters. Local files and supported archive members use the same preview controls.
+
+For PDF, put Poppler’s `pdfinfo`, `pdftotext` and `pdftoppm` on PATH. For video, put `ffprobe` and `ffmpeg` on PATH. You can also set their absolute paths with `FARMA_PDFINFO`, `FARMA_PDFTOTEXT`, `FARMA_PDFTOPPM`, `FARMA_FFPROBE` and `FARMA_FFMPEG`. Missing tools leave available text or metadata visible.
+
+With a ZIP open in the passive panel, **F5** adds local selections to the current ZIP directory. Confirm before matching files are replaced. In a ZIP panel, **F8** removes selected members after confirmation. ZIP writes stage and verify a new archive before replacing the original. TAR and TAR.GZ remain read-only.
 
 ## Edit text
 
@@ -47,6 +57,7 @@ rtk cargo build --locked
 rtk proxy python3 tests/pty_smoke.py
 rtk proxy python3 tests/pty_milestone2.py
 rtk proxy python3 tests/pty_editor.py
+rtk proxy python3 tests/pty_rich.py
 ```
 
 To include the real language-server check, pass `--rust-analyzer "$(rtk proxy rustup which rust-analyzer)"` to `tests/pty_editor.py`.

@@ -70,6 +70,14 @@ impl Panel {
         self.mount.as_ref().map(|mount| Arc::clone(&mount.archive))
     }
 
+    pub(crate) fn zip_directory(&self) -> Option<(&Arc<Archive>, &Path)> {
+        let mount = self.mount.as_ref()?;
+        mount
+            .archive
+            .is_zip()
+            .then_some((&mount.archive, &self.path))
+    }
+
     pub(crate) fn archive_candidate(&self) -> Option<PathBuf> {
         let entry = self.entries.get(self.cursor)?;
         let path = self.path.join(&entry.name);
@@ -85,6 +93,27 @@ impl Panel {
             archive,
             previous: Box::new(previous),
         });
+    }
+
+    pub(crate) fn replace_archive(&mut self, archive: &Arc<Archive>) {
+        let Some(mount) = &mut self.mount else {
+            return;
+        };
+        if mount.archive.path() != archive.path() {
+            return;
+        }
+        while !archive.contains_directory(&self.path) {
+            self.path.pop();
+        }
+        let cursor_name = self.entries.get(self.cursor).map(|entry| &entry.name);
+        let entries = archive_entries(archive, &self.path);
+        self.cursor = entries
+            .iter()
+            .position(|entry| Some(&entry.name) == cursor_name)
+            .unwrap_or_else(|| self.cursor.min(entries.len().saturating_sub(1)));
+        self.entries = entries;
+        self.marks.clear();
+        mount.archive = Arc::clone(archive);
     }
 
     pub(crate) fn file_to_view(&self) -> Option<PathBuf> {
@@ -229,9 +258,14 @@ impl Panel {
         };
         let title = if let Some(mount) = &self.mount {
             format!(
-                " {}!/{path} [read-only] ",
+                " {}!/{path} [{mode}] ",
                 display_path(mount.archive.path()),
-                path = display_path(&self.path)
+                path = display_path(&self.path),
+                mode = if mount.archive.is_zip() {
+                    "ZIP"
+                } else {
+                    "read-only"
+                }
             )
         } else {
             format!(" {} ", display_path(&self.path))

@@ -65,6 +65,16 @@ pub(crate) fn start_prepared(
     })
 }
 
+pub(crate) fn start_counted(
+    name: &str,
+    work: impl FnOnce(&AtomicBool) -> io::Result<usize> + Send + 'static,
+) -> io::Result<Job> {
+    start_job(name, move |worker| {
+        worker.report.copied = work(&worker.cancel)?;
+        Ok(())
+    })
+}
+
 fn start_job(
     name: &str,
     work: impl FnOnce(&mut Worker) -> io::Result<()> + Send + 'static,
