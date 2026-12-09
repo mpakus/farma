@@ -1,0 +1,71 @@
+# Plugin API and format support
+
+An extension is a trusted, explicitly installed executable plus a manifest. It can implement an editor service, a virtual file provider, a previewer or a command. Run it on demand over stdio. This lets a colorizer stay warm while an editor is open and allows a crashed decoder to be restarted without losing the host’s buffers. An executable runs with the user’s OS permissions. Capability declarations control host routing and brokered access. OS sandboxing would require additional platform-specific enforcement.
+
+## Discovery and wire contract
+
+Discover manifests in the installed bundle and the user’s configured plugin directory. Ignore executables or manifests that happen to be in the browsed directory. Read manifests without starting processes. Match declared roles, language IDs, media types and a bounded content prefix. Prefer a user override, then a matching installed provider in configured order. Record the selected provider in diagnostics. Validate executable paths relative to their installation.
+
+A Rust colorizer could declare its entry point and activation rule in this manifest.
+
+```toml
+id = "org.example.rust-colors"
+executable = "bin/rust-colors"
+protocol_major = 1
+protocol_minor = 0
+roles = ["editor.highlight"]
+languages = ["rust"]
+```
+
+Use UTF-8 JSON over a four-byte unsigned big-endian length prefix on stdin/stdout. Reserve stderr for bounded diagnostics. Start with a 1 MiB maximum frame, validated before allocation, and 64 KiB raw chunks encoded as base64 for byte reads. This is a prototype contract. Publish it as v1 after independently packaged editor, archive and preview plugins pass the conformance tests.
+
+1. **Connect.** The host sends `hello` with supported major/minor versions, roles, limits and session ID. The plugin returns one common version and its supported subset. Major versions must agree. Add optional fields within a major, ignore unknown optional fields and enable methods only after negotiation. Show incompatible providers as unavailable.
+2. **Request.** Use a unique session-local string ID, method and params. Prefix host IDs with `h` and plugin IDs with `p` so either side may initiate a call. Replies carry the same ID and exactly one result or structured error. Stream long results through paged host requests with bounded cursors/chunks. Cap outstanding requests and total in-flight bytes. Drain both directions while a call is pending.
+3. **Cancel.** Send `cancel` with the request ID when a view closes or a deadline expires. Drop any late result with a stale generation or revision. On a missed shutdown deadline terminate and reap the plugin process group, invalidate its handles and clear its UI contributions. Preserve unsaved text and committed job results. Restart at the next explicit invocation after a repeated failure.
+4. **Release.** Handles belong to one plugin session and have explicit close or abort operations. Close them on view teardown, crash or EOF. Preview scratch belongs to the host and is removed after child exit. Persist edits and finished file-operation results only after their own commit rules.
+
+These two decoded frames show a completion request and response. The buffer contains the word `pri` and the cursor is just after it. The response proposes a replacement over the half-open byte range. The host applies it in one undo step only if the user accepts while the document revision and cursor request still match.
+
+```json
+{"id":"h12","method":"editor.complete","params":{"document":"d4","revision":8,"cursor_byte":3}}
+```
+
+```json
+{"id":"h12","result":{"document":"d4","revision":8,"items":[{"label":"print","start_byte":0,"end_byte":3,"insert":"print"}]}}
+```
+
+Common errors carry a code, message and retryability, for example `unsupported`, `unavailable`, `stale`, `denied`, `limit`, `cancelled` or `io`. Unexpected EOF fails pending calls. A post-commit disconnect requires reconciliation before retrying a mutation.
+
+## Extension roles
+
+| Role | Host/plugin exchange | First acceptance test |
+| --- | --- | --- |
+| Syntax colorizer | Host sends `editor.open` with a versioned read handle, ordered `editor.change` deltas and `editor.close`. Plugin requests text chunks, incrementally updates its Tree-sitter tree and returns themed capture names and byte ranges for a requested viewport and revision. On a revision gap, resync from a fresh snapshot. The host validates all ranges and owns theme, selection and cursor layering. [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) | Edit a multiline Rust comment above the viewport. Colors below it update. A delayed result for the old revision cannot repaint the new text. |
+| Autocomplete | Provide buffer-word completion first. An optional LSP adapter manages a configured language server per workspace/language and forwards document changes, completion requests and cancellation. Translate negotiated LSP positions, including the UTF-16 default, to revision-specific UTF-8 byte offsets. Start with plain insert/replace text. Advertise snippet or additional-edit support only once application and rollback work. [Language Server Protocol](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/) | Complete a Rust identifier after an emoji with a configured rust-analyzer. One undo reverses the accepted edit. Typing again or moving the cursor dismisses stale suggestions. With no server, buffer words still work. |
+| Virtual file provider | `provider.open` returns a root handle and per-location capabilities. `list(dir, cursor, limit)` returns entry IDs, labels, types and the next cursor. `open_read(entry)` returns a byte handle with seek or sequential capability. Read and release it through the host broker. Add `begin_write / write_chunk / commit / abort`, mkdir, rename and delete only for writable locations. | List an archive, move the cursor, open a member in F3, copy it to the passive panel, and leave the archive with the previous panel state restored. |
+| Preview | `preview.render` receives a read handle, content type hint, generation, cell/pixel bounds and optional page or timestamp. It returns bounded text, metadata or an RGBA thumbnail via chunks. The host checks dimensions, byte counts and generation, escapes text controls and emits any terminal graphics sequences itself. | Select a video, immediately select a PDF, then resize. The PDF occupies the new bounds. Late video frames, images and temporary files disappear. |
+| Command | Register a named action for a context and return a result or request a host command on selected handles. The host owns prompts and file mutations. | An F11 action can inspect the selection. A failed action restores focus to the invoking panel. |
+
+Plugin handles are opaque. A previewer reading an archive member receives a read handle from the host. The host routes reads to the archive plugin, bounds the expanded data, and spools to a private file only when a seek-dependent decoder needs it. Stdio ports, file descriptors, pointers, raw terminal escapes and platform-specific path encodings are outside the public data model. Carry original name bytes separately when a provider needs a lossless leaf name.
+
+## Archive semantics
+
+Use a Rust helper around libarchive as the first candidate. Prove ZIP and TAR/TAR.GZ listing, preview and extraction on both systems. Test 7z read support against the actual library/codec build before advertising it. Index members by archive identity plus entry ordinal so duplicate names remain addressable. Synthesize missing parent directories. A compressed TAR may need a sequential scan to reach a later member. Show progress and reuse a bounded per-open index. [libarchive](https://www.libarchive.org/)
+
+Extract into a user-chosen destination using the host’s file-operation and collision rules. Validate each member as a relative path, walk components relative to a held destination directory, and prevent traversal through symlinks or archive-created hard links. For the first release, extract regular files and directories and report skipped links and special entries. Enforce cumulative expanded bytes, entry count, recursion depth and scratch-space quotas while reading. Apply the same bounds to nested previews and office containers.
+
+Add ZIP create/add/replace/delete as a separate milestone. Write a sibling archive, close it, reopen it, verify the resulting directory and changed members, recheck the base archive and then atomically replace it. Preserve unmodified entries and metadata or decline the rewrite for that archive. Leave read-only formats browsable. Mount nested archives read-only initially. If an archive changed externally or a write failed, retain the original and any dirty editor buffer. A writer killed near commit is reconciled by inspecting the original and staged result before another write.
+
+## Preview coverage
+
+Ctrl+Q previews the selected entry in the other panel. F3 supplies a full-size viewer. Give text, metadata and pixels separate return types. Start one visible preview per pane, debounce rapid selection changes, cache by source identity/version, size, page/time and provider version. Metadata and text remain useful over SSH. On a graphics-capable terminal, use a successful Kitty protocol query before placing pixels. Bound the probe timeout, remove old placements on close/resize, and offer character-cell thumbnails when practical. [Kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/)
+
+| Content | Proposed first implementation | Degraded behavior and later scope |
+| --- | --- | --- |
+| Text, source, binary | Core windowed text/hex reader, line wrap and byte offset. Reuse for local and archive files. | Display a bounded prefix or metadata for sequential inputs. |
+| PNG, JPEG | Image helper decodes and scales to the viewport. Limit dimensions, decoded bytes and output pixels. [Rust image library](https://docs.rs/image/latest/image/) | Show dimensions, type and size when decoding or graphics output is unavailable. Add other still formats after fixture tests. |
+| PDF | Optional Poppler tools for a selected page’s text and a scaled raster. Start at page 1 and support previous/next. [Poppler](https://poppler.freedesktop.org/) | Prefer available text on plain terminals, otherwise show metadata and an explicit open action. Password-protected or malformed documents get a per-file status. |
+| DOCX, ODT | Read bounded paragraph text from the document XML inside the ZIP container. Use an XML reader with external resolution disabled. Preserve paragraph breaks and ignore embedded active content. | Text preview on both platforms. Layout fidelity, legacy binary DOC, spreadsheets and slide rendering require separate adapters. |
+| Video | Optional ffprobe for stream metadata and FFmpeg for one scaled, seekable poster frame, e.g. MP4/H.264 and WebM/VP9 fixtures. Isolate probing and decoding with time, output and process limits. [ffprobe](https://ffmpeg.org/ffprobe.html) · [FFmpeg](https://ffmpeg.org/ffmpeg.html) | Show duration, dimensions and codec when available. Preview means metadata and frames for the first release. Continuous playback/audio is a later opt-in player action. |
+
+Launch media tools with argument vectors, closed unused descriptors and private scratch. Restrict intended inputs to local files/streams and disallow external references or network protocols in the decoder configuration. Bound output, decoded memory, wall time and children, and reap descendants on cancellation. If a decoder cannot enforce a required limit, bypass it for passive previews. Keep prior errors local to the file or provider and expose missing optional tools in plugin status. Package or document each qualified helper separately on both systems.
