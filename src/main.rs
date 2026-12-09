@@ -3,9 +3,11 @@ mod copy;
 mod document;
 mod editor;
 mod editor_plugins;
+mod help;
 mod panels;
 mod preview;
 mod quick_view;
+mod settings;
 mod viewer;
 mod zip_write;
 
@@ -35,13 +37,14 @@ use tokio::time::{Instant, sleep_until};
 use archive::Archive;
 use copy::{Decision, Event as CopyEvent, Job, Report};
 use editor::Editor;
+use help::{Help, MenuAction};
 use panels::{Panel, display_path};
 use quick_view::QuickView;
+use settings::{Context, Keymap, Profile};
 use viewer::Viewer;
 use zip_write::Change;
 
 const USAGE: &str = "Usage: farma [--] [LEFT [RIGHT]]";
-const KEYS: &str = "F3 View  F4 Edit  F5 Copy  F6 Move  F7 Mkdir  F8 Delete  F10 Quit  Ctrl+Q Quick view  Z Create ZIP  Tab Switch";
 const JOB_REFRESH: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Copy)]
@@ -135,6 +138,9 @@ impl Drop for BracketedPaste {
 }
 
 struct App {
+    profile: Profile,
+    footers: Footers,
+    help: Option<Help>,
     panels: [Panel; 2],
     active: usize,
     dialog: Option<Dialog>,
@@ -147,16 +153,67 @@ struct App {
     status: String,
 }
 
+struct Footers {
+    panels: String,
+    preview: String,
+    editor: String,
+    viewer: String,
+}
+
+impl Footers {
+    fn new(keymap: &Keymap) -> Self {
+        Self {
+            panels: help::footer(
+                keymap,
+                Context::Panels,
+                &[
+                    "view",
+                    "edit",
+                    "copy",
+                    "move",
+                    "mkdir",
+                    "delete",
+                    "quit",
+                    "preview",
+                    "create_zip",
+                ],
+            ),
+            preview: help::footer(
+                keymap,
+                Context::Panels,
+                &["preview", "previous_page", "next_page", "view", "copy"],
+            ),
+            editor: help::footer(
+                keymap,
+                Context::Editor,
+                &[
+                    "save", "save_as", "undo", "redo", "find", "replace", "complete", "close",
+                ],
+            ),
+            viewer: help::footer(
+                keymap,
+                Context::Viewer,
+                &["up", "down", "page_up", "page_down", "toggle_mode", "close"],
+            ),
+        }
+    }
+}
+
 impl App {
     fn draw(&mut self, frame: &mut Frame) {
         if let Some(editor) = &mut self.editor {
-            editor.draw(frame);
-            return;
+            editor.draw(frame, &self.footers.editor);
+        } else if let Some(viewer) = &mut self.viewer {
+            viewer.draw(frame, &self.footers.viewer);
+        } else {
+            self.draw_panels(frame);
         }
-        if let Some(viewer) = &mut self.viewer {
-            viewer.draw(frame);
-            return;
+        if let Some(help) = &mut self.help {
+            help.draw(frame);
         }
+    }
+
+    fn draw_panels(&mut self, frame: &mut Frame) {
         let [body, status, keys] = Layout::vertical([
             Constraint::Min(1),
             Constraint::Length(2),
@@ -193,11 +250,11 @@ impl App {
             status,
         );
         let help = if self.quick_view.enabled {
-            "Ctrl+Q Close quick view  [ / ] PDF page  F3 View  F5 Copy  Tab Switch"
+            &self.footers.preview
         } else {
-            KEYS
+            &self.footers.panels
         };
-        frame.render_widget(Paragraph::new(help), keys);
+        frame.render_widget(Paragraph::new(help.as_str()), keys);
         self.draw_dialog(frame);
     }
 
@@ -306,8 +363,54 @@ impl App {
         if key.kind == KeyEventKind::Release {
             return true;
         }
-        let quit = key.code == KeyCode::F(10)
-            || (key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL));
+        if control_c(key) {
+            self.help = None;
+            return self.dispatch(key);
+        }
+        if let Some(help) = &mut self.help {
+            match help.key(key) {
+                MenuAction::Stay => {}
+                MenuAction::Close => self.help = None,
+                MenuAction::Run(event) => {
+                    self.help = None;
+                    return self.dispatch(event);
+                }
+            }
+            return true;
+        }
+        let context = self.context();
+        let fixed_keys = self.dialog.is_some()
+            || self.opening.is_some()
+            || self
+                .editor
+                .as_ref()
+                .is_some_and(|editor| editor.has_prompt());
+        if fixed_keys {
+            return self.dispatch(key);
+        }
+        if help::shortcut(key, context) {
+            self.help = Some(Help::new(context, &self.profile.settings.keymap));
+            return true;
+        }
+        self.profile
+            .settings
+            .keymap
+            .resolve(context, key)
+            .is_none_or(|resolved| self.dispatch(resolved))
+    }
+
+    fn context(&self) -> Context {
+        if self.editor.is_some() {
+            Context::Editor
+        } else if self.viewer.is_some() {
+            Context::Viewer
+        } else {
+            Context::Panels
+        }
+    }
+
+    fn dispatch(&mut self, key: KeyEvent) -> bool {
+        let quit = key.code == KeyCode::F(10) || control_c(key);
         if let Some(editor) = &mut self.editor {
             let close = if quit {
                 editor.request_close()
@@ -807,6 +910,7 @@ impl App {
         };
         match job.events.try_recv() {
             Ok(CopyEvent::Conflict { target, respond }) if !job.cancel.load(Relaxed) => {
+                self.help = None;
                 self.dialog = Some(Dialog::Collision { target, respond });
             }
             Ok(CopyEvent::Conflict { respond, .. }) => {
@@ -891,7 +995,18 @@ impl App {
             drop(job.events);
             let _ = job.thread.join();
         }
+        let paths = self
+            .panels
+            .each_ref()
+            .map(|panel| panel.last_local_directory().to_path_buf());
+        if let Err(error) = self.profile.save(paths) {
+            eprintln!("Farma could not save panel locations: {error}");
+        }
     }
+}
+
+fn control_c(key: KeyEvent) -> bool {
+    key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL)
 }
 
 fn status_line(text: &str) -> String {
@@ -931,7 +1046,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
                     }
                 },
                 Some(Event::Paste(text)) => {
-                    if let Some(editor) = &mut app.editor {
+                    if app.help.is_none() && let Some(editor) = &mut app.editor {
                         editor.paste(&text);
                     }
                 },
@@ -966,7 +1081,18 @@ async fn main() -> io::Result<()> {
     let mut args = env::args_os().skip(1).peekable();
     match args.peek().and_then(|arg| arg.to_str()) {
         Some("-h" | "--help") => {
-            println!("{USAGE}\n\n{KEYS}");
+            println!(
+                "{USAGE}{}",
+                concat!(
+                    "\n\nF1 or Alt+H opens contextual help.\n",
+                    "Set FARMA_HOME to choose the directory for config.toml and state.json.\n",
+                    "Run farma --version to print the installed version.",
+                )
+            );
+            return Ok(());
+        }
+        Some("-V" | "--version") => {
+            println!("farma {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
         Some("--") => {
@@ -975,12 +1101,7 @@ async fn main() -> io::Result<()> {
         Some("--archive-worker") if env::args_os().len() == 2 => return archive::worker(),
         _ => {}
     }
-    let left = args
-        .next()
-        .map_or_else(env::current_dir, |path| Ok(path.into()))?;
-    let right = args
-        .next()
-        .map_or_else(env::current_dir, |path| Ok(path.into()))?;
+    let [left, right] = [args.next(), args.next()];
     if args.next().is_some() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE));
     }
@@ -990,17 +1111,33 @@ async fn main() -> io::Result<()> {
             "A terminal is required.",
         ));
     }
+    let profile = Profile::load()?;
+    let [remembered_left, remembered_right] = &profile.state.panels;
+    let panels = [
+        starting_panel(left, remembered_left.as_ref())?,
+        starting_panel(right, remembered_right.as_ref())?,
+    ];
+    let footers = Footers::new(&profile.settings.keymap);
+    let status = profile.warning.as_deref().map_or_else(
+        || "↑/↓ Navigate · Enter Open · Backspace Parent".into(),
+        status_line,
+    );
+    let mut quick_view = QuickView::new();
+    quick_view.enabled = profile.settings.quick_view;
     let mut app = App {
-        panels: [Panel::new(left)?, Panel::new(right)?],
+        profile,
+        footers,
+        help: None,
+        panels,
         active: 0,
         dialog: None,
         job: None,
         viewer: None,
         editor: None,
         opening: None,
-        quick_view: QuickView::new(),
+        quick_view,
         zip_index: None,
-        status: "↑/↓ Navigate · Enter Open · Backspace Parent".into(),
+        status,
     };
     let mut terminal = ratatui::try_init().inspect_err(|_| {
         let _ = ratatui::try_restore();
@@ -1016,4 +1153,16 @@ async fn main() -> io::Result<()> {
     let restore = ratatui::try_restore();
     app.shutdown();
     result.and(restore)
+}
+
+fn starting_panel(argument: Option<OsString>, saved: Option<&PathBuf>) -> io::Result<Panel> {
+    if let Some(argument) = argument {
+        return Panel::new(argument.into());
+    }
+    if let Some(path) = saved
+        && let Ok(panel) = Panel::new(path.clone())
+    {
+        return Ok(panel);
+    }
+    Panel::new(env::current_dir()?)
 }

@@ -106,7 +106,7 @@ impl Viewer {
         true
     }
 
-    pub(crate) fn draw(&mut self, frame: &mut Frame<'_>) {
+    pub(crate) fn draw(&mut self, frame: &mut Frame<'_>, keys: &str) {
         let [body, status, help] = Layout::vertical([
             Constraint::Min(1),
             Constraint::Length(1),
@@ -137,10 +137,7 @@ impl Viewer {
             |error| format!("Read failed: {}", safe_text(error)),
         );
         frame.render_widget(Paragraph::new(status_text), status);
-        frame.render_widget(
-            Paragraph::new("↑/↓ Scroll  PgUp/PgDn Page  Home/End  F4/X Text/Hex  Esc Close"),
-            help,
-        );
+        frame.render_widget(Paragraph::new(keys), help);
     }
 
     fn toggle(&mut self) -> io::Result<()> {

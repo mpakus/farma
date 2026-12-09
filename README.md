@@ -10,10 +10,11 @@ Run this in a macOS or Linux terminal with stable Rust.
 rtk cargo run --locked -- /path/to/left /path/to/right
 ```
 
-Both paths default to the current directory. Tab switches panels. Use the arrows, Home, End, and Page Up/Down to move, Enter to open a directory, and Backspace to go to its parent. Space toggles a mark, and Insert toggles and advances. F5 copies the marked items or the current entry to the other panel. Press Enter to confirm, then use O to replace or merge, S to skip, or Escape to cancel if a destination exists.
+Explicit paths take precedence over the last saved directories. A missing or unavailable saved path falls back to the current directory. Tab switches panels. Use the arrows, Home, End, and Page Up/Down to move, Enter to open a directory, and Backspace to go to its parent. Space toggles a mark, and Insert toggles and advances. F5 copies the marked items or the current entry to the other panel. Press Enter to confirm, then use O to replace or merge, S to skip, or Escape to cancel if a destination exists.
 
 | Key | Action |
 | --- | --- |
+| F1 or Alt+H | Open help for the panels, editor or viewer. Select a command and press Enter to run it. In the panels, ? also opens help. |
 | F3 | View the current file. F4 or X toggles text and hex. Arrow keys, Page Up/Down, Home and End navigate the view. Esc or F3 returns to the panels. |
 | F4 | Edit the current local text file. F2 saves, F12 saves to a new path, and Esc returns to the panels. |
 | F6 | Move the marked entries or current item to the other panel. Shift+F6 or R renames a single selected item in place. |
@@ -26,6 +27,26 @@ Both paths default to the current directory. Tab switches panels. Use the arrows
 | F10 or Q | Exit. |
 
 File jobs run one at a time in the background. A staged overwrite keeps the original file in place until the replacement is complete. Cancellation preserves entries already copied, moved or deleted. Same-filesystem moves use rename, while cross-filesystem moves support regular files and symlinks whose metadata can be preserved. A directory on a different filesystem stays in place with an error. Directory listings are synchronous.
+
+## Settings and keymaps
+
+Copy [the sample configuration](config/farma.toml) as `config.toml` in your profile directory. Set `FARMA_HOME` to an absolute directory to use a separate profile. With the defaults, macOS uses `~/Library/Application Support/Farma`. Linux reads settings from `$XDG_CONFIG_HOME/farma` and writes session state to `$XDG_STATE_HOME/farma`, falling back to `~/.config/farma` and `~/.local/state/farma`.
+
+```toml
+remember_panels = true
+quick_view = false
+
+[panels]
+copy = ["F5", "c"]
+
+[editor]
+save = ["F2", "Ctrl+W"]
+
+[viewer]
+toggle_mode = ["F4", "x"]
+```
+
+Key names include `F1` through `F24`, `Space`, `Tab`, `PageUp` and single characters, with modifiers like `Ctrl+W` or `Shift+F5`. An action’s configured keys replace its defaults. F1 help shows the active keys and provides menu access to actions whose bindings were reassigned. Dialog controls remain fixed. On macOS, use Fn with a function key if the system uses that key for media controls, or open help with Alt+H.
 
 ## Preview files and update ZIP archives
 
@@ -58,6 +79,7 @@ rtk proxy python3 tests/pty_smoke.py
 rtk proxy python3 tests/pty_milestone2.py
 rtk proxy python3 tests/pty_editor.py
 rtk proxy python3 tests/pty_rich.py
+rtk proxy python3 tests/pty_settings.py
 ```
 
 To include the real language-server check, pass `--rust-analyzer "$(rtk proxy rustup which rust-analyzer)"` to `tests/pty_editor.py`.
@@ -72,6 +94,8 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | How to implement a colorizer, completion provider, archive panel or previewer, including fallbacks and failure handling |
 | [Delivery and performance tests](docs/delivery.md) | Feature scope by milestone, the first implementation slice, platform tests and the comparison that would justify a speed or memory claim |
+| [Install and package Farma](docs/install.md) | Release archive contents, checksum verification and clean-install checks |
+| [far2l benchmarks](docs/benchmarks.md) | Measured startup and memory, platform details and gate results |
 
 ## Project decisions
 

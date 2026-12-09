@@ -76,24 +76,41 @@ class Terminal:
             self.output.extend(output)
         raise AssertionError(f"Expected {message!r} in terminal. Last screen:\n{screen}")
 
+    def wait_exit(self, timeout=5):
+        # The child can still be writing a redraw or terminal restoration.
+        deadline = time.monotonic() + timeout
+        while self.process.poll() is None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(self.process.args, timeout)
+            if select.select([self.master], [], [], min(remaining, 0.05))[0]:
+                try:
+                    os.read(self.master, 65536)
+                except OSError as error:
+                    if error.errno != errno.EIO:
+                        raise
+        return self.process.returncode
+
 
 @contextmanager
-def launch(binary, left, right, *, env=None):
+def launch(binary, left=None, right=None, *, env=None, cwd=None):
     master, slave = os.openpty()
     original = termios.tcgetattr(slave)
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
     try:
-        with subprocess.Popen(
-            [binary, left, right],
+        with tempfile.TemporaryDirectory(prefix="farma-pty-profile-") as profile, subprocess.Popen(
+            [binary, *(path for path in (left, right) if path is not None)],
             stdin=slave,
             stdout=slave,
             stderr=slave,
-            env={**os.environ, "TERM": "xterm-256color", **(env or {})},
+            env={**os.environ, "TERM": "xterm-256color", "FARMA_HOME": profile, **(env or {})},
+            cwd=cwd,
             start_new_session=True,
         ) as process:
             try:
-                yield Terminal(master, process)
-                assert process.wait(timeout=5) == 0
+                terminal = Terminal(master, process)
+                yield terminal
+                assert terminal.wait_exit() == 0
                 assert termios.tcgetattr(slave) == original, "Terminal settings changed"
             finally:
                 if process.poll() is None:

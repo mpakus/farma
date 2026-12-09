@@ -1,0 +1,99 @@
+"""Verify and exercise a Farma package from a read-only installation and a fresh profile."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+MEDIA_TOOLS = ("ffmpeg", "ffprobe", "pdfinfo", "pdftotext", "pdftoppm")
+
+
+def verify_checksum(archive):
+    sidecar = archive.with_suffix(archive.suffix + ".sha256")
+    expected = sidecar.read_text(encoding="ascii").split()
+    with archive.open("rb") as stream:
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+    if expected != [actual, archive.name]:
+        raise RuntimeError(f"Checksum mismatch for {archive.name}")
+
+
+def unpack(archive, parent):
+    prefix = archive.name.removesuffix(".tar.gz")
+    maximum = 256 * 1024 * 1024
+    with tarfile.open(archive, mode="r:gz") as package:
+        for member in package:
+            name = PurePosixPath(member.name)
+            if (not member.isfile() or member.size < 0 or len(name.parts) < 2
+                    or name.parts[0] != prefix or ".." in name.parts):
+                raise RuntimeError(f"Unexpected archive entry {member.name!r}")
+            maximum -= member.size
+            if maximum < 0:
+                raise RuntimeError("Package exceeds the installation test size limit")
+            destination = parent.joinpath(*name.parts)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with package.extractfile(member) as source, destination.open("xb") as target:
+                shutil.copyfileobj(source, target)
+            destination.chmod(0o555 if name.parts[1:] == ("bin", "farma") else 0o444)
+    return parent / prefix
+
+
+def verify_install(args):
+    archive = args.archive.resolve(strict=True)
+    verify_checksum(archive)
+    if os.geteuid() == 0:
+        raise RuntimeError("Run the clean-install tests as an unprivileged account")
+    with tempfile.TemporaryDirectory(prefix="farma-install-") as work:
+        work = Path(work)
+        prefix = unpack(archive, work)
+        info = json.loads((prefix / "build.json").read_text(encoding="utf-8"))
+        required = ("README.md", "THIRD_PARTY.md", "config/farma.toml", "docs/install.md")
+        for name in required:
+            if not (prefix / name).is_file():
+                raise RuntimeError(f"Package is missing {name}")
+        directories = [prefix, *(path for path in prefix.rglob("*") if path.is_dir())]
+        for directory in directories:
+            directory.chmod(0o555)
+        try:
+            if os.access(prefix, os.W_OK):
+                raise RuntimeError("Installation prefix is writable")
+            binary = prefix / "bin/farma"
+            environment = {key: value for key, value in os.environ.items()
+                           if not key.startswith("FARMA_")}
+            environment["FARMA_HOME"] = str(work / "profile")
+            version = subprocess.check_output([binary, "--version"], env=environment, text=True).strip()
+            if version != f'farma {info["version"]}':
+                raise RuntimeError(f"Version mismatch in installed binary: {version!r}")
+            if info["macos_signature"] is not None:
+                subprocess.run(["codesign", "--verify", "--strict", binary], check=True)
+
+            suites = ["pty_smoke.py", "pty_milestone2.py", "pty_editor.py", "pty_settings.py"]
+            if args.with_helpers:
+                missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
+                if missing:
+                    raise RuntimeError("Missing optional test helpers: " + ", ".join(missing))
+                suites.append("pty_rich.py")
+            for suite in suites:
+                command = [sys.executable, ROOT / "tests" / suite, binary]
+                if suite == "pty_editor.py" and args.rust_analyzer:
+                    command.extend(("--rust-analyzer", args.rust_analyzer))
+                subprocess.run(command, cwd=work, env=environment, check=True)
+        finally:
+            for directory in directories:
+                directory.chmod(0o755)
+    print(f"Verified {archive.name} from a read-only installation")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--with-helpers", action="store_true", help="require and test FFmpeg and Poppler")
+    parser.add_argument("--rust-analyzer", type=Path, help="run the editor PTY against this language server")
+    verify_install(parser.parse_args())

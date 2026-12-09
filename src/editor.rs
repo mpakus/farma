@@ -126,6 +126,10 @@ impl Editor {
         }
     }
 
+    pub(crate) fn has_prompt(&self) -> bool {
+        self.prompt.is_some() || !self.completions.is_empty()
+    }
+
     pub(crate) fn key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
             return true;
@@ -616,7 +620,7 @@ impl Editor {
         true
     }
 
-    pub(crate) fn draw(&mut self, frame: &mut Frame<'_>) {
+    pub(crate) fn draw(&mut self, frame: &mut Frame<'_>, keys: &str) {
         let [body, status, help] = Layout::vertical([
             Constraint::Min(1),
             Constraint::Length(1),
@@ -653,10 +657,7 @@ impl Editor {
             col + 1
         );
         frame.render_widget(Paragraph::new(status_text), status);
-        frame.render_widget(
-            Paragraph::new("F2 Save  F12 Save As  Ctrl+Z/Y Undo/Redo  Ctrl+F Find  Ctrl+R Replace  Ctrl+N Complete  Esc Close"),
-            help,
-        );
+        frame.render_widget(Paragraph::new(keys), help);
         if self.prompt.is_some() || !self.completions.is_empty() {
             self.draw_popup(frame);
         } else if !inside.is_empty() {

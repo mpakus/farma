@@ -66,6 +66,12 @@ impl Panel {
         self.mount.is_none().then_some(&self.path)
     }
 
+    pub(crate) fn last_local_directory(&self) -> &Path {
+        self.mount.as_ref().map_or(self.path.as_path(), |mount| {
+            mount.previous.last_local_directory()
+        })
+    }
+
     pub(crate) fn archive(&self) -> Option<Arc<Archive>> {
         self.mount.as_ref().map(|mount| Arc::clone(&mount.archive))
     }

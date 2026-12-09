@@ -1,0 +1,15 @@
+# Copy this file to the config path described in the README to customize Farma.
+remember_panels = true
+quick_view = false
+
+[panels]
+# Each action accepts one key, a list of keys, or [] for no shortcut.
+# copy = ["F5", "Alt+C"]
+# preview = ["Ctrl+Q", "V"]
+
+[editor]
+# save = ["F2", "Ctrl+S"]
+# complete = "Ctrl+N"
+
+[viewer]
+# toggle_mode = ["F4", "X"]
