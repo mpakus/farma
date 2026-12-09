@@ -10,6 +10,7 @@ use std::sync::Arc;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::Line;
 use ratatui::widgets::{Block, List, ListItem};
 
 use crate::archive::{self, Archive};
@@ -257,7 +258,7 @@ impl Panel {
     }
 
     pub(crate) fn draw(&mut self, frame: &mut Frame<'_>, area: Rect, active: bool) {
-        let border = if active {
+        let title_style = if active {
             Style::default().fg(Color::Cyan)
         } else {
             Style::default().fg(Color::Gray)
@@ -276,7 +277,8 @@ impl Panel {
         } else {
             format!(" {} ", display_path(&self.path))
         };
-        let block = Block::bordered().border_style(border).title(title);
+        // Plain borders avoid switching the terminal foreground color on every row.
+        let block = Block::bordered().title(Line::styled(title, title_style));
         let inner = block.inner(area);
         frame.render_widget(block, area);
         if inner.is_empty() {
