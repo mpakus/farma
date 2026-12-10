@@ -1,6 +1,6 @@
 # Farma feature plan
 
-Version 0.7.0 completes items 1 and 3 through 10. Item 2 is partially implemented. The order numbers stay fixed so issues and releases can refer to them.
+At v0.9.0, items 1 and 3–12 have shipped, item 2 is partial, and items 13–17 are planned. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including directory history, panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
 
 | Order | Feature | First complete workflow | Effort | Status in v0.7.0 |
 | --- | --- | --- | --- | --- |
@@ -32,7 +32,7 @@ Version 0.7.0 completes items 1 and 3 through 10. Item 2 is partially implemente
 | 16 | Browse and extract popular archive formats | ZIP, TAR and TAR.GZ already support browsing and F5 extraction. Add 7z, RAR, TAR.XZ and TAR.BZ2 to the archive worker. Report unsupported variants, including encryption, explicitly. | Browse and extract representative archives on both platforms. Verify file hashes, collision prompts, cancellation, path confinement and extraction limits. | Large |
 | 17 | Preview Git repositories, browse branches and search commits | Add a read-only repository view to Quick View with branch selection, paged history, commit details and search by message or hash. Compare an embedded Git backend against invoking the installed `git` executable. | Test branches, detached HEAD, an empty repository, search and a missing system Git. Measure stripped binary size and startup on both platforms. Prefer the embedded backend if its size is acceptable, otherwise detect and use system Git. | Large |
 
-Items 13 and 14 share an encoding catalog and test files. The viewer must retain the byte position when switching encodings. The editor must decode using the source encoding before writing in the chosen output encoding. [Far Manager viewer and editor shortcuts](https://github.com/FarGroup/FarManager/blob/master/far/FarEng.hlf.m4)
+Items 13 and 14 share an encoding catalog and test files. The viewer must retain the byte position when switching encodings. The editor must decode using the source encoding before writing in the chosen output encoding. [Far Manager viewer and editor shortcuts](https://github.com/FarGroup/FarManager/blob/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/far/FarEng.hlf.m4)
 
 Items 15 and 16 need separate read and write capability lists. For example, libarchive lists RAR among its input formats, while RAR creation needs a writer of its own. Item 17 can use paged Git history and message filtering from the system executable while the size comparison is underway. [libarchive formats](https://www.libarchive.org/) · [Git history and filtering](https://git-scm.com/docs/git-log)
 

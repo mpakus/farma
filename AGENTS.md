@@ -1,5 +1,13 @@
 @/Users/mpak/.codex/RTK.md
 
+## Far Manager compatibility
+
+Use [the compatibility audit](docs/far-parity.md) for shipped behavior and known gaps, and [the feature plan](docs/PLAN.md) for numbered work. Keep existing task numbers stable. Architecture and delivery documents also contain proposed designs.
+
+For a parity change, trace the user action in the pinned Far Group help and C++ handler, then follow the corresponding Farma input, state and operation paths. The local `Far-Manager/` directory is a mixed source sample. For plugin features, identify the upstream provider and the Farma entry point. Use far2l for Unix benchmarks and record which build was measured. [Source inventory](docs/source-map.md)
+
+When behavior changes, update the relevant audit row and any affected plan item. Link the Rust implementation and a focused test. For keyboard changes, exercise the real terminal dispatch in its active context. For operations on files, check what happens when the cursor and marks disagree, when the target is an archive member, and when the user cancels. Document deliberate differences in destructive shortcuts before changing a default.
+
 ## Interface translations
 
 Every new module and every change to user-facing text must ship in English, Russian, Ukrainian, Japanese, Spanish, German, Italian and Swedish in the same commit. This applies to menus, buttons, prompts, help, CLI usage, status messages and application-generated errors.

@@ -1,6 +1,6 @@
 # Plugin API and format support
 
-An extension is a trusted, explicitly installed executable plus a manifest. It can implement an editor service, a virtual file provider, a previewer or a command. Run it on demand over stdio. This lets a colorizer stay warm while an editor is open and allows a crashed decoder to be restarted without losing the host’s buffers. An executable runs with the user’s OS permissions. Capability declarations control host routing and brokered access. OS sandboxing would require additional platform-specific enforcement.
+Farma 0.9.0 discovers Quick View preview providers by manifest. Editor highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes future virtual panels and command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
 
 ## Editor plugins in Farma
 

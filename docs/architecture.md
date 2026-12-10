@@ -2,6 +2,8 @@
 
 Ship a Rust terminal executable with a local file provider. Keep the panel model, job engine, editor and viewer as modules in that executable. Give external plugins a small, versioned wire protocol. Move Rust types into a shared SDK crate when the first out-of-process plugin consumes them. This keeps local directory navigation independent of the plugin runtime and gives third-party authors a stable entry point.
 
+This document describes the design, including future work. For example, v0.9.0 reads panel listings synchronously, supports one file-operation job at a time, and offers UTF-8 or BOM-marked UTF-16 editing with encoding preserved on save. The [compatibility audit](far-parity.md) maps shipped behaviors to implementation and test evidence.
+
 ## Follow a keypress
 
 ```mermaid

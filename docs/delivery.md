@@ -11,17 +11,11 @@ The first deliverable is a Rust binary that copies a selected file between two l
 | 4. Rich previews and archive writes | Ctrl+Q, image scaling, PDF page/text, DOCX/ODT text, video metadata/poster, and ZIP create/update/delete. Exercise local and archive inputs through the same routes. | Preview a JPEG, the second PDF page, an office document and a video on both OSes. Repeat with graphics disabled and with each optional helper absent. Reopen a modified ZIP in a second archive reader. Inject a disk-full failure before replacement. |
 | 5. Release qualification | Keymap and help, persistent settings, packaging, clean-install checks, raw terminal recovery, accessibility of menu alternatives, PTY and performance suites. Ship helper discovery and supported-format information with the release. | Clean machines can install the core and documented helpers, run milestones 1–4 and quit with their original terminal settings. Publish benchmark results and known gaps per OS. |
 
-## Compatibility backlog
+## Current compatibility and release evidence
 
-| Far workflow | Initial scope | Follow-on scope |
-| --- | --- | --- |
-| Panels, menus and search | File/Quick View panels, selection by item or mask, local filename/content search, filter/sort, panel swap, command/path history, bookmarks, panel toggle and F-key equivalents in menus | Tree and Info panels, compare directories, customizable columns and sort groups, temporary result panels, file descriptions |
-| Viewer and editor | Text/hex viewing, wrap/search, colorized editing, completion, save-as and recoverable failures | Hex editing, rectangular selection, legacy code pages, persistent undo and additional language grammars |
-| Shell and customization | F1 contextual key reference, F2 user menu in panel context, F11 plugins, remappable commands and explicit file associations | Recorded key macros, script API, richer shell session integration and LuaMacro migration analysis |
-| Providers | Local files, qualified archive formats, nested read-only browsing | Remote SFTP/FTP panels, credentials via platform stores and capability-tested remote writes |
-| Platform | Native macOS arm64 and Linux x86-64 release tests first. Test macOS x86-64 and Linux arm64 on native runners before listing those binaries as supported. | Additional architectures and package formats as tested. Windows behavior stays a reference for this rewrite. |
+The milestones above describe the original implementation sequence. The [compatibility audit](far-parity.md) compares the shipped v0.9.0 workflows with Far 3, including partial implementations and platform-specific behavior. The [numbered plan](PLAN.md) records accepted work. Performance results below apply to the builds named in the [measurement report](benchmark-gates.md).
 
-The release archive ships the host and built-in plugins as one executable, with a sample config, bundled dependency notices and a checksum. The clean-install suite uses a read-only prefix and a writable profile. The package metadata records the macOS deployment target or the minimum glibc symbol version. A public macOS release requires the distribution signing and notarization steps. [Packaging and clean-install instructions](install.md)
+The release archive includes the executable, the standalone CSV/TSV preview provider, sample configuration and dependency notices. Each archive has a SHA-256 sidecar. The clean-install suite uses a read-only prefix and a writable profile. The package metadata records the macOS deployment target or the minimum glibc symbol version. A public macOS release requires the distribution signing and notarization steps. [Packaging and clean-install instructions](install.md)
 
 ## Performance experiment
 
