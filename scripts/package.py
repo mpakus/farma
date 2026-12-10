@@ -130,6 +130,7 @@ def package(args):
     if args.sign_identity is not None and not target.endswith("-darwin"):
         raise RuntimeError("Code signing is available for macOS packages")
 
+    source_revision = git_source()
     metadata = cargo_release(target)
     manifest = next(package for package in metadata["packages"] if package["id"] == metadata["resolve"]["root"])
     name = f'farma-{manifest["version"]}-{target}'
@@ -156,7 +157,7 @@ def package(args):
         info = {
             "version": manifest["version"],
             "target": target,
-            "source": git_source(),
+            "source": source_revision,
             "compiler": compiler,
             "minimum_runtime": minimum_runtime(binary, target),
             "macos_signature": signed,
