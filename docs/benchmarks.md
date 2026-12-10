@@ -1,5 +1,7 @@
 # far2l qualification benchmark
 
+The follow-up report records the startup optimization and the remaining workloads. [Follow-up benchmark results](benchmark-gates.md)
+
 The comparison uses the optimized Farma 0.1.0 release candidate and a CMake Release build of far2l `v_2.9.1` at `3591802e656cdc0c835882651a7460732dd471f4`. Both far2l builds disable GUI, X11 TTY integration, external plugins and the optional encoding detector. The test launches far2l with `--tty --nodetect --mortal -m`. Full `--nodetect` avoids the terminal-status probe timeout that `--nodetect=x` still incurs in a synthetic PTY. Mortal mode prevents interrupted preflights from leaving a detached process. The exact source archive SHA-256 is `a28d647f12b17fce3a89e939ce036fe4ef0d4fb1a9fc7c44fe27d292021522e4`. [Pinned far2l source](https://github.com/elfmz/far2l/tree/v_2.9.1)
 
 ## What the harness measures

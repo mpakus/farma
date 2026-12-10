@@ -1,0 +1,4584 @@
+{
+  "environment": "Debian 12 arm64 Docker Desktop guest on Apple M4 Max; overlayfs; warm isolated profiles; xterm PTY",
+  "platform": "Linux-7.0.12-linuxkit-aarch64-with-glibc2.36",
+  "machine": "aarch64",
+  "filesystem": "Filesystem     Type    1K-blocks     Used Available Use% Mounted on\noverlay        overlay 491818560 87239564 379562684  19% /",
+  "python": "3.11.2",
+  "warmup_pairs": 2,
+  "terminal": {
+    "type": "xterm-256color",
+    "rows": 40,
+    "columns": 120,
+    "locale": "C.UTF-8"
+  },
+  "search_during_navigation": "unsupported: Farma has no panel search action",
+  "navigation_endpoint": "changed selection while copy progress is visible; 100 ms timeouts are lower bounds, copy-ended-first attempts excluded from latency percentiles",
+  "sync_endpoint": "both apps followed by harness fsync of each destination file, directory, and parent",
+  "process_cpu": "child user and system CPU for the full PTY session including launch and exit",
+  "bytes_written": "verified logical payload and main-process kernel byte deltas from before Enter to after destination fsync (macOS proc_pid_rusage, Linux /proc/pid/io); device totals unmeasured",
+  "native_copy_semantics": "Farma stages, syncs, and publishes each file; far2l writes directly without file fsync",
+  "results": {
+    "one-gib": {
+      "fixture": {
+        "files": 1,
+        "directories": 0,
+        "bytes": 1073741824,
+        "manifest_sha256": "e5807935e04beca079add681ca7f03ffe50b07646188002091072580b442f32f"
+      },
+      "trials": [
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 684.548,
+            "synced_ms": 704.497,
+            "process_cpu_ms": 133.672,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1453.519
+          },
+          "far2l": {
+            "visible_ms": 136.55,
+            "synced_ms": 443.892,
+            "process_cpu_ms": 129.101,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 2306.867
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 196.147,
+            "synced_ms": 613.466,
+            "process_cpu_ms": 147.039,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1669.204
+          },
+          "farma": {
+            "visible_ms": 953.9,
+            "synced_ms": 974.701,
+            "process_cpu_ms": 137.613,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1050.579
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 460.773,
+            "synced_ms": 486.136,
+            "process_cpu_ms": 129.353,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 2106.406
+          },
+          "far2l": {
+            "visible_ms": 134.313,
+            "synced_ms": 462.152,
+            "process_cpu_ms": 121.817,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 2215.721
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 165.309,
+            "synced_ms": 571.067,
+            "process_cpu_ms": 145.677,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1793.135
+          },
+          "farma": {
+            "visible_ms": 885.88,
+            "synced_ms": 886.392,
+            "process_cpu_ms": 139.752,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1155.245
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 674.191,
+            "synced_ms": 729.314,
+            "process_cpu_ms": 138.878,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1404.059
+          },
+          "far2l": {
+            "visible_ms": 132.064,
+            "synced_ms": 576.942,
+            "process_cpu_ms": 127.611,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1774.875
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 170.108,
+            "synced_ms": 831.703,
+            "process_cpu_ms": 149.493,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1231.209
+          },
+          "farma": {
+            "visible_ms": 985.122,
+            "synced_ms": 985.442,
+            "process_cpu_ms": 151.532,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1039.128
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 827.237,
+            "synced_ms": 857.268,
+            "process_cpu_ms": 140.59,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1194.492
+          },
+          "far2l": {
+            "visible_ms": 127.297,
+            "synced_ms": 748.735,
+            "process_cpu_ms": 135.43,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1367.64
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 181.769,
+            "synced_ms": 851.515,
+            "process_cpu_ms": 160.34,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1202.562
+          },
+          "farma": {
+            "visible_ms": 1034.958,
+            "synced_ms": 1036.851,
+            "process_cpu_ms": 156.734,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 987.606
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 833.296,
+            "synced_ms": 904.104,
+            "process_cpu_ms": 156.472,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1132.613
+          },
+          "far2l": {
+            "visible_ms": 137.511,
+            "synced_ms": 696.21,
+            "process_cpu_ms": 136.837,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1470.821
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 149.139,
+            "synced_ms": 661.234,
+            "process_cpu_ms": 140.044,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1548.62
+          },
+          "farma": {
+            "visible_ms": 941.155,
+            "synced_ms": 961.261,
+            "process_cpu_ms": 150.585,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1065.267
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 893.237,
+            "synced_ms": 928.522,
+            "process_cpu_ms": 156.68,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1102.828
+          },
+          "far2l": {
+            "visible_ms": 133.745,
+            "synced_ms": 613.971,
+            "process_cpu_ms": 140.026,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1667.831
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 133.803,
+            "synced_ms": 607.757,
+            "process_cpu_ms": 142.007,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1684.884
+          },
+          "farma": {
+            "visible_ms": 946.725,
+            "synced_ms": 962.753,
+            "process_cpu_ms": 151.797,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1063.617
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 784.674,
+            "synced_ms": 829.727,
+            "process_cpu_ms": 155.369,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1234.141
+          },
+          "far2l": {
+            "visible_ms": 130.172,
+            "synced_ms": 561.159,
+            "process_cpu_ms": 137.255,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1824.795
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 128.104,
+            "synced_ms": 757.864,
+            "process_cpu_ms": 135.794,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1351.166
+          },
+          "farma": {
+            "visible_ms": 781.249,
+            "synced_ms": 781.621,
+            "process_cpu_ms": 156.006,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1310.098
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 725.035,
+            "synced_ms": 725.518,
+            "process_cpu_ms": 155.035,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1411.405
+          },
+          "far2l": {
+            "visible_ms": 133.8,
+            "synced_ms": 234.718,
+            "process_cpu_ms": 137.22,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 4362.682
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 134.114,
+            "synced_ms": 706.014,
+            "process_cpu_ms": 134.511,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1450.396
+          },
+          "farma": {
+            "visible_ms": 725.892,
+            "synced_ms": 731.667,
+            "process_cpu_ms": 150.356,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1399.544
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 620.271,
+            "synced_ms": 681.363,
+            "process_cpu_ms": 155.463,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1502.87
+          },
+          "far2l": {
+            "visible_ms": 133.713,
+            "synced_ms": 644.508,
+            "process_cpu_ms": 139.162,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1588.809
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 136.142,
+            "synced_ms": 577.256,
+            "process_cpu_ms": 139.025,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1773.91
+          },
+          "farma": {
+            "visible_ms": 991.942,
+            "synced_ms": 992.29,
+            "process_cpu_ms": 151.45,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1031.956
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 888.122,
+            "synced_ms": 944.68,
+            "process_cpu_ms": 153.591,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1083.965
+          },
+          "far2l": {
+            "visible_ms": 132.781,
+            "synced_ms": 639.475,
+            "process_cpu_ms": 133.194,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1601.314
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 134.741,
+            "synced_ms": 580.462,
+            "process_cpu_ms": 136.384,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1764.112
+          },
+          "farma": {
+            "visible_ms": 940.379,
+            "synced_ms": 947.006,
+            "process_cpu_ms": 152.097,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1081.303
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 772.06,
+            "synced_ms": 808.72,
+            "process_cpu_ms": 153.326,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1266.198
+          },
+          "far2l": {
+            "visible_ms": 132.853,
+            "synced_ms": 224.953,
+            "process_cpu_ms": 132.69,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 4552.062
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 132.906,
+            "synced_ms": 572.048,
+            "process_cpu_ms": 141.509,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1790.06
+          },
+          "farma": {
+            "visible_ms": 871.955,
+            "synced_ms": 899.849,
+            "process_cpu_ms": 150.255,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1137.969
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 629.456,
+            "synced_ms": 640.702,
+            "process_cpu_ms": 155.431,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1598.247
+          },
+          "far2l": {
+            "visible_ms": 141.953,
+            "synced_ms": 690.557,
+            "process_cpu_ms": 141.014,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1482.861
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 139.933,
+            "synced_ms": 667.985,
+            "process_cpu_ms": 138.897,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1532.969
+          },
+          "farma": {
+            "visible_ms": 995.355,
+            "synced_ms": 1012.392,
+            "process_cpu_ms": 155.743,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1011.466
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 626.159,
+            "synced_ms": 640.015,
+            "process_cpu_ms": 149.973,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1599.963
+          },
+          "far2l": {
+            "visible_ms": 134.096,
+            "synced_ms": 585.388,
+            "process_cpu_ms": 142.211,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1749.267
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 131.902,
+            "synced_ms": 572.302,
+            "process_cpu_ms": 136.741,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1789.265
+          },
+          "farma": {
+            "visible_ms": 788.119,
+            "synced_ms": 788.567,
+            "process_cpu_ms": 152.379,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1298.558
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 581.578,
+            "synced_ms": 627.246,
+            "process_cpu_ms": 154.711,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1632.533
+          },
+          "far2l": {
+            "visible_ms": 132.529,
+            "synced_ms": 689.744,
+            "process_cpu_ms": 140.234,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1484.609
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 135.608,
+            "synced_ms": 700.518,
+            "process_cpu_ms": 139.968,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1461.775
+          },
+          "farma": {
+            "visible_ms": 666.701,
+            "synced_ms": 683.486,
+            "process_cpu_ms": 154.422,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1498.202
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 901.769,
+            "synced_ms": 943.848,
+            "process_cpu_ms": 157.467,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1084.92
+          },
+          "far2l": {
+            "visible_ms": 130.473,
+            "synced_ms": 816.891,
+            "process_cpu_ms": 139.336,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1253.533
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 133.065,
+            "synced_ms": 786.946,
+            "process_cpu_ms": 138.119,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073745920,
+            "synced_mib_per_second": 1301.233
+          },
+          "farma": {
+            "visible_ms": 879.956,
+            "synced_ms": 880.241,
+            "process_cpu_ms": 152.142,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 1073741824,
+            "synced_mib_per_second": 1163.318
+          }
+        }
+      ],
+      "elapsed_wall_ms": 81212.441,
+      "summary": {
+        "visible_ms": {
+          "pairs": 30,
+          "farma_median": 830.2665,
+          "far2l_median": 133.9495,
+          "farma_p95": 995.355,
+          "far2l_p95": 181.769,
+          "median_ratio": 6.198354603787248,
+          "paired_bootstrap_ratio_ci95": [
+            5.59446269286966,
+            6.648921121093472
+          ]
+        },
+        "synced_ms": {
+          "pairs": 30,
+          "farma_median": 868.7545,
+          "far2l_median": 626.723,
+          "farma_p95": 1012.392,
+          "far2l_p95": 831.703,
+          "median_ratio": 1.3861857630883183,
+          "paired_bootstrap_ratio_ci95": [
+            1.1721615557913942,
+            1.5224166019118495
+          ]
+        },
+        "process_cpu_ms": {
+          "pairs": 30,
+          "farma_median": 152.26049999999998,
+          "far2l_median": 138.961,
+          "farma_p95": 156.734,
+          "far2l_p95": 149.493,
+          "median_ratio": 1.0957067090766472,
+          "paired_bootstrap_ratio_ci95": [
+            1.082394622741916,
+            1.1220465556810317
+          ]
+        },
+        "synced_mib_per_second": {
+          "pairs": 30,
+          "farma_median": 1178.905,
+          "far2l_median": 1634.5725,
+          "farma_p95": 1632.533,
+          "far2l_p95": 4362.682,
+          "median_ratio": 0.7212313923059394,
+          "paired_bootstrap_ratio_ci95": [
+            0.6558662118643915,
+            0.853385543914513
+          ]
+        }
+      }
+    },
+    "cancellation": {
+      "fixture": {
+        "files": 1,
+        "directories": 0,
+        "bytes": 1073741824,
+        "manifest_sha256": "e5807935e04beca079add681ca7f03ffe50b07646188002091072580b442f32f"
+      },
+      "trials": [
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "status": "cancelled",
+            "bytes_seen_before_escape": 6029312,
+            "acknowledged_ms": 5.183,
+            "stopped_ms": 41.493,
+            "stop_endpoint": "copy progress ended",
+            "destination_bytes_remaining": null,
+            "stages_remaining": 0
+          },
+          "far2l": {
+            "status": "copy completed or stage remains",
+            "bytes_seen_before_escape": 12582912,
+            "acknowledged_ms": null,
+            "stopped_ms": 130.732,
+            "stop_endpoint": "copy progress ended",
+            "destination_bytes_remaining": 1073741824,
+            "stages_remaining": 0
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "status": "copy completed or stage remains",
+            "bytes_seen_before_escape": 196608,
+            "acknowledged_ms": null,
+            "stopped_ms": 126.063,
+            "stop_endpoint": "copy progress ended",
+            "destination_bytes_remaining": 1073741824,
+            "stages_remaining": 0
+          },
+          "farma": {
+            "status": "cancelled",
+            "bytes_seen_before_escape": 4587520,
+            "acknowledged_ms": 5.273,
+            "stopped_ms": 48.369,
+            "stop_endpoint": "copy progress ended",
+            "destination_bytes_remaining": null,
+            "stages_remaining": 0
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "status": "cancelled",
+            "bytes_seen_before_escape": 7602176,
+            "acknowledged_ms": 5.145,
+            "stopped_ms": 41.458,
+            "stop_endpoint": "copy progress ended",
+            "destination_bytes_remaining": null,
+            "stages_remaining": 0
+          },
+          "far2l": {
+            "status": "copy completed or stage remains",
+            "bytes_seen_before_escape": 12582912,
+            "acknowledged_ms": null,
+            "stopped_ms": 124.913,
+            "stop_endpoint": "copy progress ended",
+            "destination_bytes_remaining": 1073741824,
+            "stages_remaining": 0
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "status": "copy completed or stage remains",
+            "bytes_seen_before_escape": 7340032,
+            "acknowledged_ms": null,
+            "stopped_ms": 129.815,
+            "stop_endpoint": "copy progress ended",
+            "destination_bytes_remaining": 1073741824,
+            "stages_remaining": 0
+          },
+          "farma": {
+            "status": "cancelled",
+            "bytes_seen_before_escape": 6160384,
+            "acknowledged_ms": 4.956,
+            "stopped_ms": 43.626,
+            "stop_endpoint": "copy progress ended",
+            "destination_bytes_remaining": null,
+            "stages_remaining": 0
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "status": "cancelled",
+            "bytes_seen_before_escape": 8519680,
+            "acknowledged_ms": 5.228,
+            "stopped_ms": 41.422,
+            "stop_endpoint": "copy progress ended",
+            "destination_bytes_remaining": null,
+            "stages_remaining": 0
+          },
+          "far2l": {
+            "status": "copy completed or stage remains",
+            "bytes_seen_before_escape": 10485760,
+            "acknowledged_ms": null,
+            "stopped_ms": 128.818,
+            "stop_endpoint": "copy progress ended",
+            "destination_bytes_remaining": 1073741824,
+            "stages_remaining": 0
+          }
+        }
+      ],
+      "elapsed_wall_ms": 6378.235,
+      "summary": {
+        "farma": {
+          "cancelled": 5,
+          "trials": 5
+        },
+        "far2l": {
+          "cancelled": 0,
+          "trials": 5
+        }
+      }
+    },
+    "small-files": {
+      "fixture": {
+        "files": 10000,
+        "directories": 221,
+        "bytes": 10240000,
+        "manifest_sha256": "24090dab7e0219afd6a61fc6f64239a994b297084004394a9040a9ce7666885e"
+      },
+      "trials": [
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 2341.579,
+            "synced_ms": 2526.588,
+            "process_cpu_ms": 379.669,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.865
+          },
+          "far2l": {
+            "visible_ms": 190.735,
+            "synced_ms": 2356.428,
+            "process_cpu_ms": 190.269,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 4.144
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 215.354,
+            "synced_ms": 2394.457,
+            "process_cpu_ms": 207.264,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 4.078
+          },
+          "farma": {
+            "visible_ms": 2342.455,
+            "synced_ms": 2530.442,
+            "process_cpu_ms": 380.737,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.859
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 2709.617,
+            "synced_ms": 2894.071,
+            "process_cpu_ms": 383.864,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.374
+          },
+          "far2l": {
+            "visible_ms": 197.518,
+            "synced_ms": 3529.89,
+            "process_cpu_ms": 191.637,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 2.767
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 207.646,
+            "synced_ms": 2385.425,
+            "process_cpu_ms": 205.713,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 4.094
+          },
+          "farma": {
+            "visible_ms": 10877.293,
+            "synced_ms": 11063.555,
+            "process_cpu_ms": 479.132,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 0.883
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 2649.993,
+            "synced_ms": 2843.765,
+            "process_cpu_ms": 426.765,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.434
+          },
+          "far2l": {
+            "visible_ms": 197.956,
+            "synced_ms": 2127.244,
+            "process_cpu_ms": 191.712,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 4.591
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 216.603,
+            "synced_ms": 4135.331,
+            "process_cpu_ms": 208.254,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 2.362
+          },
+          "farma": {
+            "visible_ms": 7289.762,
+            "synced_ms": 7484.63,
+            "process_cpu_ms": 436.353,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 1.305
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 2754.752,
+            "synced_ms": 2957.349,
+            "process_cpu_ms": 444.676,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.302
+          },
+          "far2l": {
+            "visible_ms": 200.151,
+            "synced_ms": 2353.435,
+            "process_cpu_ms": 191.926,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 4.15
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 207.258,
+            "synced_ms": 9530.825,
+            "process_cpu_ms": 205.967,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 1.025
+          },
+          "farma": {
+            "visible_ms": 2504.415,
+            "synced_ms": 2725.217,
+            "process_cpu_ms": 388.669,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.583
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 2907.627,
+            "synced_ms": 3137.786,
+            "process_cpu_ms": 440.28,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.112
+          },
+          "far2l": {
+            "visible_ms": 194.188,
+            "synced_ms": 8901.158,
+            "process_cpu_ms": 192.609,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 1.097
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 214.096,
+            "synced_ms": 2311.097,
+            "process_cpu_ms": 203.745,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 4.226
+          },
+          "farma": {
+            "visible_ms": 2955.768,
+            "synced_ms": 3202.687,
+            "process_cpu_ms": 407.838,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.049
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 6585.417,
+            "synced_ms": 6807.572,
+            "process_cpu_ms": 457.301,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 1.435
+          },
+          "far2l": {
+            "visible_ms": 201.823,
+            "synced_ms": 2155.207,
+            "process_cpu_ms": 190.07,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 4.531
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 211.714,
+            "synced_ms": 2685.716,
+            "process_cpu_ms": 205.582,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 3.636
+          },
+          "farma": {
+            "visible_ms": 6067.041,
+            "synced_ms": 6304.681,
+            "process_cpu_ms": 418.817,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 1.549
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 2600.774,
+            "synced_ms": 2832.081,
+            "process_cpu_ms": 420.686,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.448
+          },
+          "far2l": {
+            "visible_ms": 201.405,
+            "synced_ms": 10048.875,
+            "process_cpu_ms": 196.087,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 0.972
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 204.694,
+            "synced_ms": 2067.281,
+            "process_cpu_ms": 199.899,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 4.724
+          },
+          "farma": {
+            "visible_ms": 2909.581,
+            "synced_ms": 3136.608,
+            "process_cpu_ms": 441.099,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.113
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 6470.326,
+            "synced_ms": 6683.56,
+            "process_cpu_ms": 422.75,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 1.461
+          },
+          "far2l": {
+            "visible_ms": 200.503,
+            "synced_ms": 2139.3,
+            "process_cpu_ms": 193.262,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 4.565
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 205.684,
+            "synced_ms": 2324.762,
+            "process_cpu_ms": 199.811,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 4.201
+          },
+          "farma": {
+            "visible_ms": 9466.962,
+            "synced_ms": 9695.949,
+            "process_cpu_ms": 469.632,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 1.007
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 2604.546,
+            "synced_ms": 2828.329,
+            "process_cpu_ms": 400.923,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.453
+          },
+          "far2l": {
+            "visible_ms": 199.734,
+            "synced_ms": 2314.384,
+            "process_cpu_ms": 191.123,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 4.22
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 219.466,
+            "synced_ms": 4140.552,
+            "process_cpu_ms": 209.778,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 2.359
+          },
+          "farma": {
+            "visible_ms": 7501.617,
+            "synced_ms": 7746.539,
+            "process_cpu_ms": 496.36,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 1.261
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 2493.682,
+            "synced_ms": 2716.707,
+            "process_cpu_ms": 413.064,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.595
+          },
+          "far2l": {
+            "visible_ms": 206.393,
+            "synced_ms": 2550.705,
+            "process_cpu_ms": 198.819,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 3.829
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 216.992,
+            "synced_ms": 6935.854,
+            "process_cpu_ms": 215.311,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 1.408
+          },
+          "farma": {
+            "visible_ms": 2595.021,
+            "synced_ms": 2839.628,
+            "process_cpu_ms": 427.374,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.439
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 7162.836,
+            "synced_ms": 7391.08,
+            "process_cpu_ms": 445.492,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 1.321
+          },
+          "far2l": {
+            "visible_ms": 200.992,
+            "synced_ms": 2617.498,
+            "process_cpu_ms": 194.442,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 3.731
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 234.032,
+            "synced_ms": 2160.624,
+            "process_cpu_ms": 227.905,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 4.52
+          },
+          "farma": {
+            "visible_ms": 7463.817,
+            "synced_ms": 7714.46,
+            "process_cpu_ms": 482.442,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 1.266
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 2445.453,
+            "synced_ms": 2690.212,
+            "process_cpu_ms": 403.685,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.63
+          },
+          "far2l": {
+            "visible_ms": 201.292,
+            "synced_ms": 2497.126,
+            "process_cpu_ms": 194.852,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 3.911
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 205.95,
+            "synced_ms": 5708.826,
+            "process_cpu_ms": 200.727,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 1.711
+          },
+          "farma": {
+            "visible_ms": 2956.812,
+            "synced_ms": 3179.87,
+            "process_cpu_ms": 478.49,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.071
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 2858.101,
+            "synced_ms": 3075.188,
+            "process_cpu_ms": 461.187,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.176
+          },
+          "far2l": {
+            "visible_ms": 198.705,
+            "synced_ms": 2620.611,
+            "process_cpu_ms": 195.367,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 3.726
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 209.445,
+            "synced_ms": 8475.507,
+            "process_cpu_ms": 203.619,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 1.152
+          },
+          "farma": {
+            "visible_ms": 2651.118,
+            "synced_ms": 2897.929,
+            "process_cpu_ms": 436.545,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.37
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 7535.273,
+            "synced_ms": 7788.023,
+            "process_cpu_ms": 481.022,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 1.254
+          },
+          "far2l": {
+            "visible_ms": 201.607,
+            "synced_ms": 2103.841,
+            "process_cpu_ms": 194.029,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 4.642
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 225.69,
+            "synced_ms": 2139.259,
+            "process_cpu_ms": 217.288,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 4.565
+          },
+          "farma": {
+            "visible_ms": 6870.046,
+            "synced_ms": 7089.801,
+            "process_cpu_ms": 449.438,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 1.377
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "visible_ms": 2390.359,
+            "synced_ms": 2615.458,
+            "process_cpu_ms": 396.186,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.734
+          },
+          "far2l": {
+            "visible_ms": 202.779,
+            "synced_ms": 2550.974,
+            "process_cpu_ms": 195.86,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 3.828
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "visible_ms": 216.658,
+            "synced_ms": 6049.497,
+            "process_cpu_ms": 208.427,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40964096,
+            "synced_mib_per_second": 1.614
+          },
+          "farma": {
+            "visible_ms": 2341.63,
+            "synced_ms": 2571.845,
+            "process_cpu_ms": 382.264,
+            "metadata": {
+              "file_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mode": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "file_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              },
+              "directory_mtime_ns": {
+                "mismatches": 0,
+                "examples": []
+              }
+            },
+            "app_write_bytes": 40960000,
+            "synced_mib_per_second": 3.797
+          }
+        }
+      ],
+      "elapsed_wall_ms": 285743.752,
+      "summary": {
+        "visible_ms": {
+          "pairs": 30,
+          "farma_median": 2882.864,
+          "far2l_median": 205.189,
+          "farma_p95": 9466.962,
+          "far2l_p95": 225.69,
+          "median_ratio": 14.049797991120382,
+          "paired_bootstrap_ratio_ci95": [
+            12.784797378657073,
+            30.624656804791545
+          ]
+        },
+        "synced_ms": {
+          "pairs": 30,
+          "farma_median": 3105.898,
+          "far2l_median": 2523.9155,
+          "farma_p95": 9695.949,
+          "far2l_p95": 9530.825,
+          "median_ratio": 1.2305871571373923,
+          "paired_bootstrap_ratio_ci95": [
+            0.9322328376176185,
+            2.708016198925069
+          ]
+        },
+        "process_cpu_ms": {
+          "pairs": 30,
+          "farma_median": 431.86350000000004,
+          "far2l_median": 199.315,
+          "farma_p95": 482.442,
+          "far2l_p95": 217.288,
+          "median_ratio": 2.166738579635251,
+          "paired_bootstrap_ratio_ci95": [
+            2.068527830068558,
+            2.2643256086647945
+          ]
+        },
+        "synced_mib_per_second": {
+          "pairs": 30,
+          "farma_median": 3.1445,
+          "far2l_median": 3.87,
+          "farma_p95": 3.859,
+          "far2l_p95": 4.642,
+          "median_ratio": 0.812532299741602,
+          "paired_bootstrap_ratio_ci95": [
+            0.36905345757724367,
+            1.0392730632989373
+          ]
+        }
+      }
+    },
+    "navigation": {
+      "fixture": {
+        "files": 10000,
+        "directories": 221,
+        "bytes": 10240000,
+        "manifest_sha256": "24090dab7e0219afd6a61fc6f64239a994b297084004394a9040a9ce7666885e"
+      },
+      "trials": [
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "latencies_ms": [
+              6.252,
+              6.021,
+              5.914,
+              6.249,
+              6.152,
+              6.103,
+              6.098,
+              6.093,
+              6.124,
+              5.949,
+              5.963,
+              6.083,
+              6.102,
+              6.164,
+              6.036,
+              6.079,
+              6.15,
+              6.107,
+              6.117,
+              6.116,
+              6.269,
+              6.159,
+              6.212,
+              6.111,
+              6.117,
+              6.053,
+              6.073,
+              6.467,
+              6.323,
+              6.248,
+              6.442,
+              6.193,
+              6.205,
+              6.183,
+              6.039,
+              5.892,
+              6.18,
+              6.146,
+              6.023,
+              6.0,
+              6.191,
+              6.006,
+              6.161,
+              6.021,
+              5.947,
+              6.096,
+              6.206,
+              6.055,
+              6.049,
+              6.242,
+              6.124,
+              6.197,
+              6.19,
+              6.041,
+              6.101,
+              6.1,
+              6.098,
+              5.998,
+              6.11,
+              6.194,
+              6.208,
+              6.257,
+              6.308,
+              6.024,
+              6.118,
+              6.121,
+              6.308,
+              6.129,
+              6.316,
+              6.193,
+              6.207,
+              6.24,
+              6.291,
+              6.047,
+              6.101,
+              6.296,
+              6.065,
+              6.19,
+              6.109,
+              6.035,
+              6.09,
+              6.129,
+              6.032,
+              6.081,
+              6.177,
+              6.315,
+              6.317,
+              6.477,
+              6.368,
+              6.253,
+              6.29,
+              6.185,
+              5.99,
+              6.441,
+              6.357,
+              6.174,
+              6.193,
+              6.156,
+              6.093,
+              6.104,
+              6.299,
+              6.233,
+              6.583,
+              6.429,
+              6.116,
+              6.166,
+              6.152,
+              6.195,
+              5.964,
+              6.269,
+              6.2,
+              5.947,
+              6.035,
+              5.935,
+              6.171,
+              6.184,
+              6.211,
+              6.271,
+              6.065,
+              6.145,
+              6.226,
+              6.367,
+              6.352,
+              6.157,
+              6.327,
+              6.442,
+              6.399,
+              6.447,
+              6.271,
+              6.145,
+              6.121,
+              6.031,
+              6.152,
+              6.048,
+              6.012,
+              6.117,
+              6.172,
+              6.206,
+              6.189,
+              6.149,
+              6.053,
+              6.171,
+              6.193,
+              5.977,
+              6.347,
+              6.387,
+              6.172,
+              6.3,
+              6.104,
+              6.396,
+              6.168,
+              6.129,
+              6.007,
+              6.058,
+              6.103,
+              6.075,
+              6.088,
+              6.215,
+              6.132,
+              6.16,
+              6.094,
+              6.147,
+              6.027,
+              6.203,
+              6.063,
+              6.06,
+              6.146,
+              6.035,
+              6.104,
+              6.155,
+              6.141,
+              6.112,
+              5.971,
+              6.1,
+              6.153,
+              5.992,
+              6.125,
+              6.099,
+              6.022,
+              6.035,
+              6.127,
+              6.286,
+              6.208,
+              6.135,
+              6.04,
+              6.129,
+              6.307,
+              6.256,
+              6.08,
+              6.124,
+              6.016,
+              6.074,
+              6.128,
+              6.141,
+              6.121,
+              6.024,
+              6.03,
+              6.064,
+              6.076,
+              6.127,
+              6.247,
+              6.167,
+              6.087,
+              6.204,
+              6.178,
+              6.232,
+              6.364,
+              6.195,
+              6.127,
+              6.124,
+              6.142,
+              6.255,
+              6.189,
+              6.114,
+              6.216,
+              6.155,
+              6.135,
+              6.117,
+              6.062,
+              6.107,
+              6.212,
+              6.036,
+              5.951,
+              6.013,
+              6.232,
+              6.09,
+              6.073,
+              6.109,
+              6.15,
+              6.135,
+              6.153,
+              6.161,
+              5.868,
+              5.817,
+              6.095,
+              5.813,
+              6.157,
+              5.889,
+              5.778,
+              5.837,
+              5.906,
+              5.777,
+              5.829,
+              5.867,
+              5.723,
+              5.671,
+              5.862,
+              5.808,
+              6.043,
+              6.083,
+              6.298,
+              6.097,
+              6.165,
+              6.271,
+              6.0,
+              5.919,
+              5.949,
+              6.25,
+              6.106,
+              6.026,
+              5.927,
+              5.946,
+              5.942
+            ],
+            "timeout_100ms": 0,
+            "copy_ended_first": 1,
+            "no_visible_start": false
+          },
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          },
+          "farma": {
+            "latencies_ms": [
+              6.63,
+              7.059,
+              7.304,
+              7.138,
+              7.302,
+              7.27,
+              7.158,
+              7.518,
+              7.484,
+              7.128,
+              7.329,
+              7.242,
+              6.894,
+              6.913,
+              7.055,
+              6.861,
+              7.147,
+              7.122,
+              7.054,
+              7.042,
+              7.113,
+              6.931,
+              6.923,
+              6.877,
+              6.914,
+              7.243,
+              7.194,
+              7.074,
+              6.894,
+              7.13,
+              7.081,
+              6.894,
+              7.072,
+              7.074,
+              6.362,
+              6.918,
+              7.136,
+              7.136,
+              7.179,
+              6.965,
+              6.88,
+              7.131,
+              7.434,
+              7.449,
+              6.967,
+              7.047,
+              7.259,
+              7.113,
+              6.887,
+              7.24,
+              7.092,
+              6.911,
+              7.295,
+              7.149,
+              7.054,
+              7.331,
+              7.139,
+              7.077,
+              7.094,
+              7.119,
+              7.101,
+              7.083,
+              7.043,
+              7.057,
+              7.268,
+              7.059,
+              7.061,
+              7.071,
+              7.079,
+              7.098,
+              6.996,
+              7.131,
+              7.095,
+              7.0,
+              7.026,
+              6.829,
+              7.215,
+              7.276,
+              7.2,
+              7.068,
+              7.062,
+              7.084,
+              7.09,
+              7.132,
+              7.295,
+              7.116,
+              6.905,
+              6.91,
+              6.369,
+              7.122,
+              7.094,
+              7.152,
+              7.172,
+              6.962,
+              7.014,
+              6.932,
+              7.119,
+              7.138,
+              7.374,
+              7.537,
+              7.273,
+              7.524,
+              7.27,
+              7.313,
+              7.027,
+              6.921,
+              6.95,
+              7.351,
+              6.892,
+              6.915,
+              7.001,
+              7.386,
+              6.945,
+              7.285,
+              7.182,
+              7.131,
+              7.079,
+              7.212,
+              6.936,
+              6.893,
+              7.134,
+              10.188,
+              7.263,
+              7.248,
+              7.073,
+              7.188,
+              6.862,
+              7.175,
+              7.33,
+              7.477,
+              7.374,
+              7.522,
+              7.362,
+              7.19,
+              6.88,
+              7.657,
+              7.178,
+              7.012,
+              6.934,
+              7.185,
+              7.058,
+              7.163,
+              7.183,
+              7.268,
+              7.143,
+              6.981,
+              7.109,
+              7.033,
+              7.179,
+              7.222,
+              7.134,
+              6.931,
+              7.122,
+              7.007,
+              6.935,
+              7.11,
+              7.163,
+              7.114,
+              7.16,
+              7.159,
+              7.162,
+              7.106,
+              7.137,
+              7.136,
+              7.078,
+              7.163,
+              7.178,
+              7.208,
+              7.168,
+              7.104,
+              5.919,
+              5.927
+            ],
+            "timeout_100ms": 0,
+            "copy_ended_first": 1,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "farma": {
+            "latencies_ms": [
+              6.402,
+              6.906,
+              7.173,
+              7.212,
+              6.535,
+              7.252,
+              7.265,
+              7.2,
+              7.235,
+              7.31,
+              7.245,
+              7.422,
+              7.387,
+              7.445,
+              7.194,
+              7.119,
+              7.286,
+              7.19,
+              7.279,
+              7.192,
+              7.262,
+              7.17,
+              7.825,
+              7.062,
+              7.553,
+              7.704,
+              8.058,
+              8.057,
+              7.612,
+              7.486,
+              6.944,
+              7.969,
+              7.437,
+              7.189,
+              7.09,
+              7.255,
+              7.424,
+              7.849,
+              7.353,
+              7.643,
+              7.617,
+              7.798,
+              7.361,
+              7.612,
+              7.664,
+              7.696,
+              7.348,
+              7.271,
+              7.289,
+              7.393,
+              7.23,
+              7.2,
+              7.271,
+              7.36,
+              7.219,
+              7.165,
+              7.089,
+              7.182,
+              7.072,
+              7.125,
+              7.34,
+              7.322,
+              7.354,
+              7.408,
+              7.527
+            ],
+            "timeout_100ms": 0,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          },
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "farma",
+            "far2l"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        },
+        {
+          "order": [
+            "far2l",
+            "farma"
+          ],
+          "far2l": {
+            "latencies_ms": [],
+            "timeout_100ms": 1,
+            "copy_ended_first": 0,
+            "no_visible_start": false
+          }
+        }
+      ],
+      "elapsed_wall_ms": 19681.729,
+      "summary": {
+        "farma": {
+          "attempted": 502,
+          "observed": 500,
+          "timeout_100ms": 0,
+          "copy_ended_first": 2,
+          "copy_sessions": 3,
+          "sessions_without_visible_start": 0,
+          "gate": "pass",
+          "p95": {
+            "ms": 7.445,
+            "lower_bound": false
+          },
+          "p99": {
+            "ms": 7.825,
+            "lower_bound": false
+          }
+        },
+        "far2l": {
+          "attempted": 30,
+          "observed": 0,
+          "timeout_100ms": 30,
+          "copy_ended_first": 0,
+          "copy_sessions": 30,
+          "sessions_without_visible_start": 0,
+          "gate": "insufficient in-copy attempts",
+          "p95": {
+            "ms": 100,
+            "lower_bound": true
+          },
+          "p99": {
+            "ms": 100,
+            "lower_bound": true
+          }
+        }
+      }
+    }
+  },
+  "binaries": {
+    "farma": {
+      "sha256": "be2ccd9f3e15149686a4c6b29115e7e79f7b18d485eb4fddd1357c5cbed2b896",
+      "path": "/out/farma-linux-arm64"
+    },
+    "far2l": {
+      "sha256": "db87f55ae86cbe500bd3ceea93960fa7144570be7c912dc7a66ec0f5ff22add4",
+      "path": "/baseline/install-linux/bin/far2l"
+    }
+  },
+  "baseline_release": "v_2.9.1 (3591802e656cdc0c835882651a7460732dd471f4)"
+}
