@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.2.0 · 2026-12-09
 
 - Classic Far panels, menu bar, clock, dialogs and numbered function keys. File panels show local size and modification time.
 - Working command prompt, command history, Ctrl+O user screen and foreground terminal for interactive programs. F2 opens a configurable user menu.

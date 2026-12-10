@@ -4,18 +4,16 @@ Farma is a Rust terminal file manager for macOS and Linux, built around Far Mana
 
 ![Farma’s two file panels with two marked files](docs/screenshots/panels.png)
 
-The screenshots show the classic interface in the current source checkout. Build it with `cargo run --locked`. The v0.1.0 downloads below use the earlier interface.
-
-## Download v0.1.0
+## Download v0.2.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.1.0/farma-0.1.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.1.0/farma-0.1.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.1.0/farma-0.1.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.1.0/farma-0.1.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.1.0/farma-0.1.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.1.0/farma-0.1.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.1.0/farma-0.1.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.1.0/farma-0.1.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.2.0/farma-0.2.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.2.0/farma-0.2.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.2.0/farma-0.2.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.2.0/farma-0.2.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.2.0/farma-0.2.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.2.0/farma-0.2.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.2.0/farma-0.2.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.2.0/farma-0.2.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries carry ad-hoc signatures and have no Apple notarization. [Installation guide](docs/install.md) · [GitHub release](https://github.com/mpakus/farma/releases/tag/v0.1.0) · [Changelog](CHANGELOG.md)
+Verify the checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries carry ad-hoc signatures and have no Apple notarization. [Installation guide](docs/install.md) · [GitHub release](https://github.com/mpakus/farma/releases/tag/v0.2.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -55,6 +53,10 @@ Type a command at the path prompt and press Enter. Farma runs it with `/bin/sh` 
 In an F5 or F6 dialog, Shift+Tab from the default button to edit the destination directory. Tab moves between the field and the buttons. Esc cancels. Clicking a button also activates it.
 
 ![F5 Copy dialog with its destination field and confirmation buttons](docs/screenshots/copy-dialog.png)
+
+![Command output in the active panel’s directory](docs/screenshots/console.png)
+
+![Command history open over the panels](docs/screenshots/command-history.png)
 
 [Interface reference and port coverage](docs/classic-ui.md)
 

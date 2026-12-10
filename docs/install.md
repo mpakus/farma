@@ -12,7 +12,7 @@ python3 scripts/package.py
 
 The default output directory is `target/dist`. Use `--output DIR` to place both the archive and its checksum elsewhere. The script builds for the host by default. To cross-compile, pass `--target TRIPLE` and provide the corresponding Rust target, linker, and an executable reader for that format. The script supports arm64 and x86-64 package names for Linux and macOS. Each build still needs platform-specific testing.
 
-Choose a codesigning identity with `--sign-identity ID` on macOS, or use `--sign-identity -` for an ad-hoc signature. The v0.1.0 macOS archives use ad-hoc signatures. Downloads from a browser can require approval in macOS Privacy & Security before opening. [Apple’s guidance on opening downloaded apps](https://support.apple.com/en-us/102445)
+Choose a codesigning identity with `--sign-identity ID` on macOS, or use `--sign-identity -` for an ad-hoc signature. The v0.2.0 macOS archives use ad-hoc signatures. Downloads from a browser can require approval in macOS Privacy & Security before opening. [Apple’s guidance on opening downloaded apps](https://support.apple.com/en-us/102445)
 
 ## Install and run
 
