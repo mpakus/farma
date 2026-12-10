@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use ropey::Rope;
@@ -17,8 +17,9 @@ use unicode_width::UnicodeWidthStr;
 use crate::classic::{KeyBar, PANEL, SELECT};
 use crate::dialog_ui::{self, Button, CANCEL, Controls};
 use crate::document::{Document, MAX_TEXT_BYTES, Overwrite};
-use crate::editor_plugins::{Completion, EditorPlugins, Highlight, HighlightKind};
+use crate::editor_plugins::{Completion, EditorPlugins};
 use crate::panels::display_path;
+use crate::syntax::Highlight;
 
 const HISTORY_BYTES: usize = 8 * 1024 * 1024;
 const HISTORY_EDITS: usize = 512;
@@ -115,7 +116,7 @@ impl Editor {
     pub(crate) fn open(path: PathBuf) -> io::Result<Self> {
         let mut document = Document::open(path)?;
         let buffer = Rope::from_str(&document.take_text());
-        let plugins = EditorPlugins::new(document.path());
+        let plugins = EditorPlugins::new(document.path(), &buffer);
         Ok(Self {
             document,
             buffer,
@@ -363,12 +364,14 @@ impl Editor {
     }
 
     fn apply(&mut self, range: Range<usize>, insert: &str) {
+        let row = self.buffer.byte_to_line(range.start);
         let start = self.buffer.byte_to_char(range.start);
         let end = self.buffer.byte_to_char(range.end);
         self.buffer.remove(start..end);
         self.buffer.insert(start, insert);
         self.move_to(range.start + insert.len(), None);
         self.revision += 1;
+        self.plugins.changed(&self.buffer, row);
         self.plugin_text = None;
         self.status.clear();
     }
@@ -461,7 +464,7 @@ impl Editor {
                 let text = self.buffer.to_string();
                 match self.document.save_as(PathBuf::from(value), &text) {
                     Ok(()) => {
-                        self.plugins = EditorPlugins::new(self.document.path());
+                        self.plugins = EditorPlugins::new(self.document.path(), &self.buffer);
                         self.saved();
                     }
                     Err(error) => self.status = format!("Save As failed: {error}"),
@@ -658,16 +661,21 @@ impl Editor {
         let line = self.buffer.byte_to_line(self.cursor);
         self.scroll(inside, line);
         let bottom = (self.top + self.rows).min(self.buffer.len_lines());
-        let viewport = self.buffer.line_to_byte(self.top)..self.buffer.line_to_byte(bottom);
-        let highlights = if self.ensure_plugin_text() {
-            self.plugin_text.as_ref().map_or_else(Vec::new, |text| {
-                self.plugins.highlight(text, self.revision, viewport)
-            })
-        } else {
-            Vec::new()
-        };
+        let selection = self.range();
+        let highlights = self
+            .plugins
+            .highlight(&self.buffer, self.revision, self.top..bottom);
         let lines: Vec<_> = (self.top..bottom)
-            .map(|row| self.render_row(row, usize::from(inside.width), &highlights))
+            .map(|row| {
+                Self::render_row(
+                    &self.buffer,
+                    self.left,
+                    &selection,
+                    row,
+                    usize::from(inside.width),
+                    highlights,
+                )
+            })
             .collect();
         frame.render_widget(Paragraph::new(lines).style(PANEL), inside);
         let col = self.buffer.byte_to_char(self.cursor) - self.buffer.line_to_char(line);
@@ -686,9 +694,13 @@ impl Editor {
             filename,
         );
         frame.render_widget(Paragraph::new(location).style(SELECT), position);
+        let language = self
+            .plugins
+            .syntax_name()
+            .map_or_else(String::new, |name| format!("{name} syntax · "));
         frame.render_widget(
             Paragraph::new(format!(
-                " {}  {}",
+                " {}  {language}{}",
                 safe_text(&self.status),
                 safe_text(self.plugins.status())
             ))
@@ -727,15 +739,20 @@ impl Editor {
             .fold(0, |width, grapheme| width + piece(grapheme, width).width())
     }
 
-    fn render_row(&self, line: usize, limit: usize, highlights: &[Highlight]) -> Line<'static> {
-        let end = self.buffer.byte_to_char(line_end(&self.buffer, line));
-        let first = (self.buffer.line_to_char(line) + self.left).min(end);
-        let pos = self.buffer.char_to_byte(first);
-        let text = self
-            .buffer
+    fn render_row(
+        buffer: &Rope,
+        left: usize,
+        selection: &Range<usize>,
+        line: usize,
+        limit: usize,
+        highlights: &[Highlight],
+    ) -> Line<'static> {
+        let end = buffer.byte_to_char(line_end(buffer, line));
+        let first = (buffer.line_to_char(line) + left).min(end);
+        let pos = buffer.char_to_byte(first);
+        let text = buffer
             .slice(first..(first + 4 * limit).min(end))
             .to_string();
-        let selection = self.range();
         let mut column = 0;
         let mut spans: Vec<Span<'static>> = Vec::new();
         let mut highlight = highlights.partition_point(|span| span.range.end <= pos);
@@ -755,7 +772,7 @@ impl Editor {
             let color = highlights
                 .get(highlight)
                 .filter(|span| span.range.contains(&byte))
-                .map(|span| highlight_color(span.kind));
+                .map(|span| span.kind.color());
             let mut style = Style::default();
             if let Some(color) = color {
                 style = style.fg(color);
@@ -849,17 +866,6 @@ impl Editor {
     }
 }
 
-fn highlight_color(kind: HighlightKind) -> Color {
-    match kind {
-        HighlightKind::Comment => Color::DarkGray,
-        HighlightKind::String => Color::Green,
-        HighlightKind::Keyword => Color::Magenta,
-        HighlightKind::Type => Color::Cyan,
-        HighlightKind::Number => Color::Yellow,
-        HighlightKind::Function => Color::Blue,
-    }
-}
-
 fn piece(grapheme: &str, column: usize) -> Cow<'_, str> {
     if grapheme == "\t" {
         Cow::Borrowed(&"    "[..4 - column % 4])
@@ -950,6 +956,76 @@ mod tests {
         for ch in text.chars() {
             assert!(press(editor, KeyCode::Char(ch), KeyModifiers::NONE));
         }
+    }
+
+    fn colored_row(editor: &mut Editor, row: usize) -> Line<'static> {
+        use std::time::{Duration, Instant};
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let selection = editor.range();
+            let colors = editor
+                .plugins
+                .highlight(&editor.buffer, editor.revision, row..row + 1);
+            let line = Editor::render_row(&editor.buffer, 0, &selection, row, 80, colors);
+            if !editor.has_pending() {
+                return line;
+            }
+            assert!(Instant::now() < deadline, "editor highlighter timed out");
+            std::thread::sleep(Duration::from_millis(3));
+        }
+    }
+
+    #[test]
+    fn syntax_follows_multiline_edits_undo_and_selection_beyond_a_checkpoint() {
+        use crate::syntax::HighlightKind;
+        let scratch = tempfile::tempdir().unwrap();
+        let path = scratch.path().join("module.py");
+        let filler = format!("#{}\n", "a".repeat(512)).repeat(36);
+        let source = format!("# heading\n# text\n{filler}return \"café\"\n");
+        fs::write(&path, &source).unwrap();
+        let mut editor = Editor::open(path).unwrap();
+        let row = editor.buffer.len_lines() - 2;
+        // Leave an earlier viewport in flight before asking for the line under test.
+        editor
+            .plugins
+            .highlight(&editor.buffer, editor.revision, 0..1);
+        let keyword = colored_row(&mut editor, row).spans[0].style.fg;
+        assert_eq!(keyword, Some(HighlightKind::Keyword.color()));
+        let start = editor.buffer.line_to_byte(1);
+        editor
+            .plugins
+            .highlight(&editor.buffer, editor.revision, row - 1..row);
+        editor.edit(start..start + 6, "s = \"\"\"", false);
+        assert_eq!(
+            colored_row(&mut editor, row).spans[0].style.fg,
+            Some(HighlightKind::String.color())
+        );
+        editor.undo();
+        assert_eq!(colored_row(&mut editor, row).spans[0].style.fg, keyword);
+        let selected = editor.buffer.line_to_byte(row);
+        editor.move_to(selected + 6, Some(selected));
+        assert_eq!(colored_row(&mut editor, row).spans[0].style, SELECT);
+    }
+
+    #[test]
+    fn shebang_and_large_documents_use_syntax_without_a_text_snapshot() {
+        use crate::syntax::HighlightKind;
+        let scratch = tempfile::tempdir().unwrap();
+        let path = scratch.path().join("run");
+        let text = format!(
+            "#!/usr/bin/env python3\n{}\nreturn 23\n",
+            "x".repeat(PLUGIN_BYTES)
+        );
+        fs::write(&path, text).unwrap();
+        let mut editor = Editor::open(path).unwrap();
+        assert_eq!(
+            colored_row(&mut editor, 2).spans[0].style.fg,
+            Some(HighlightKind::Keyword.color())
+        );
+        assert!(editor.plugin_text.is_none());
+        editor.edit(0..editor.buffer.line_to_byte(1), "# plain text\n", false);
+        assert!(editor.plugins.syntax_name().is_none());
+        assert!(colored_row(&mut editor, 2).spans[0].style.fg.is_none());
     }
 
     #[test]

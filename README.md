@@ -109,11 +109,13 @@ For PDF, put Poppler’s `pdfinfo`, `pdftotext` and `pdftoppm` on PATH. For vide
 
 With a ZIP open in the passive panel, **F5** adds local selections to the current ZIP directory. Confirm before matching files are replaced. In a ZIP panel, **F8** removes selected members after confirmation. ZIP writes stage and verify a new archive before replacing the original. TAR and TAR.GZ remain read-only.
 
-## Edit text
+## View and edit text
 
 ![Farma’s F4 editor displaying Rust syntax highlighting](docs/screenshots/editor.png)
 
-Use Ctrl+Z and Ctrl+Y for undo and redo. Ctrl+F searches for literal text, F3 finds the next match, and Ctrl+R replaces a match. Shift+arrow keys extend a selection. Ctrl+N or Ctrl+Space opens completion. The built-in colorizer highlights Rust, and the editor can complete words from the buffer without a server.
+**F3** opens a read-only viewer, including for files inside archives. **F4** opens the editor for a local file. Both automatically highlight recognized text using bundled grammars. These cover Rust, C and C++, Python, Ruby, JavaScript and TypeScript, Go, Java, shell scripts, SQL, JSON, YAML, TOML, HTML, CSS, Markdown and many other formats. Filenames such as `Dockerfile` and `Makefile` and scripts with a recognized shebang work without an extension. Unknown text opens in plain text. In the viewer, F4 toggles between text and hex. [Bundled syntax catalog](https://docs.rs/two-face/latest/two_face/#syntaxes)
+
+In the editor, use Ctrl+Z and Ctrl+Y for undo and redo. Ctrl+F searches for literal text, F3 finds the next match, and Ctrl+R replaces a match. Shift+arrow keys extend a selection. Ctrl+N or Ctrl+Space completes words from the buffer without a language server.
 
 The editor preserves UTF-8 and BOM-marked UTF-16, including the original BOM and existing line endings. It caps editable files at 8 MiB and offers F3 for other inputs. F2 stages a replacement and checks whether the destination changed. Use F12 to save a new copy while keeping the original, or use the explicit overwrite or reload choice when a save conflict is shown.
 
@@ -140,6 +142,8 @@ python3 tests/pty_foreground.py target/debug/farma
 ```
 
 To include the real language-server check, pass `--rust-analyzer "$(rustup which rust-analyzer)"` to `tests/pty_editor.py`.
+
+To check actual terminal colors in F3 and F4, install `benchmarks/requirements.txt` in a Python virtual environment and run `python tests/pty_syntax.py`.
 
 ## Rewrite design
 

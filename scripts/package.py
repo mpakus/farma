@@ -59,9 +59,11 @@ def write_notices(metadata, destination):
         )]
         if package["license_file"]:
             paths.append(crate / package["license_file"])
-        if label == "tree-sitter-0.25.10":
-            # This crate omits its top-level license from its published contents.
-            paths.extend((ROOT / "scripts/licenses/tree-sitter-0.25.10.txt", crate / "src/unicode/LICENSE"))
+        if package["name"] == "two-face":
+            # The bundled grammars have separate licenses in upstream generated/acknowledgements_full.md.
+            paths.append(ROOT / "scripts/licenses" / f"{label}-syntaxes.md")
+        if package["name"] == "onig_sys":
+            paths.append(crate / "oniguruma/COPYING")
         if not paths:
             raise RuntimeError(f"No license text found for {label}")
         for path in sorted(set(paths)):

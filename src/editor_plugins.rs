@@ -13,6 +13,8 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use crate::syntax::{Highlight, HighlightKind};
+use ropey::Rope;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -20,23 +22,6 @@ const MAX_PLUGIN_TEXT: usize = 256 * 1024;
 const MAX_EDITOR_TEXT: usize = 2 * 1024 * 1024;
 const MAX_ITEMS: usize = 32;
 const MAX_SPANS: usize = 4096;
-
-#[derive(Clone, Copy, Deserialize, Debug, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum HighlightKind {
-    Comment,
-    String,
-    Keyword,
-    Type,
-    Number,
-    Function,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct Highlight {
-    pub range: Range<usize>,
-    pub kind: HighlightKind,
-}
 
 #[derive(Clone, Debug)]
 pub(crate) struct Completion {
@@ -86,7 +71,7 @@ impl Program {
 
 pub(crate) struct EditorPlugins {
     path: PathBuf,
-    syntax: Option<syntax::RustSyntax>,
+    syntax: Option<syntax::EditorSyntax>,
     highlighter: Option<Program>,
     highlight_job: Option<HighlightJob>,
     highlighted: Option<(View, Vec<Highlight>)>,
@@ -97,17 +82,11 @@ pub(crate) struct EditorPlugins {
 }
 
 impl EditorPlugins {
-    pub(crate) fn new(path: &Path) -> Self {
-        let syntax = (path.extension().is_some_and(|extension| extension == "rs"))
-            .then(syntax::RustSyntax::new)
-            .flatten();
+    pub(crate) fn new(path: &Path, buffer: &Rope) -> Self {
+        let syntax = syntax::EditorSyntax::detect(path, buffer).and_then(syntax::EditorSyntax::new);
         let highlighter = Program::configured("FARMA_HIGHLIGHTER");
         let lsp = Program::configured("FARMA_LSP");
-        let mut status = if syntax.is_some() {
-            "Rust syntax · Buffer completion".to_owned()
-        } else {
-            "Buffer completion".to_owned()
-        };
+        let mut status = "Buffer completion".to_owned();
         for (name, plugin) in [("highlighter", &highlighter), ("LSP", &lsp)] {
             match plugin {
                 Ok(Some(_)) => {
@@ -136,40 +115,51 @@ impl EditorPlugins {
         &self.status
     }
 
+    pub(crate) fn syntax_name(&self) -> Option<&'static str> {
+        self.syntax.as_ref().map(|syntax| syntax.language.name())
+    }
+
+    pub(crate) fn changed(&mut self, buffer: &Rope, row: usize) {
+        if row == 0 {
+            let language = syntax::EditorSyntax::detect(&self.path, buffer);
+            if language.map(crate::syntax::Syntax::name) != self.syntax_name() {
+                self.syntax = language.and_then(syntax::EditorSyntax::new);
+            }
+        }
+        if let Some(syntax) = &mut self.syntax {
+            syntax.changed(row);
+        }
+        if let Some(job) = &self.highlight_job {
+            job.stop.store(true, Ordering::Relaxed);
+        }
+        self.highlighted = None;
+    }
+
     pub(crate) fn highlight(
         &mut self,
-        text: &str,
+        buffer: &Rope,
         revision: u64,
-        visible: Range<usize>,
-    ) -> Vec<Highlight> {
-        if text.len() > MAX_EDITOR_TEXT || visible.is_empty() {
-            if let Some(syntax) = &mut self.syntax {
-                syntax.clear();
-            }
-            if let Some(job) = &self.highlight_job {
-                job.stop.store(true, Ordering::Relaxed);
-            }
-            return Vec::new();
-        }
+        rows: Range<usize>,
+    ) -> &[Highlight] {
+        let visible = buffer.line_to_byte(rows.start)..buffer.line_to_byte(rows.end);
         let view = View { revision, visible };
         if let Some((current, spans)) = &self.highlighted
             && *current == view
         {
-            if let Some(syntax) = &mut self.syntax
-                && syntax.has_pending()
-            {
-                syntax.clear();
+            if let Some(syntax) = &self.syntax {
+                syntax.cancel();
             }
-            return spans.clone();
+            return spans;
         }
         if let Some(job) = &self.highlight_job {
             if job.view != view {
                 job.stop.store(true, Ordering::Relaxed);
             }
-        } else if text.len() <= MAX_PLUGIN_TEXT
+        } else if !view.visible.is_empty()
+            && buffer.len_bytes() <= MAX_PLUGIN_TEXT
             && let Some(program) = &self.highlighter
         {
-            match HighlightJob::start(program.clone(), &self.path, text, view.clone()) {
+            match HighlightJob::start(program.clone(), &self.path, buffer.to_string(), view) {
                 Ok(job) => self.highlight_job = Some(job),
                 Err(error) => {
                     self.status = format!("Highlighter unavailable · {error}");
@@ -177,9 +167,9 @@ impl EditorPlugins {
                 }
             }
         }
-        self.syntax.as_mut().map_or_else(Vec::new, |syntax| {
-            syntax.highlight(text, revision, view.visible)
-        })
+        self.syntax
+            .as_mut()
+            .map_or(&[], |syntax| syntax.highlight(buffer, rows))
     }
 
     pub(crate) fn complete(&mut self, text: &str, offset: usize, revision: u64) -> Vec<Completion> {
@@ -232,7 +222,7 @@ impl EditorPlugins {
             || self
                 .syntax
                 .as_ref()
-                .is_some_and(syntax::RustSyntax::has_pending)
+                .is_some_and(syntax::EditorSyntax::has_pending)
     }
 
     pub(crate) fn has_completion_pending(&self) -> bool {
@@ -240,6 +230,9 @@ impl EditorPlugins {
     }
 
     pub(crate) fn poll(&mut self) -> Option<CompletionReply> {
+        if let Some(syntax) = &mut self.syntax {
+            syntax.poll();
+        }
         self.poll_highlighter();
         let server = self.server.as_ref()?;
         loop {
@@ -378,15 +371,11 @@ struct HighlightJob {
 }
 
 impl HighlightJob {
-    fn start(program: Program, path: &Path, text: &str, view: View) -> io::Result<Self> {
+    fn start(program: Program, path: &Path, text: String, view: View) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let cancel = Arc::clone(&stop);
         let (send, replies) = mpsc::sync_channel(1);
-        let document = (
-            path.to_string_lossy().into_owned(),
-            text.to_owned(),
-            view.clone(),
-        );
+        let document = (path.to_string_lossy().into_owned(), text, view.clone());
         let thread = thread::Builder::new()
             .name("farma-highlighter".to_owned())
             .spawn(move || {

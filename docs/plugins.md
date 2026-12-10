@@ -4,7 +4,9 @@ An extension is a trusted, explicitly installed executable plus a manifest. It c
 
 ## Editor plugins in Farma
 
-Farma starts with a bundled Tree-sitter Rust colorizer and buffer-word completion. For language-server completion in Rust files, point `FARMA_LSP` at an absolute executable such as rust-analyzer. Provide extra arguments as a JSON string array in `FARMA_LSP_ARGS`. The adapter synchronizes the open UTF-8 buffer, translates LSP positions to byte ranges, and applies an accepted completion as one undo step. Buffer-word completion remains available when the server is missing, incompatible or slow.
+F3 and F4 use the same Syntect colorizer and the syntax definitions curated by the bat project. Farma detects the language from the filename, compound extension or first line. The viewer uses the member name inside an archive. Syntax colors and the editor's buffer-word completion work offline. [Bundled syntax catalog](https://docs.rs/two-face/latest/two_face/#syntaxes)
+
+For language-server completion in Rust files, point `FARMA_LSP` at an absolute executable such as rust-analyzer. Provide extra arguments as a JSON string array in `FARMA_LSP_ARGS`. The adapter synchronizes the open UTF-8 buffer, translates LSP positions to byte ranges, and applies an accepted completion as one undo step. Buffer-word completion remains available when the server is missing, incompatible or slow.
 
 An external colorizer can be set with `FARMA_HIGHLIGHTER` and optional `FARMA_HIGHLIGHTER_ARGS` using the same path and argument conventions. The editor starts the explicitly configured program for a bounded request. Each frame is a four-byte big-endian length followed by UTF-8 JSON. Stdout is reserved for replies.
 
@@ -12,7 +14,11 @@ An external colorizer can be set with `FARMA_HIGHLIGHTER` and optional `FARMA_HI
 2. The host sends an `editor.highlight` request with `revision`, `path`, `text`, `start_byte` and `end_byte`. Return the same revision and a `spans` array.
 3. Each span supplies `start_byte`, `end_byte` and a `kind` of `comment`, `string`, `keyword`, `type`, `number` or `function`. The offsets are half-open UTF-8 byte ranges. The editor checks the boundary and revision before applying a span.
 
-Bundled highlighting accepts buffers up to 2 MiB. External highlighting and LSP completion accept snapshots up to 256 KiB. The [test colorizer](../tests/highlight_fixture.py) implements this protocol. The manifest and unified provider API below describe subsequent work.
+F4 colors editable documents up to the editor's 8 MiB limit. It parses in the background and reuses earlier line states after edits. Both screens display individual lines over 8 KiB in plain text. F3 streams the file and keeps recent parser states. After a distant jump it looks back up to 128 display rows. A multiline string or comment that starts farther back can show approximate colors until the viewer recovers its context.
+
+External highlighting and LSP completion accept snapshots up to 256 KiB. A valid external response overrides built-in editor colors for the current revision and viewport. The fixture implements the protocol above. [Test colorizer](../tests/highlight_fixture.py)
+
+The manifest and unified provider API below describe subsequent work.
 
 ## Discovery and wire contract
 

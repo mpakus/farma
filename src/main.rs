@@ -11,6 +11,7 @@ mod panels;
 mod preview;
 mod quick_view;
 mod settings;
+mod syntax;
 mod viewer;
 mod zip_write;
 
@@ -45,7 +46,7 @@ use help::{Help, MenuAction};
 use panels::{Panel, display_path};
 use quick_view::QuickView;
 use settings::{Context, Keymap, Profile};
-use viewer::Viewer;
+use viewer::{Viewer, ViewerFile};
 use zip_write::Change;
 
 const USAGE: &str = "Usage: farma [--] [LEFT [RIGHT]]";
@@ -125,7 +126,7 @@ enum Dialog {
 
 enum Opened {
     Archive(Archive),
-    Viewer(Viewer),
+    Viewer(ViewerFile),
     Editor(Box<Editor>),
 }
 
@@ -694,9 +695,9 @@ impl App {
         self.open(move |cancel| {
             if let Some(archive) = archive {
                 let title = format!("{}!/{}", display_path(archive.path()), display_path(&path));
-                Viewer::from_file(archive.read(&path, cancel)?, title)
+                ViewerFile::from_file(archive.read(&path, cancel)?, title)
             } else {
-                Viewer::open(path)
+                ViewerFile::open(path)
             }
             .map(Opened::Viewer)
         });
@@ -761,7 +762,7 @@ impl App {
                 self.panels[self.active].mount(archive);
             }
             Ok(Opened::Viewer(viewer)) => {
-                self.viewer = Some(viewer);
+                self.viewer = Some(Viewer::new(viewer));
                 self.status.clear();
             }
             Ok(Opened::Editor(editor)) => {

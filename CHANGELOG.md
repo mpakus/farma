@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- F3 and F4 share syntax highlighting for programming languages, markup, scripts and configuration files. F3 also colors text inside archives. F4 updates highlighting as you edit.
+
 ## v0.2.1 · 2026-12-09
 
 - Install or upgrade on macOS and Linux with the Homebrew tap or the per-user shell installer. Both select the appropriate release archive and verify its checksum.

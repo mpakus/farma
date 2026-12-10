@@ -1,194 +1,171 @@
-use std::cmp::Reverse;
+use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::ops::Range;
-use std::time::{Duration, Instant};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::thread;
 
-use tree_sitter::{
-    InputEdit, ParseOptions, Parser, Point, Query, QueryCursor, QueryCursorOptions,
-    StreamingIterator, Tree,
-};
+use ropey::Rope;
 
-use super::{Highlight, HighlightKind, MAX_SPANS};
+use crate::syntax::{Highlight, LineState, MAX_LINE_BYTES, Syntax};
 
-pub(super) struct RustSyntax {
-    parser: Parser,
-    query: Query,
-    tree: Option<Tree>,
-    previous: String,
-    revision: Option<u64>,
-    slices: u8,
+const CHECKPOINT_BYTES: usize = 16 * 1024;
+
+struct Request {
+    buffer: Rope,
+    rows: Range<usize>,
+    changed_from: Option<usize>,
+    cancel: Arc<AtomicBool>,
 }
 
-impl RustSyntax {
-    pub(super) fn new() -> Option<Self> {
-        let language = tree_sitter_rust::LANGUAGE.into();
-        let patterns = format!(
-            "{}\n[(integer_literal) (float_literal)] @number",
-            tree_sitter_rust::HIGHLIGHTS_QUERY
-        );
-        let mut parser = Parser::new();
-        parser.set_language(&language).ok()?;
+pub(super) struct EditorSyntax {
+    pub(super) language: Syntax,
+    requests: Sender<Request>,
+    replies: Receiver<Vec<Highlight>>,
+    active: Option<(Range<usize>, Arc<AtomicBool>)>,
+    cached: Option<(Range<usize>, Vec<Highlight>)>,
+    changed_from: Option<usize>,
+}
+
+impl EditorSyntax {
+    pub(super) fn detect(path: &Path, buffer: &Rope) -> Option<Syntax> {
+        let line = buffer.line(0);
+        let prefix = line.slice(..line.len_chars().min(256));
+        Syntax::detect(path, &Cow::from(prefix))
+    }
+
+    pub(super) fn new(language: Syntax) -> Option<Self> {
+        let (requests, work) = mpsc::channel();
+        let (done, replies) = mpsc::channel();
+        thread::Builder::new()
+            .name("farma-editor-syntax".to_owned())
+            .spawn(move || {
+                let mut checkpoints = BTreeMap::new();
+                for request in work {
+                    let spans = color_rows(language, &mut checkpoints, &request);
+                    if done.send(spans).is_err() {
+                        break;
+                    }
+                }
+            })
+            .ok()?;
         Some(Self {
-            parser,
-            query: Query::new(&language, &patterns).ok()?,
-            tree: None,
-            previous: String::new(),
-            revision: None,
-            slices: 0,
+            language,
+            requests,
+            replies,
+            active: None,
+            cached: None,
+            changed_from: None,
         })
     }
 
-    pub(super) fn clear(&mut self) {
-        if self.revision.take().is_some() {
-            self.tree = None;
-            self.previous = String::new();
-            self.parser.reset();
-            self.slices = 0;
+    pub(super) fn changed(&mut self, row: usize) {
+        self.cancel();
+        self.cached = None;
+        self.changed_from = Some(self.changed_from.map_or(row, |old| old.min(row)));
+    }
+
+    pub(super) fn cancel(&self) {
+        if let Some((_, cancel)) = &self.active {
+            cancel.store(true, Ordering::Relaxed);
         }
     }
 
     pub(super) fn has_pending(&self) -> bool {
-        self.slices != 0
+        self.active.is_some()
     }
 
-    pub(super) fn highlight(
-        &mut self,
-        text: &str,
-        revision: u64,
-        viewport: Range<usize>,
-    ) -> Vec<Highlight> {
-        let deadline = Instant::now() + Duration::from_millis(12);
-        if self.revision != Some(revision) {
-            if self.has_pending() {
-                self.parser.reset();
-                self.tree = None;
-            }
-            if let Some(tree) = &mut self.tree {
-                tree.edit(&changed_range(&self.previous, text));
-            }
-            text.clone_into(&mut self.previous);
-            self.revision = Some(revision);
-            self.slices = 40;
+    pub(super) fn poll(&mut self) {
+        if self.active.is_none() {
+            return;
         }
-        if self.has_pending() {
-            let parsed = self.parser.parse_with_options(
-                &mut |offset, _| text.as_bytes().get(offset..).unwrap_or_default(),
-                self.tree.as_ref(),
-                Some(ParseOptions::new().progress_callback(&mut |_| Instant::now() >= deadline)),
-            );
-            if let Some(tree) = parsed {
-                self.tree = Some(tree);
-                self.slices = 0;
-            } else {
-                self.slices -= 1;
-                if self.slices == 0 {
-                    self.tree = None;
-                    self.parser.reset();
+        match self.replies.try_recv() {
+            Ok(spans) => {
+                let (rows, cancel) = self.active.take().expect("active syntax request");
+                if !cancel.load(Ordering::Relaxed) {
+                    self.cached = Some((rows, spans));
                 }
-                return Vec::new();
             }
+            Err(TryRecvError::Disconnected) => self.active = None,
+            Err(TryRecvError::Empty) => {}
         }
-        let Some(tree) = &self.tree else {
-            return Vec::new();
-        };
-        let mut cursor = QueryCursor::new();
-        cursor.set_match_limit(128);
-        cursor.set_byte_range(viewport);
-        let mut expired = |_: &tree_sitter::QueryCursorState| Instant::now() >= deadline;
-        let mut captures = cursor.captures_with_options(
-            &self.query,
-            tree.root_node(),
-            text.as_bytes(),
-            QueryCursorOptions::new().progress_callback(&mut expired),
-        );
-        let mut highlights = Vec::new();
-        while let Some((matched, index)) = captures.next() {
-            let capture = matched.captures[*index];
-            let name = self.query.capture_names()[capture.index as usize];
-            let kind = match name.split('.').next().unwrap_or(name) {
-                "comment" => HighlightKind::Comment,
-                "constant" | "number" => HighlightKind::Number,
-                "function" => HighlightKind::Function,
-                "keyword" => HighlightKind::Keyword,
-                "string" => HighlightKind::String,
-                "type" | "constructor" => HighlightKind::Type,
-                _ => continue,
+    }
+
+    pub(super) fn highlight(&mut self, buffer: &Rope, rows: Range<usize>) -> &[Highlight] {
+        self.poll();
+        if let Some((cached, spans)) = &self.cached
+            && *cached == rows
+        {
+            self.cancel();
+            return spans;
+        }
+        if let Some((active, cancel)) = &self.active {
+            if *active != rows {
+                cancel.store(true, Ordering::Relaxed);
+            }
+        } else {
+            let cancel = Arc::new(AtomicBool::new(false));
+            let request = Request {
+                buffer: buffer.clone(),
+                rows: rows.clone(),
+                changed_from: self.changed_from.take(),
+                cancel: Arc::clone(&cancel),
             };
-            highlights.push(Highlight {
-                range: capture.node.byte_range(),
-                kind,
-            });
-            if highlights.len() >= MAX_SPANS {
-                break;
+            if self.requests.send(request).is_ok() {
+                self.active = Some((rows, cancel));
             }
         }
-        highlights.sort_unstable_by_key(|span| (span.range.start, Reverse(span.range.end)));
-        let mut end = 0;
-        highlights.retain(|span| {
-            if span.range.start < end || span.range.is_empty() {
-                return false;
-            }
-            end = span.range.end;
-            true
-        });
-        highlights
+        &[]
     }
 }
 
-fn changed_range(old: &str, new: &str) -> InputEdit {
-    let mut start = old
-        .bytes()
-        .zip(new.bytes())
-        .take_while(|(a, b)| a == b)
-        .count();
-    while !old.is_char_boundary(start) || !new.is_char_boundary(start) {
-        start -= 1;
-    }
-    let mut suffix = old[start..]
-        .bytes()
-        .rev()
-        .zip(new[start..].bytes().rev())
-        .take_while(|(a, b)| a == b)
-        .count();
-    while !old.is_char_boundary(old.len() - suffix) || !new.is_char_boundary(new.len() - suffix) {
-        suffix -= 1;
-    }
-    let old_end = old.len() - suffix;
-    let new_end = new.len() - suffix;
-    InputEdit {
-        start_byte: start,
-        old_end_byte: old_end,
-        new_end_byte: new_end,
-        start_position: point(&old[..start]),
-        old_end_position: point(&old[..old_end]),
-        new_end_position: point(&new[..new_end]),
+impl Drop for EditorSyntax {
+    fn drop(&mut self) {
+        self.cancel();
     }
 }
 
-fn point(prefix: &str) -> Point {
-    Point {
-        row: prefix.bytes().filter(|&byte| byte == b'\n').count(),
-        column: prefix.rsplit('\n').next().map_or(0, str::len),
+fn color_rows(
+    language: Syntax,
+    checkpoints: &mut BTreeMap<usize, LineState>,
+    request: &Request,
+) -> Vec<Highlight> {
+    if let Some(row) = request.changed_from {
+        // A checkpoint is the parser state *before* its line.
+        checkpoints.split_off(&(row + 1));
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn incremental_edit_updates_highlights_below_the_previous_line() {
-        let mut syntax = RustSyntax::new().unwrap();
-        let old = "/* α */\nfn second() -> i32 { 12 }\n";
-        let colors = syntax.highlight(old, 1, old.find("fn").unwrap()..old.len());
-        assert!(
-            colors
-                .iter()
-                .any(|span| span.kind == HighlightKind::Keyword)
+    let (first, mut state) = checkpoints
+        .range(..=request.rows.start)
+        .next_back()
+        .map_or_else(
+            || (0, language.state()),
+            |(&row, state)| (row, state.clone()),
         );
-        assert!(colors.iter().any(|span| span.kind == HighlightKind::Number));
-        let new = "/* γ\nfn second() -> i32 { 12 }\n*/";
-        let colors = syntax.highlight(new, 2, new.find("fn").unwrap()..new.len());
-        assert_eq!(colors.len(), 1);
-        assert_eq!(colors[0].kind, HighlightKind::Comment);
+    let buffer = &request.buffer;
+    let mut byte = buffer.line_to_byte(first);
+    let mut highlights = Vec::new();
+    for (row, line) in (first..request.rows.end).zip(buffer.lines_at(first)) {
+        if request.cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        let end = byte + line.len_bytes();
+        if line.len_bytes() <= MAX_LINE_BYTES {
+            let spans = state.highlight_line(&Cow::from(line));
+            if row >= request.rows.start {
+                highlights.extend(spans.into_iter().map(|mut span| {
+                    span.range = (byte + span.range.start)..(byte + span.range.end);
+                    span
+                }));
+            }
+        } else {
+            state = language.state();
+        }
+        if byte / CHECKPOINT_BYTES != end / CHECKPOINT_BYTES {
+            checkpoints.insert(row + 1, state.clone());
+        }
+        byte = end;
     }
+    highlights
 }
