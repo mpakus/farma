@@ -255,6 +255,7 @@ dependencies = [
  "futures-util",
  "image",
  "libc",
+ "memchr",
  "quick-xml",
  "ratatui",
  "ropey",
@@ -268,6 +269,7 @@ dependencies = [
  "two-face",
  "unicode-segmentation",
  "unicode-width",
+ "walkdir",
  "zip",
 ]
 

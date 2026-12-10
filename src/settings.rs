@@ -37,6 +37,7 @@ const PANELS: &[Action] = &[
     ("menu", "Menu bar", &["F9"]),
     ("console", "Show or hide panels", &["Ctrl+O"]),
     ("history", "Command history", &["Alt+F8"]),
+    ("find_files", "Find files", &["Alt+F7"]),
     ("view", "View", &["F3"]),
     ("edit", "Edit", &["F4"]),
     ("copy", "Copy", &["F5"]),

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Alt+F7 finds local files recursively by name and content. Results arrive during the search and support viewing, editing, copying marked files and jumping to their directory.
+
 ## v0.3.0 · 2026-12-09
 
 - F3 and F4 share 199 bundled syntax definitions for source code, scripts, markup and configuration files. Both recognize compound extensions, common build filenames and scripts with a shebang.

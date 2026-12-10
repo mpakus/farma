@@ -51,6 +51,7 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | F4 | Edit the current local text file. F2 saves, F12 saves to a new path, and Esc returns to the panels. |
 | F6 | Move the marked entries or current item to the other panel. Shift+F6 renames a single selected item in place. |
 | F7 | Create a directory in the active panel. |
+| Alt+F7 | Find local files by name and content, or return to background search results. Also available under F9 → Commands → Find files. |
 | F8 | Permanently delete selected entries and directory contents. Press Y at the confirmation to proceed. |
 | Enter on ZIP, TAR, TAR.GZ or TGZ | Browse an archive. Use F3 to view a member and F5 to extract selected entries to the other panel. Backspace at the archive root restores the original panel. |
 | Ctrl+Q | Show or hide Quick View in the passive panel. Use `[` and `]` to turn PDF pages. |
@@ -59,6 +60,22 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | F10 | Exit from the panels. |
 
 File jobs run one at a time in the background. A staged overwrite keeps the original file in place until the replacement is complete. Cancellation preserves entries already copied, moved or deleted. Same-filesystem moves use rename, while cross-filesystem moves support regular files and symlinks whose metadata can be preserved. A directory on a different filesystem stays in place with an error. Directory listings are synchronous.
+
+### Find files with Alt+F7
+
+File search is available in builds from source after v0.3.0. In the directory you want to search, press **Alt+F7** or choose **F9 → Commands → Find files**. For example, enter `*.toml`, press **Tab**, enter `edition`, then press **Enter**. Matches appear as Farma finds them.
+
+Leave the mask empty to search all filenames, or leave the text empty to search by name alone. The mask matches the whole filename, with `*` for any sequence and `?` for one character. Both fields are case-sensitive. Content search looks for literal UTF-8 bytes. It includes hidden regular files, skips symlinks and treats each archive as a single file. The results show how many entries could not be read and indicate when more than 10,000 files match.
+
+| In search results | Action |
+| --- | --- |
+| F3 / F4 | View or edit the selected file. Esc returns to the same result. |
+| Space / Insert | Mark or unmark a file. Insert also advances the cursor. |
+| F5 | Copy marked files, or the current match, to the opposite panel using the usual confirmation dialog. |
+| Enter | Open the containing directory in the original panel and select the file. |
+| Tab / Alt+F7 | Return to the panels while the search continues / reopen the results. |
+| Esc | Stop a running search and keep its matches. Press Esc again to close the results. |
+| Ctrl+N | Edit the criteria and start a new search in the same directory. |
 
 ### Menus and command line
 
@@ -141,6 +158,7 @@ python3 tests/pty_milestone2.py
 python3 tests/pty_editor.py
 python3 tests/pty_rich.py
 python3 tests/pty_settings.py
+python3 tests/pty_search.py
 python3 tests/pty_classic.py
 python3 tests/pty_foreground.py target/debug/farma
 ```
@@ -156,6 +174,7 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Read | What it decides |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
+| [Feature plan](docs/PLAN.md) | Ten prioritized additions and the first complete workflow for each |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | How to implement a colorizer, completion provider, archive panel or previewer, including fallbacks and failure handling |
 | [Delivery and performance tests](docs/delivery.md) | Feature scope by milestone, the first implementation slice, platform tests and the comparison that would justify a speed or memory claim |
@@ -167,3 +186,13 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 - **Compatibility means workflows and keyboard commands.** Existing Windows DLLs, far2l native modules and LuaMacro scripts require porting or an adapter. The first public extension API is a versioned local process protocol. Familiar F-keys have menu equivalents for terminals that intercept them.
 - **Make expensive features pay for themselves when opened.** Keep panels, file operations and text/hex viewing in the core. Start archive, language and media helpers on demand. A missing helper leaves local file management usable.
 - **Measure responsiveness and memory together.** Farma met the warm startup and idle RSS targets against far2l on macOS and Linux. Copy throughput and syntax-highlighted editor memory missed their targets. [Qualification results](docs/benchmark-gates.md)
+
+## License
+
+Farma is released under the [MIT License](LICENSE). The [Far Manager license](docs/far-manager-license.md) and bundled dependency notices cover their respective material.
+
+## Author
+
+[Renat "MpaK" Ibragimov](http://aomega.co)
+
+[Made in Austin ✩ Texas](http://aomega.co)

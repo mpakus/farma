@@ -171,7 +171,7 @@ def package(args):
                 submission_id = notarize(binary, args.notary_profile)
         docs = ROOT / "docs"
         documents = (*sorted(docs.glob("*.md")), *sorted((docs / "screenshots").glob("*.png")))
-        for source in (ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "config/farma.toml", *documents):
+        for source in (ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "LICENSE", ROOT / "config/farma.toml", *documents):
             destination = package_dir / source.relative_to(ROOT)
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)

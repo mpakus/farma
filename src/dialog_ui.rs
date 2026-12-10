@@ -141,6 +141,41 @@ impl State {
             _ => {}
         }
     }
+
+    pub(crate) fn draw_input(
+        &mut self,
+        frame: &mut Frame<'_>,
+        input: &str,
+        area: Rect,
+        focused: bool,
+    ) {
+        if area.is_empty() {
+            self.field_rect = None;
+            return;
+        }
+        let at = self.at(input);
+        let mut pos = input[..at].width();
+        let mut start = 0;
+        for (idx, grapheme) in input[..at].grapheme_indices(true) {
+            if pos < usize::from(area.width) {
+                break;
+            }
+            pos = pos.saturating_sub(grapheme.width());
+            start = idx + grapheme.len();
+        }
+        // Neutralize control and directionality characters before sending editable paths to the terminal.
+        let visible: String = input[start..].chars().map(|c| {
+            if c.is_control() || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}') { '�' } else { c }
+        }).collect();
+        self.field_rect = Some((area, start));
+        frame.render_widget(Paragraph::new(visible).style(SELECTED), area);
+        if focused {
+            frame.set_cursor_position((
+                area.x + u16::try_from(pos).unwrap_or(0).min(area.width - 1),
+                area.y,
+            ));
+        }
+    }
 }
 
 // Far's DI_DOUBLEBOX sits three cells from each side of the dialog surface.
@@ -250,30 +285,12 @@ pub(crate) fn draw(
     if let Some(input) = input
         && divider_y > inner.y
     {
-        let y = divider_y - 1;
-        let at = state.at(input);
-        let mut pos = input[..at].width();
-        let mut start = 0;
-        for (idx, grapheme) in input[..at].grapheme_indices(true) {
-            if pos < usize::from(text_w) {
-                break;
-            }
-            pos = pos.saturating_sub(grapheme.width());
-            start = idx + grapheme.len();
-        }
-        // Neutralize control and directionality characters before sending editable paths to the terminal.
-        let visible: String = input[start..].chars().map(|c| {
-            if c.is_control() || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}') { '�' } else { c }
-        }).collect();
-        state.field_rect = Some((Rect::new(text_x, y, text_w, 1), start));
-        frame.render_widget(
-            Paragraph::new(visible).style(SELECTED),
-            Rect::new(text_x, y, text_w, 1),
+        state.draw_input(
+            frame,
+            input,
+            Rect::new(text_x, divider_y - 1, text_w, 1),
+            selected == 0,
         );
-        if selected == 0 {
-            frame
-                .set_cursor_position((text_x + u16::try_from(pos).unwrap_or(0).min(text_w - 1), y));
-        }
     }
     if divider_y != buttons_y {
         frame.render_widget(

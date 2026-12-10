@@ -41,7 +41,7 @@ Each additional workload ran eight pairs per OS. These samples are smaller than 
 | macOS highest sampled RSS increase from panels to sparse EOF | 0.78 MiB | 0.30 MiB |
 | Linux highest sampled RSS increase from panels to sparse EOF | 0.11 MiB | 0.22 MiB |
 
-The raw files include the initial visible listing time and first Down-key response for the ordinary workloads. The navigation samples were taken at startup. Bulk-copy and search latency, copy throughput, full-sort completion, peak memory, and editor or preview performance with helpers remain open. [Planned gates](delivery.md#performance-experiment)
+The raw files include the initial visible listing time and first Down-key response for the ordinary workloads. These navigation samples were taken at startup. Later runs measured navigation during copy and search, copy throughput, full-sort completion, peak memory, and editor and preview performance. [Follow-up measurements](benchmark-gates.md)
 
 ## Reproduce
 

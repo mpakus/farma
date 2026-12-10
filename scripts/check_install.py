@@ -56,6 +56,9 @@ def verify_install(args):
         prefix = unpack(archive, work)
         info = json.loads((prefix / "build.json").read_text(encoding="utf-8"))
         required = ("README.md", "THIRD_PARTY.md", "config/farma.toml", "docs/install.md")
+        has_find = (prefix / "docs/PLAN.md").is_file()
+        if has_find:
+            required += ("LICENSE",)
         for name in required:
             if not (prefix / name).is_file():
                 raise RuntimeError(f"Package is missing {name}")
@@ -78,6 +81,8 @@ def verify_install(args):
             suites = ["pty_smoke.py", "pty_milestone2.py", "pty_editor.py", "pty_settings.py"]
             if (prefix / "docs/classic-ui.md").is_file():
                 suites.extend(("pty_classic.py", "pty_foreground.py"))
+            if has_find:
+                suites.append("pty_search.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:

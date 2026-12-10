@@ -28,6 +28,7 @@ class Farma < Formula
   def install
     bin.install "bin/farma"
     pkgshare.install "README.md", "CHANGELOG.md", "THIRD_PARTY.md", "build.json", "config", "docs", "licenses"
+    pkgshare.install "LICENSE" if File.exist?("LICENSE")
   end
 
   test do

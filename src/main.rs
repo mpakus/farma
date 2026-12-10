@@ -10,6 +10,8 @@ mod help;
 mod panels;
 mod preview;
 mod quick_view;
+mod search_ui;
+mod search_worker;
 mod settings;
 mod syntax;
 mod viewer;
@@ -135,6 +137,12 @@ struct Opening {
     task: JoinHandle<io::Result<Opened>>,
 }
 
+struct FindSession {
+    ui: search_ui::Search,
+    panel: usize,
+    visible: bool,
+}
+
 struct BracketedPaste;
 
 impl Drop for BracketedPaste {
@@ -151,6 +159,7 @@ struct App {
     console_panel: usize,
     dialog_state: dialog_ui::State,
     help: Option<Help>,
+    find: Option<FindSession>,
     panels: [Panel; 2],
     active: usize,
     dialog: Option<Dialog>,
@@ -224,7 +233,14 @@ impl App {
             }
         }
         let status_text = self.job.as_ref().map_or_else(
-            || self.status.clone(),
+            || {
+                if self.status.is_empty()
+                    && let Some(find) = self.find.as_ref().filter(|f| !f.visible)
+                {
+                    return format!("{} · Find files to resume", find.ui.status());
+                }
+                self.status.clone()
+            },
             |(operation, job)| {
                 if job.cancel.load(Relaxed) {
                     format!("Cancelling {}", operation.label().to_ascii_lowercase())
@@ -256,9 +272,15 @@ impl App {
                 prompt.height,
             ),
             self.panels[self.active].last_local_directory(),
-            self.dialog.is_none() && self.menu.is_none() && self.help.is_none(),
+            self.dialog.is_none()
+                && self.menu.is_none()
+                && self.help.is_none()
+                && !self.find_visible(),
         );
         self.footers.panels.draw(frame, keys);
+        if let Some(find) = self.find.as_mut().filter(|f| f.visible) {
+            find.ui.draw(frame);
+        }
         if let Some(menu) = &self.menu {
             menu.draw(frame);
         }
@@ -266,7 +288,9 @@ impl App {
     }
 
     fn status_height(&self) -> u16 {
-        if self.job.is_some() {
+        if self.job.is_some()
+            || (self.status.is_empty() && self.find.as_ref().is_some_and(|f| !f.visible))
+        {
             1
         } else {
             u16::try_from(self.status.lines().take(2).count()).expect("two status rows")
@@ -281,6 +305,15 @@ impl App {
 
     fn key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
+            return true;
+        }
+        if self.context() == Context::Panels
+            && self.dialog.is_none()
+            && self.opening.is_none()
+            && let Some(find) = self.find.as_mut().filter(|f| f.visible)
+        {
+            let action = find.ui.key(key);
+            self.search_action(action);
             return true;
         }
         if control_c(key)
@@ -402,6 +435,10 @@ impl App {
 
     fn dispatch_panel(&mut self, key: KeyEvent) {
         match (key.code, key.modifiers) {
+            (KeyCode::F(7), KeyModifiers::ALT) => {
+                self.show_find();
+                return;
+            }
             (KeyCode::F(9), _) => {
                 self.open_menu(if self.active == 0 { 0 } else { 4 });
                 return;
@@ -483,6 +520,9 @@ impl App {
             KeyCode::Esc => {
                 self.cancel_job();
                 if self.job.is_none() {
+                    if let Some(find) = &mut self.find {
+                        find.ui.stop();
+                    }
                     self.status.clear();
                 }
             }
@@ -585,6 +625,9 @@ impl App {
                 self.panels.swap(0, 1);
                 self.active ^= 1;
                 self.console_panel ^= 1;
+                if let Some(find) = &mut self.find {
+                    find.panel ^= 1;
+                }
             }
             Some(Command::Recall(index)) => self.console.recall(index),
             Some(Command::User(index)) => {
@@ -629,7 +672,7 @@ impl App {
             }
             return true;
         }
-        if self.opening.is_some() {
+        if self.opening.is_some() || (self.context() == Context::Panels && self.find_visible()) {
             return true;
         }
         let [top, body, _, prompt, keys] = panel_layout(screen, self.status_height());
@@ -684,13 +727,72 @@ impl App {
         true
     }
 
+    fn find_visible(&self) -> bool {
+        self.find.as_ref().is_some_and(|find| find.visible)
+    }
+
+    fn show_find(&mut self) {
+        self.console.visible = false;
+        if let Some(find) = &mut self.find {
+            find.visible = true;
+            self.active = find.panel;
+        } else if let Some(root) = self.panels[self.active].local_directory() {
+            self.find = Some(FindSession {
+                ui: search_ui::Search::new(root.to_owned()),
+                panel: self.active,
+                visible: true,
+            });
+        } else {
+            self.status = "Find files starts in a local directory.".into();
+        }
+    }
+
+    fn search_action(&mut self, action: search_ui::Action) {
+        use search_ui::Action;
+        let Some(find) = &mut self.find else { return };
+        match action {
+            Action::None => {}
+            Action::Close => self.find = None,
+            Action::Background => {
+                find.visible = false;
+                self.status.clear();
+            }
+            Action::Reveal(path) => match self.panels[find.panel].reveal(&path) {
+                Ok(()) => {
+                    self.active = find.panel;
+                    self.find = None;
+                    self.status.clear();
+                }
+                Err(err) => find.ui.set_error(status_line(&err.to_string())),
+            },
+            Action::Copy(_) | Action::View(_) | Action::Edit(_) if self.job.is_some() => {
+                find.ui.set_error("A file operation is in progress.".into());
+            }
+            Action::Copy(paths) => {
+                self.transfer_sources(Operation::Copy, None, paths);
+                if let Some(find) = &mut self.find {
+                    if self.dialog.is_some() {
+                        find.visible = false;
+                    } else {
+                        find.ui.set_error(self.status.clone());
+                    }
+                }
+            }
+            Action::View(path) => self.view_path(path, None),
+            Action::Edit(path) => self.edit_path(path),
+        }
+    }
+
     fn open_viewer(&mut self) {
         let panel = &self.panels[self.active];
         let Some(path) = panel.file_to_view() else {
             self.status = "Select a file to view.".into();
             return;
         };
-        let archive = panel.archive();
+        self.view_path(path, panel.archive());
+    }
+
+    fn view_path(&mut self, path: PathBuf, archive: Option<Arc<Archive>>) {
         self.status = format!("Opening {}", display_path(&path));
         self.open(move |cancel| {
             if let Some(archive) = archive {
@@ -713,6 +815,10 @@ impl App {
             self.status = "Select a local text file to edit.".into();
             return;
         };
+        self.edit_path(path);
+    }
+
+    fn edit_path(&mut self, path: PathBuf) {
         self.status = format!("Opening editor for {}", display_path(&path));
         self.open(move |_| Editor::open(path).map(Box::new).map(Opened::Editor));
     }
@@ -769,30 +875,41 @@ impl App {
                 self.editor = Some(editor);
                 self.status.clear();
             }
-            Err(error) => self.status = status_line(&error.to_string()),
+            Err(error) => {
+                self.status = status_line(&error.to_string());
+                if let Some(find) = self.find.as_mut().filter(|f| f.visible) {
+                    find.ui.set_error(self.status.clone());
+                }
+            }
         }
     }
 
     fn transfer(&mut self, operation: Operation) {
-        let [source, target] = [&self.panels[self.active], &self.panels[self.active ^ 1]];
-        let archive = source.archive();
+        let source = &self.panels[self.active];
+        self.transfer_sources(operation, source.archive(), source.sources());
+    }
+
+    fn transfer_sources(
+        &mut self,
+        operation: Operation,
+        archive: Option<Arc<Archive>>,
+        sources: Vec<PathBuf>,
+    ) {
+        let target = &self.panels[self.active ^ 1];
         if let Some((mounted, directory)) = target.zip_directory() {
             if !matches!(operation, Operation::Copy) || archive.is_some() {
                 self.status = "Use F5 from a local panel to add files to a ZIP.".into();
+            } else if sources.is_empty() {
+                self.status = "Select a file or directory to add.".into();
             } else {
-                let sources = source.sources();
-                if sources.is_empty() {
-                    self.status = "Select a file or directory to add.".into();
-                } else {
-                    self.dialog = Some(Dialog::Zip {
-                        archive: Arc::clone(mounted),
-                        change: Change::Add {
-                            path: mounted.path().to_path_buf(),
-                            directory: directory.to_path_buf(),
-                            sources,
-                        },
-                    });
-                }
+                self.dialog = Some(Dialog::Zip {
+                    archive: Arc::clone(mounted),
+                    change: Change::Add {
+                        path: mounted.path().to_path_buf(),
+                        directory: directory.to_path_buf(),
+                        sources,
+                    },
+                });
             }
             return;
         }
@@ -804,7 +921,6 @@ impl App {
             self.status = "Moving archive members is unavailable. Use F5 to extract.".into();
             return;
         }
-        let sources = source.sources();
         if sources.is_empty() {
             self.status = "Select a file or directory.".into();
             return;
@@ -1163,6 +1279,7 @@ impl App {
     }
 
     fn shutdown(&mut self) {
+        self.find = None;
         self.cancel_job();
         self.quick_view.suspend();
         if let Some(opening) = self.opening.take() {
@@ -1226,6 +1343,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
             && app.editor.is_none()
             && app.viewer.is_none()
             && app.opening.is_none()
+            && !app.find_visible()
         {
             app.quick_view.update(&app.panels[app.active]);
         } else {
@@ -1255,6 +1373,8 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
                     } else if app.context() == Context::Panels && app.help.is_none() && app.menu.is_none() && app.opening.is_none() {
                         if let Some(dialog) = &mut app.dialog {
                             dialog.paste(&mut app.dialog_state, &text);
+                        } else if let Some(find) = app.find.as_mut().filter(|find| find.visible) {
+                            find.ui.paste(&text);
                         } else {
                             app.console.paste(&text);
                         }
@@ -1264,8 +1384,11 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
                 None => return Ok(()),
             },
             () = sleep_until(next_progress),
-                if app.console.running() || app.job.is_some() || app.quick_view.pending() || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) =>
+                if app.console.running() || app.job.is_some() || app.quick_view.pending() || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) || app.find.as_ref().is_some_and(|f| f.ui.running()) =>
             {
+                if let Some(find) = &mut app.find {
+                    find.ui.poll();
+                }
                 if let Some(editor) = &mut app.editor {
                     editor.poll();
                 } else {
@@ -1347,6 +1470,7 @@ async fn main() -> io::Result<()> {
         profile,
         footers,
         menu: None,
+        find: None,
         console: console::Console::default(),
         console_panel: 0,
         dialog_state: dialog_ui::State::default(),

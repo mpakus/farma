@@ -48,7 +48,7 @@ The copy fixtures use a non-sparse 1 GiB file and a nested tree of 10,000 1 KiB 
 
 Each copy fixture ran 30 pairs per OS after two warmups. Both apps preserved content, file and directory modes, and modification times in every measured pair. Both fixtures missed the gate on each OS, using the upper 95% bound of the paired ratio. The raw samples include logical payload bytes, OS-attributed writes, throughput and CPU time across the application session.
 
-Farma currently has no panel search action, so the navigation-during-search gate is blocked. The navigation-during-copy run counts a 100 ms timeout as a lower bound. It records copy completion before visible key response separately because that input no longer measures a running copy.
+The original copy run predates Alt+F7. It counts a 100 ms timeout as a lower bound and records copy completion before visible key response separately because that input no longer measures a running copy. [Navigation during search](#navigation-during-search)
 
 | Environment | Farma in-copy inputs | Farma p95 / p99 | far2l in-copy inputs and observation |
 | --- | ---: | --- | --- |
@@ -58,6 +58,17 @@ Farma currently has no panel search action, so the navigation-during-search gate
 Farma met the 50 ms navigation budget on both systems. The far2l modal copy provided too few eligible inputs for a comparable latency distribution.
 
 Farma cancelled all five in-progress 1 GiB copies per OS when sent Escape. On macOS the median was 5.43 ms to show cancellation and 41.61 ms for progress to end. On Linux those medians were 5.18 ms and 41.49 ms. No destination or staging file remained on either OS. The far2l runs completed all five copies per OS under the same input sequence, so there is no far2l cancellation latency for this test. [macOS copy samples](../benchmarks/results/2026-12-09-operations-macos-arm64.json) · [Linux copy samples](../benchmarks/results/2026-12-09-operations-linux-arm64.json)
+
+## Navigation during search
+
+The Alt+F7 source build searched the same nested tree of 10,000 1 KiB files on both platforms, using the mask `*.dat` and the literal `a`. After the first results appeared, Tab returned to the panels. The PTY driver timed each Up or Down keypress until the new selection appeared. It reopened the results after the last keypress and confirmed the search was still active before cancelling. Each platform ran ten sessions of 50 keypresses.
+
+| Platform | Keypresses | Navigation p95 | Navigation p99 | Slowest visible cancellation acknowledgement | Slowest visible worker stop |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native macOS, Apple silicon | 500 | 1.74 ms | 1.87 ms | 2.52 ms | 55.52 ms |
+| Debian 12 ARM64, Docker Desktop on macOS | 500 | 1.74 ms | 1.91 ms | 2.23 ms | 66.60 ms |
+
+Both release builds met the 50 ms p95 target. Cancellation times measure from Escape to the first on-screen acknowledgement and the final stopped status, which includes the UI polling interval. The raw samples include the fixture manifest hash and source and executable fingerprints. [macOS samples](../benchmarks/results/2026-12-09-search-macos-arm64.json) · [Linux samples](../benchmarks/results/2026-12-09-search-linux-arm64.json)
 
 ## Syntax highlighting and completion
 
@@ -110,6 +121,9 @@ rtk proxy /tmp/farma-bench-env/bin/python benchmarks/pty_bench.py \
 rtk proxy /tmp/farma-bench-env/bin/python benchmarks/operations_bench.py \
   --farma target/release/farma --far2l /tmp/far2l-install/bin/far2l \
   --output /tmp/farma-operations.json --environment 'Describe the host and filesystem'
+
+rtk proxy /tmp/farma-bench-env/bin/python benchmarks/search_bench.py target/release/farma \
+  --output /tmp/farma-search.json --environment 'Describe the host and filesystem'
 
 rtk proxy cmake -S /tmp/far2l-v_2.9.1 -B /tmp/far2l-build -DCOLORER=ON
 rtk proxy cmake --build /tmp/far2l-build --target colorer

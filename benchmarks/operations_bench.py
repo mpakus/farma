@@ -417,7 +417,7 @@ def main():
             "filesystem": command_output("df", "-T" if platform.system() == "Linux" else "-P", tempfile.gettempdir()),
             "python": platform.python_version(), "warmup_pairs": args.warmups,
             "terminal": {"type": "xterm-256color", "rows": HEIGHT, "columns": WIDTH, "locale": "C.UTF-8"},
-            "search_during_navigation": "unsupported: Farma has no panel search action",
+            "search_during_navigation": "measured by benchmarks/search_bench.py",
             "navigation_endpoint": "changed selection while copy progress is visible; 100 ms timeouts are lower bounds, copy-ended-first attempts excluded from latency percentiles",
             "sync_endpoint": "both apps followed by harness fsync of each destination file, directory, and parent",
             "process_cpu": "child user and system CPU for the full PTY session including launch and exit",

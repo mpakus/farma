@@ -215,6 +215,34 @@ impl Panel {
         Ok(())
     }
 
+    pub(crate) fn reveal(&mut self, file: &Path) -> io::Result<()> {
+        let parent = file
+            .parent()
+            .ok_or_else(|| io::Error::other("Missing parent directory"))?;
+        let locate = |panel: &Self| {
+            panel
+                .entries
+                .iter()
+                .position(|entry| Some(entry.name.as_os_str()) == file.file_name())
+                .ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::NotFound,
+                        format!("Result no longer exists: {}", display_path(file)),
+                    )
+                })
+        };
+        if self.local_directory() == Some(parent) {
+            self.refresh()?;
+            self.cursor = locate(self)?;
+        } else {
+            let mut panel = Self::new(parent.to_owned())?;
+            panel.cursor = locate(&panel)?;
+            panel.names_only = self.names_only;
+            *self = panel;
+        }
+        Ok(())
+    }
+
     pub(crate) fn up(&mut self) {
         self.cursor = self.cursor.saturating_sub(1);
     }
@@ -488,7 +516,7 @@ fn columns(width: u16, names_only: bool) -> [u16; 4] {
 }
 
 // Keep the directory at the end of long titles visible, including wide and combined characters.
-fn tail(text: &str, width: usize) -> Cow<'_, str> {
+pub(crate) fn tail(text: &str, width: usize) -> Cow<'_, str> {
     if text.width() <= width {
         return Cow::Borrowed(text);
     }

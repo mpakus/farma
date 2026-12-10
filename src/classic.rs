@@ -198,6 +198,7 @@ impl Menu {
                 ("Terminal shell", Shell),
                 ("Run line in terminal", RunLine),
                 ("Command history", Binding("history")),
+                ("Find files", Binding("find_files")),
             ],
             3 => &[
                 ("Panel key bindings", Help),
