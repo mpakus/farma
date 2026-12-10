@@ -100,8 +100,9 @@ def check_service_menu(term, services):
     for index, (service, status) in enumerate(services):
         if index:
             term.send(b"\x1b[A")
-        screen = term.wait_for(service)
-        assert status in screen
+        term.wait_screen(f"{service} reports {status}", lambda screen: (
+            service in screen and status in screen
+        ))
     term.send(ESC)
     term.wait_panels(absent="Plugins")
 

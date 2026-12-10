@@ -5,6 +5,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 import zipfile
 
@@ -192,8 +193,9 @@ def independent_plugin(binary, root):
     with launch(binary, left, right, env={"FARMA_HOME": str(profile)}) as term:
         term.wait_for(source.name)
         term.send(F11)
-        screen = term.wait_for("qa.fixture")
-        assert "Fixture provider" in screen and "preview.render" in screen and "Formats  .fixture" in screen
+        screen = term.wait_screen("discovered fixture with supported format", lambda text: all(
+            part in text for part in ("qa.fixture", "Fixture provider", "preview.render", "Formats  .fixture")
+        ))
         assert "Browsed decoy" not in screen and not log.exists()
         install_plugin(plugins / "broken", "Broken provider", "broken",
                        "#!/nonexistent/farma-test-interpreter\n")
@@ -227,10 +229,9 @@ def independent_plugin(binary, root):
         term.send(DOWN)
         term.wait_for("fallback still renders", absent="Third-party preview")
         term.send(F11)
-        screen = term.wait_for("Preview failed · ")
-        assert "qa.broken" in screen
-        status = next(row for row in screen.splitlines() if "Preview failed · " in row)
-        assert status.split("Preview failed · ", 1)[1].split("║", 1)[0].strip()
+        term.wait_screen("startup failure with OS diagnostic", lambda text: (
+            "qa.broken" in text and re.search(r"Preview failed · [^\s║]", text)
+        ))
         term.send(ESC)
         term.wait_for("fallback still renders", absent="Broken provider")
         term.send(F10)
@@ -247,8 +248,10 @@ def bundled_plugin(binary, root):
         term.wait_for("2 columns · 2 data rows")
         term.wait_for("Paris, France │ 17")
         term.send(F11)
-        screen = term.wait_for("org.farma.delimited")
-        assert "Delimited table" in screen and ".csv, .tsv" in screen and "Last preview succeeded" in screen
+        term.wait_screen("bundled provider formats and last result", lambda text: all(
+            part in text for part in ("org.farma.delimited", "Delimited table", ".csv, .tsv",
+                                      "Last preview succeeded")
+        ))
         term.send(ESC)
         term.wait_for("Table preview", absent="org.farma.delimited")
         term.send(F10)
