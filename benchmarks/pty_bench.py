@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import platform
 import random
+import re
 import select
 import signal
 import statistics
@@ -17,6 +18,7 @@ import struct
 import subprocess
 import tempfile
 import termios
+import threading
 import time
 
 import pyte
@@ -25,7 +27,9 @@ import pyte
 WIDTH, HEIGHT = 120, 40
 MIB = 1024 * 1024
 DOWN, HOME, END = b"\x1b[B", b"\x1b[H", b"\x1b[F"
-F3, F10 = b"\x1bOR", b"\x1b[21~"
+F3, F4, F10 = b"\x1bOR", b"\x1bOS", b"\x1b[21~"
+PAGE_DOWN = b"\x1b[6~"
+SPARSE_SIZE = 4 * 1024 * MIB
 SEED = 20261209
 FAR2L_PIN = "v_2.9.1 (3591802e656cdc0c835882651a7460732dd471f4)"
 WARMUP_PAIRS = 2
@@ -72,9 +76,11 @@ def prepare(root, workloads):
         for directory in directories:
             directory.mkdir(parents=True)
         path = directories[0] / "left-000000.txt"
-        first = b"FARMA_BENCH_SPARSE_HEAD\n" + b"0123456789 abcdef\n" * 240
+        line = b"0123456789 abcdef\n"
+        first = (b"FARMA_BENCH_SPARSE_HEAD\n" + line * 54
+                 + b"FARMA_BENCH_SPARSE_PAGED\n" + line * 186)
         last = b"\nFARMA_BENCH_SPARSE_END\n"
-        last_offset = 4 * 1024 * MIB - len(last)
+        last_offset = SPARSE_SIZE - len(last)
         with path.open("wb") as stream:
             stream.write(first)
             stream.seek(last_offset)
@@ -239,7 +245,133 @@ def idle_trace(term, seconds):
     return samples
 
 
-def trial(program, name, env, profile, directories, kind, trace_seconds):
+class PeakTrace:
+    """Observe the whole process tree on separately designated RSS trials."""
+
+    def __init__(self, term):
+        self.term = term
+        self.samples = []
+        self.error = None
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self.sample)
+
+    def sample(self):
+        while not self.stop.is_set():
+            try:
+                self.samples.append([monotonic_ms(self.term.started), rss_kib(self.term.child.pid)])
+            except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+                self.error = error
+                return
+            self.stop.wait(0.02)
+
+    def finish(self):
+        self.stop.set()
+        self.thread.join()
+        if self.error is not None:
+            raise self.error
+        self.samples.append([monotonic_ms(self.term.started), rss_kib(self.term.child.pid)])
+
+
+def panel_names(term, app):
+    # Skip the far2l column heading and selected-entry status duplicate.
+    low, high = (1, 36) if app == "farma" else (2, 35)
+    result = []
+    for row in range(low, high):
+        cells = term.screen.buffer[row]
+        text = "".join(cells[column].data for column in range(1, 32))
+        if match := re.search(r"left-\d{6}[aAbBcCdD]{6}\.txt", text):
+            result.append(match[0])
+    return result
+
+
+def verify_order(term, app, expected):
+    """Page through the actual left viewport and check all names in order."""
+    term.send(HOME)
+    capacity = 35 if app == "farma" else 33
+    end = -1
+    viewports = 0
+    while end + 1 < len(expected):
+        observed = []
+
+        def complete_viewport():
+            names = panel_names(term, app)
+            if len(names) < (capacity - 1 if end == -1 else capacity):
+                return False
+            first = int(names[0][5:11])
+            last = first + len(names) - 1
+            if first > end + 1 or last <= end or names != expected[first : last + 1]:
+                return False
+            observed[:] = names
+            return True
+
+        term.wait(f"complete ordered viewport following fixture index {end}", complete_viewport)
+        end = int(observed[-1][5:11])
+        viewports += 1
+        if end + 1 < len(expected):
+            term.send(PAGE_DOWN)
+    return {"verified_names": end + 1, "viewports": viewports}
+
+
+def verify_sparse_offsets(term):
+    def has_offset(offset):
+        row_start = re.compile(rf"^[ │]*0*{offset:X}(?::|  )")
+        return any(row_start.match(row) for row in term.screen.display)
+
+    final_row = SPARSE_SIZE - 16
+    term.send(F4 + HOME)
+    term.wait("hex offset at file start", lambda: has_offset(0))
+    term.send(END)
+    term.wait("hex offset for final sixteen bytes", lambda: has_offset(final_row))
+    return {"first_hex_row_offset": 0, "final_hex_row_offset": final_row,
+            "file_size_bytes": SPARSE_SIZE}
+
+
+def measure_terminal(term, kind, check_offsets=False):
+    term.wait("both panel listings", lambda: term.panels_ready(viewer=kind == "viewer"))
+    first_listing = monotonic_ms(term.started)
+    if kind == "viewer":
+        term.send(HOME + DOWN)
+        term.read(0.05)
+        initial = rss_kib(term.child.pid)
+        started = time.perf_counter_ns()
+        term.send(F3)
+        term.wait("sparse file first page", lambda: term.shows("FARMA_BENCH_SPARSE_HEAD"))
+        first_page = monotonic_ms(started)
+        term.send(PAGE_DOWN)
+        term.wait("sparse file second page", lambda: term.shows("FARMA_BENCH_SPARSE_PAGED"))
+        paged = rss_kib(term.child.pid)
+        term.send(END)
+        term.wait("sparse file tail", lambda: term.shows("FARMA_BENCH_SPARSE_END"))
+        final = rss_kib(term.child.pid)
+        offsets = verify_sparse_offsets(term) if check_offsets else None
+        term.send(b"\x1b")
+        term.wait("panels after viewer", lambda: term.panels_ready(viewer=True))
+        result = {"first_page_ms": first_page, "before_kib": initial,
+                  "after_page_down_kib": paged, "after_eof_kib": final}
+        if offsets is not None:
+            result["offsets"] = offsets
+        return result
+
+    before = term.left_cursor_state()
+    sent = time.perf_counter_ns()
+    term.send(DOWN)
+    term.wait("navigation changed the left-panel cursor",
+              lambda: term.panels_ready() and term.left_cursor_state() != before)
+    result = {
+        "first_listing_ms": first_listing,
+        "startup_ms": monotonic_ms(term.started),
+        "navigation_ms": monotonic_ms(sent),
+    }
+    if kind == "large":
+        term.send(END)
+        term.wait("last sorted fixture entry", lambda: term.shows("left-099999"))
+        result["last_entry_verified"] = True
+        result["sorted_end_ms"] = monotonic_ms(term.started)
+    return result
+
+
+def trial(program, name, env, profile, directories, kind, trace_seconds, *,
+          peak=False, order=None, check_offsets=False):
     left, right = directories
     argv = [program, left, right] if name == "farma" else [
         program, "--tty", "--nodetect", "--mortal", "-m", "-u", profile / "far2l",
@@ -247,40 +379,22 @@ def trial(program, name, env, profile, directories, kind, trace_seconds):
         "-set:Confirm.Exit=0", "-set:Viewer.SaveViewerPos=0", "-cd", left, "-cd", right,
     ]
     with Terminal(argv, env, left) as term:
-        term.wait("both panel listings", lambda: term.panels_ready(viewer=kind == "viewer"))
-        first_listing = monotonic_ms(term.started)
-        if kind == "viewer":
-            term.send(HOME + DOWN)
-            term.read(0.05)
-            initial = rss_kib(term.child.pid)
-            started = time.perf_counter_ns()
-            term.send(F3)
-            term.wait("sparse file first page", lambda: term.shows("FARMA_BENCH_SPARSE_HEAD"))
-            first_page = monotonic_ms(started)
-            term.send(END)
-            term.wait("sparse file tail", lambda: term.shows("FARMA_BENCH_SPARSE_END"))
-            final = rss_kib(term.child.pid)
-            term.send(b"\x1b")
-            term.wait("panels after viewer", lambda: term.panels_ready(viewer=True))
-            return {"first_page_ms": first_page, "before_kib": initial, "after_eof_kib": final}
-
-        before = term.left_cursor_state()
-        sent = time.perf_counter_ns()
-        term.send(DOWN)
-        term.wait("navigation changed the left-panel cursor",
-                  lambda: term.panels_ready() and term.left_cursor_state() != before)
-        result = {
-            "first_listing_ms": first_listing,
-            "startup_ms": monotonic_ms(term.started),
-            "navigation_ms": monotonic_ms(sent),
-        }
-        if kind == "large":
-            term.send(END)
-            term.wait("last sorted fixture entry", lambda: term.shows("left-099999"))
-            result["last_entry_verified"] = True
+        sampler = PeakTrace(term) if peak else None
+        if sampler is not None:
+            sampler.thread.start()
+        try:
+            result = measure_terminal(term, kind, check_offsets)
+        finally:
+            if sampler is not None:
+                sampler.finish()
+        if sampler is not None:
+            result["sampled_peak_kib"] = max(rss for _, rss in sampler.samples)
+            result["rss_trace"] = sampler.samples
         if trace_seconds:
             result["idle_trace"] = idle_trace(term, trace_seconds)
             result["idle_rss_kib"] = statistics.median(rss for _, rss in result["idle_trace"])
+        if order is not None:
+            result["order"] = verify_order(term, name, order)
         return result
 
 
@@ -329,10 +443,31 @@ def measure(programs, work, args):
                     pairs.append(pair)
                     print(f"{name} {len(pairs)}/{count}", flush=True)
             metrics = ({field: comparison(pairs, field) for field in
-                        ("first_listing_ms", "startup_ms", "navigation_ms", "idle_rss_kib")}
+                        ("first_listing_ms", "startup_ms", "navigation_ms", "idle_rss_kib", "sorted_end_ms")}
                        if name != "viewer" else
                        {"first_page_ms": comparison(pairs, "first_page_ms")})
-            yield name, {"fixture": manifest, "summary": metrics, "trials": pairs}
+            result = {"fixture": manifest, "summary": metrics, "trials": pairs}
+            if name in ("large", "viewer") and args.peak_trials:
+                peaks = []
+                for i in range(args.peak_trials):
+                    order = ("farma", "far2l") if i % 2 == 0 else ("far2l", "farma")
+                    peaks.append({app: trial(programs[app], app, env, profile, directories, name, 0, peak=True)
+                                  for app in order})
+                result["peak_trials"] = peaks
+                result["summary"]["sampled_peak_kib"] = comparison(peaks, "sampled_peak_kib")
+            if name == "large" and args.verify_large_order:
+                expected = sorted(path.name for path in directories[0].iterdir())
+                result["order_verification"] = {
+                    app: trial(programs[app], app, env, profile, directories, name, 0, order=expected)["order"]
+                    for app in ("farma", "far2l")
+                }
+            if name == "viewer" and args.verify_viewer_offsets:
+                result["offset_verification"] = {
+                    app: trial(programs[app], app, env, profile, directories, name, 0,
+                               check_offsets=True)["offsets"]
+                    for app in ("farma", "far2l")
+                }
+            yield name, result
 
 
 def main():
@@ -347,10 +482,13 @@ def main():
     parser.add_argument("--idle-trials", type=int, default=6)
     parser.add_argument("--idle-seconds", type=float, default=5.0)
     parser.add_argument("--extra-trials", type=int, default=8)
+    parser.add_argument("--peak-trials", type=int, default=0)
+    parser.add_argument("--verify-large-order", action="store_true")
+    parser.add_argument("--verify-viewer-offsets", action="store_true")
     parser.add_argument("--workloads", nargs="+", default=["ordinary", "large", "viewer"],
                         choices=["ordinary", "large", "viewer"])
     args = parser.parse_args()
-    if min(args.trials, args.extra_trials) < 1 or not 0 <= args.idle_trials <= args.trials:
+    if min(args.trials, args.extra_trials) < 1 or args.peak_trials < 0 or not 0 <= args.idle_trials <= args.trials:
         parser.error("positive trial counts and idle-trials <= trials are required")
     if not math.isfinite(args.idle_seconds) or args.idle_seconds < 0:
         parser.error("idle-seconds must be finite and nonnegative")
