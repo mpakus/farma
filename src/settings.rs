@@ -51,7 +51,11 @@ const PANELS: &[Action] = &[
     ("move", "Move", &["F6"]),
     ("rename", "Rename", &["Shift+F6"]),
     ("mkdir", "Mkdir", &["F7"]),
-    ("delete", "Delete (Trash for local files)", &["F8"]),
+    (
+        "delete",
+        "Delete (Trash for local files)",
+        &["F8", "Delete"],
+    ),
     ("permanent_delete", "Permanently delete", &["Shift+F8"]),
     ("create_zip", "Create ZIP", &["Shift+F5"]),
     ("preview", "Quick view", &["Ctrl+Q"]),

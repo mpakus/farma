@@ -2,9 +2,8 @@ use crate::i18n;
 use std::env;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Seek};
-use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 
 use serde_json::Value;
 use tempfile::TempDir;
@@ -100,7 +99,7 @@ impl Container {
     }
 }
 
-pub(crate) fn open_player(path: &Path) -> io::Result<Child> {
+pub(crate) fn open_player(path: &Path) -> io::Result<crate::desktop::Launcher> {
     let path = std::path::absolute(path)?;
     let mut file = BufReader::new(super::open_local(&path)?);
     let extension = path
@@ -121,29 +120,9 @@ pub(crate) fn open_player(path: &Path) -> io::Result<Child> {
                 &[&"FARMA_PLAYER"],
             )));
         }
-        None => if cfg!(target_os = "macos") {
-            "open"
-        } else {
-            "xdg-open"
-        }
-        .into(),
+        None => crate::desktop::OPENER.into(),
     };
-    Command::new(&player)
-        .arg(&path)
-        .process_group(0)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| {
-            io::Error::new(
-                e.kind(),
-                i18n::format(
-                    "Could not open player {0}: {1}",
-                    &[&Path::new(&player).display(), &e],
-                ),
-            )
-        })
+    crate::desktop::Launcher::start(&player, &path)
 }
 
 pub(super) fn render(

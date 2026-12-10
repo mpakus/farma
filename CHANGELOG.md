@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.9.0 · 2026-12-10
+
+- Enter opens an ordinary local file in its default desktop application on macOS and Linux. Directories and supported archives open in the panel.
+- Delete and F8 share the panel confirmation for moving local selections to Trash or removing selected ZIP members. Delete edits text in the editor and command line.
+
 ## v0.8.0 · 2026-12-10
 
 - Options → Language switches the interface immediately and remembers the selection in the profile. English, Russian, Ukrainian, Japanese, Spanish, German, Italian and Swedish are available.

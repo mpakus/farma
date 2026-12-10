@@ -2,6 +2,7 @@ mod archive;
 mod classic;
 mod console;
 mod copy;
+mod desktop;
 mod dialog_ui;
 mod document;
 mod editor;
@@ -204,6 +205,7 @@ struct App {
     editor: Option<Box<Editor>>,
     opening: Option<Opening>,
     quick_view: QuickView,
+    launchers: Vec<desktop::Launcher>,
     zip_index: Option<Receiver<io::Result<Archive>>>,
     status: String,
 }
@@ -589,15 +591,8 @@ impl App {
             KeyCode::PageUp => self.panels[self.active].page_up(),
             KeyCode::PageDown => self.panels[self.active].page_down(),
             KeyCode::Enter => {
-                if let Some(path) = self.panels[self.active].archive_candidate() {
-                    if self.job.is_none() {
-                        self.status = i18n::format("Opening archive {0}", &[&display_path(&path)]);
-                        self.open(move |cancel| Archive::open(path, cancel).map(Opened::Archive));
-                    }
-                } else {
-                    let result = self.panels[self.active].enter();
-                    self.navigation_result(result);
-                }
+                let result = self.enter_panel();
+                self.navigation_result(result);
             }
             KeyCode::Backspace => {
                 let result = self.panels[self.active].parent();
@@ -916,7 +911,10 @@ impl App {
             (KeyCode::Char('p'), KeyModifiers::CONTROL) => {
                 self.status = self.quick_view.play().map_or_else(
                     |e| status_line(&e.to_string()),
-                    |()| i18n::tr("Opened video in external player.").into(),
+                    |launcher| {
+                        self.launchers.push(launcher);
+                        i18n::tr("Opened video in external player.").into()
+                    },
                 );
             }
             _ => return false,
@@ -1214,6 +1212,31 @@ impl App {
         } else {
             self.status = i18n::tr("Creating a ZIP requires two local panels.").into();
         }
+    }
+
+    fn enter_panel(&mut self) -> io::Result<()> {
+        if let Some(path) = self.panels[self.active].archive_candidate() {
+            if self.job.is_none() {
+                self.status = i18n::format("Opening archive {0}", &[&display_path(&path)]);
+                self.open(move |cancel| Archive::open(path, cancel).map(Opened::Archive));
+            }
+        } else if let Some(path) = self.panels[self.active].enter()? {
+            self.launchers
+                .push(desktop::Launcher::start(desktop::OPENER.as_ref(), &path)?);
+            self.status = i18n::format("Opening {0}", &[&display_path(&path)]);
+        }
+        Ok(())
+    }
+
+    fn reap_launchers(&mut self) {
+        self.launchers
+            .retain_mut(|launcher| match launcher.finished() {
+                Ok(done) => !done,
+                Err(error) => {
+                    self.status = status_line(&error.to_string());
+                    false
+                }
+            });
     }
 
     fn navigation_result(&mut self, result: io::Result<()>) {
@@ -1636,8 +1659,8 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
             .as_millis();
         let clock_wait = Duration::from_millis(60_000 - (elapsed % 60_000) as u64);
         tokio::select! {
-            _ = child_status.recv(), if app.quick_view.has_players() => {
-                if let Some(error) = app.quick_view.reap_players() { app.status = error; }
+            _ = child_status.recv(), if !app.launchers.is_empty() => {
+                app.reap_launchers();
             },
             () = tokio::time::sleep(clock_wait) => {},
             event = input.next() => match event.transpose()? {
@@ -1763,6 +1786,7 @@ async fn main() -> io::Result<()> {
         editor: None,
         opening: None,
         quick_view,
+        launchers: Vec::new(),
         zip_index: None,
         status,
     };

@@ -3,7 +3,6 @@ pub(crate) mod images;
 
 use std::io;
 use std::path::PathBuf;
-use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -52,7 +51,6 @@ pub(crate) struct QuickView {
     graphics: Graphics,
     zoom: Zoom,
     seek: VideoSeek,
-    players: Vec<Child>,
     dirty: bool,
     source: Option<Source>,
     page: usize,
@@ -69,7 +67,6 @@ impl QuickView {
             graphics: Graphics::new(),
             zoom: Zoom::default(),
             seek: VideoSeek::Start,
-            players: Vec::new(),
             dirty: false,
             color: std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
                 && std::env::var_os("TERM").is_none_or(|term| term != "dumb"),
@@ -177,7 +174,7 @@ impl QuickView {
         }
     }
 
-    pub(crate) fn play(&mut self) -> io::Result<()> {
+    pub(crate) fn play(&self) -> io::Result<crate::desktop::Launcher> {
         let Some(source) = &self.source else {
             return Err(io::Error::other(i18n::tr("Select a video in Quick View.")));
         };
@@ -189,30 +186,7 @@ impl QuickView {
                 "Extract the video with F5 before playback.",
             )));
         }
-        self.players.push(preview::open_player(&source.path)?);
-        Ok(())
-    }
-
-    pub(crate) fn has_players(&self) -> bool {
-        !self.players.is_empty()
-    }
-
-    pub(crate) fn reap_players(&mut self) -> Option<String> {
-        let mut error = None;
-        self.players.retain_mut(|child| match child.try_wait() {
-            Ok(None) => true,
-            Ok(Some(status)) => {
-                if !status.success() {
-                    error = Some(i18n::format("Video player exited with {0}", &[&status]));
-                }
-                false
-            }
-            Err(e) => {
-                error = Some(i18n::format("Video player: {0}", &[&e]));
-                false
-            }
-        });
-        error
+        preview::open_player(&source.path)
     }
 
     pub(crate) fn begin_frame(&mut self) {

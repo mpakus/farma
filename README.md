@@ -20,16 +20,16 @@ Run `farma` to open the panels. The script installs in `~/.local/bin` and prints
 
 ![Farma’s two file panels with two marked files](docs/screenshots/panels.png)
 
-## Download v0.7.0
+## Download v0.9.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.7.0/farma-0.7.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.7.0/farma-0.7.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.7.0/farma-0.7.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.7.0/farma-0.7.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.7.0/farma-0.7.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.7.0/farma-0.7.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.7.0/farma-0.7.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.7.0/farma-0.7.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.9.0/farma-0.9.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.9.0/farma-0.9.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.9.0/farma-0.9.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.9.0/farma-0.9.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.9.0/farma-0.9.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.9.0/farma-0.9.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.9.0/farma-0.9.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.9.0/farma-0.9.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.7.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.7.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.9.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.9.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -39,7 +39,7 @@ Run the downloaded binary as `./bin/farma /path/to/left /path/to/right` from the
 cargo run --locked -- /path/to/left /path/to/right
 ```
 
-Explicit paths take precedence over the last saved directories. A missing or unavailable saved path falls back to the current directory. Tab switches panels. Use the arrows, Home, End, and Page Up/Down to move, Enter to open a directory, and Backspace to go to its parent. Space toggles a mark, and Insert toggles and advances. F5 copies the marked items or the current entry to the other panel. Press Enter to confirm, then use O to replace or merge, S to skip, or Escape to cancel if a destination exists.
+Explicit paths take precedence over the last saved directories. A missing or unavailable saved path falls back to the current directory. Tab switches panels. Use the arrows, Home, End, and Page Up/Down to move and Backspace to go to the parent directory. **Enter** opens directories and supported archives in the panel. On a local file it launches the default desktop application using `open` on macOS or `xdg-open` on Linux. Space toggles a mark, and Insert toggles and advances. F5 copies the marked items or the current entry to the other panel. Press Enter to confirm, then use O to replace or merge, S to skip, or Escape to cancel if a destination exists.
 
 | Key | Action |
 | --- | --- |
@@ -57,7 +57,7 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | Alt+F7 | Find local files by name and content, or return to background search results. Also available under F9 → Commands → Find files. |
 | Ctrl+Alt+D | Compare the visible entries in both panels. Also available under F9 → Commands → Compare folders. |
 | F11 | List plugins, supported formats, installation paths and errors. F5 reloads the list. |
-| F8 | Move selected local files or folders to Trash. Inside a ZIP, F8 asks whether to remove the selected members from the archive. |
+| F8 or Delete | Move selected local files or folders to Trash. Inside a ZIP, either key asks whether to remove the selected members from the archive. |
 | Shift+F8 | Permanently delete the local selection, including folder contents. Press Y to confirm. |
 | Enter on ZIP, TAR, TAR.GZ or TGZ | Browse an archive. Use F3 to view a member and F5 to extract selected entries to the other panel. Backspace at the archive root restores the original panel. |
 | Ctrl+Q | Show or hide Quick View in the passive panel. Use `[` and `]` for PDF pages or video frames. |
@@ -77,7 +77,7 @@ Yellow marks show entries unique to either side and both copies of a changed fil
 
 ### Move to Trash or delete permanently
 
-Select a local file or folder, or mark several with **Insert**, then press **F8**. The confirmation starts on **Cancel**. Press **Y** or choose **Trash** to proceed. To recover an item on macOS, open Trash in Finder and drag it back. On Linux, open Trash in your desktop file manager and choose **Restore**. If the filesystem has no usable Trash, Farma reports the error and leaves the item in place.
+Select a local file or folder, or mark several with **Insert**, then press **Delete** or **F8**. On a Mac keyboard, **Fn+Delete** sends forward Delete. The confirmation starts on **Cancel**. Press **Y** or choose **Trash** to proceed. To recover an item on macOS, open Trash in Finder and drag it back. On Linux, open Trash in your desktop file manager and choose **Restore**. If the filesystem has no usable Trash, Farma reports the error and leaves the item in place.
 
 **Shift+F8** opens a separate permanent-delete confirmation. Both commands are available under **F9 → Files**. Inside a ZIP, deleting a member changes the archive and bypasses the desktop Trash.
 

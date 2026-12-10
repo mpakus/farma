@@ -48,6 +48,8 @@ def trash_and_delete(binary, root, other):
     data = root / "data"
     data.mkdir()
     env = {"XDG_DATA_HOME": str(data), "HOME": str(root)}
+    version = subprocess.check_output([binary, "--version"], text=True).split()[1]
+    delete_key = b"\x1b[3~" if tuple(map(int, version.split(".")[:2])) >= (0, 9) else F8
     name = root.name
     source = left / f"a {name} #%25.txt"
     link = left / f"b {name}.link"
@@ -76,7 +78,7 @@ def trash_and_delete(binary, root, other):
             term.send(ENTER)
             term.wait_panels(absent="Move to Trash")
             assert source.is_file() and link.is_symlink() and keep.is_file()
-            term.send(F8)
+            term.send(delete_key)
             term.wait_for("Move 2 selected items to Trash?")
             term.send(b"y")
             term.wait_for("Trash finished · 2 trashed · 0 skipped · 0 errors")

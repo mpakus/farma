@@ -95,6 +95,8 @@ def verify_install(args):
                 suites.append("pty_compare_plugins.py")
             if major_minor >= (0, 8):
                 suites.append("pty_language.py")
+            if major_minor >= (0, 9):
+                suites.append("pty_panel_open.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:

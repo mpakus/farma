@@ -15,12 +15,17 @@ Version 0.7.0 completes items 1 and 3 through 10. Item 2 is partially implemente
 | 9 | Compare the two panels | Mark one-sided files and differences in size or modification time, optionally compare contents, then review and copy selected differences with F5. | Medium | Done · Ctrl+Alt+D compares visible entries in local and archive panels. Esc preserves the previous marks. |
 | 10 | F11 plugin menu and discovery | List installed plugins, supported file types and startup errors. Exercise discovery with an independently installed preview plugin. | Large | Done · F11 discovers preview providers, lists configured editor services and shows errors. F5 reloads the registry. |
 
+## Completed in v0.9.0
+
+| Order | Feature | Shipped behavior |
+| --- | --- | --- |
+| 11 | Open a local file with Enter | Launches the default desktop application with a single absolute path and reports launcher failures. Directories and supported archives open in the panel. |
+| 12 | Confirm deletion with Delete | Delete and F8 share the same configurable panel action. It confirms moving local entries to Trash or removing ZIP members. Marks take precedence over the cursor. |
+
 ## Next tasks
 
 | Order | Feature | Current behavior and implementation | Acceptance check | Effort |
 | --- | --- | --- | --- | --- |
-| 11 | Open a file in its default desktop application with Enter | Enter already navigates directories and supported archives. For an ordinary local file, pass its absolute path as one argument to the macOS or Linux desktop opener. | Open a file whose name contains spaces. Keep the panel usable and report when no desktop opener is available. | Small |
-| 12 | Confirm deletion of the current or marked files with Del | Bind the panel Delete key to the existing F8 action. Local entries go to Trash after confirmation. Inside writable ZIPs, show the existing member-removal confirmation. | Test one file, a marked selection and cancellation. The editor and command line still use Delete for text editing. | Small |
 | 13 | Choose a text encoding in the F3 viewer | Open the code-page selector with Shift+F8, as in Far Manager. Start with UTF-8, UTF-16 LE/BE, Windows-1251 and CP866. Reuse the windowed reader and track original byte offsets when decoding. | Open a Cyrillic fixture in two encodings, switch to hex at the same byte, and search decoded text across a read boundary. Viewing leaves the file byte-identical. | Medium |
 | 14 | Convert and save a file in another encoding in F4 | The editor already preserves UTF-8 and BOM-marked UTF-16. Share item 13’s encoding catalog, offer an output encoding in Shift+F2 (Save As), and validate representability before the staged save. | Round-trip a Windows-1251 file through UTF-8, verify bytes and line endings, and keep the original when the chosen encoding cannot represent a character. | Medium |
 | 15 | Create ZIP, RAR or TGZ archives from selected files and folders | Extend the existing ZIP creation dialog with a format selector. Use the built-in ZIP writer, add a gzip-compressed TAR writer and evaluate an embeddable RAR writer for interoperability and redistribution. Offer the installed RAR command as a fallback through the same dialog. | Pack a mix of files and nested folders in each available format. Check the result with an independent reader. Cancellation preserves any previous archive. Explain how to enable RAR when its writer is missing. | Large |

@@ -149,17 +149,27 @@ impl Panel {
             .then(|| self.path.join(&entry.name))
     }
 
-    pub(crate) fn enter(&mut self) -> io::Result<()> {
+    /// Navigate inside the panel, or return a local regular file for the desktop opener.
+    pub(crate) fn enter(&mut self) -> io::Result<Option<PathBuf>> {
         let Some(entry) = self.entries.get(self.cursor) else {
-            return Ok(());
+            return Ok(None);
         };
         let target = self.path.join(&entry.name);
         match entry.kind {
-            EntryKind::Parent => self.parent(),
-            EntryKind::Directory => self.change_directory(target),
-            EntryKind::Symlink if fs::metadata(&target)?.is_dir() => self.change_directory(target),
-            EntryKind::Symlink | EntryKind::File | EntryKind::Special => Ok(()),
+            EntryKind::Parent => self.parent()?,
+            EntryKind::Directory => self.change_directory(target)?,
+            EntryKind::File if self.mount.is_none() => return Ok(Some(target)),
+            EntryKind::Symlink if self.mount.is_none() => {
+                let metadata = fs::metadata(&target)?;
+                if metadata.is_dir() {
+                    self.change_directory(target)?;
+                } else if metadata.is_file() {
+                    return Ok(Some(target));
+                }
+            }
+            _ => {}
         }
+        Ok(None)
     }
 
     pub(crate) fn parent(&mut self) -> io::Result<()> {
