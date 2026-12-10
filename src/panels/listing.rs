@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::os::unix::fs::{DirEntryExt, MetadataExt};
@@ -33,6 +34,11 @@ impl Default for Listing {
 }
 
 impl Listing {
+    pub(super) fn visible(&self, name: &OsStr, directory: bool) -> bool {
+        (self.show_hidden || !name.as_encoded_bytes().starts_with(b"."))
+            && (directory || matches_mask(&self.filter, name))
+    }
+
     pub(super) fn with_sort(&self, sort: SortBy) -> Self {
         let descending = if sort == self.sort {
             !self.descending
@@ -97,11 +103,7 @@ impl Listing {
         mut numeric_key: impl FnMut(&Entry) -> Option<i128>,
     ) {
         if !self.show_hidden || !self.filter.is_empty() {
-            entries.retain(|entry| {
-                (self.show_hidden || !entry.name.as_encoded_bytes().starts_with(b"."))
-                    && (entry.kind == EntryKind::Directory
-                        || matches_mask(&self.filter, &entry.name))
-            });
+            entries.retain(|entry| self.visible(&entry.name, entry.kind == EntryKind::Directory));
         }
         entries.sort_unstable_by(|left, right| {
             (left.kind != EntryKind::Directory)

@@ -1,6 +1,6 @@
 # Build and install a Farma package
 
-Farma packages contain the executable, a sample keymap and settings file, release documentation, and third-party notices for the locked build. A package’s companion SHA-256 file checks its bytes. The build manifest records the target, compiler, Git revision when available, and minimum macOS or required glibc symbol version. Use the same architecture as the destination host.
+Farma packages contain the executable, a sample settings file and keymap, release documentation, and third-party notices for the locked build. The included CSV/TSV preview plugin uses Python 3 and lives under `share/farma/plugins/delimited`. Keep the extracted directory layout so F11 can find it. A package’s companion SHA-256 file checks its bytes. The build manifest records the target, compiler, Git revision when available, and minimum macOS or required glibc symbol version. Use the same architecture as the destination host.
 
 ## Install or upgrade
 

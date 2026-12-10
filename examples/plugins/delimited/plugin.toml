@@ -1,0 +1,6 @@
+id = "org.farma.delimited"
+name = "Delimited table"
+protocol_major = 1
+roles = ["preview.render"]
+extensions = ["csv", "tsv"]
+executable = "preview.py"

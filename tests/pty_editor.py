@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
@@ -12,6 +13,7 @@ from pty_smoke import DOWN, END, HOME, launch
 F2 = b"\x1bOQ"
 F4 = b"\x1bOS"
 F10 = b"\x1b[21~"
+F11 = b"\x1b[23~"
 ESC = b"\x1b"
 ENTER = b"\r"
 CTRL_F = b"\x06"
@@ -91,7 +93,20 @@ def files(binary, root):
         term.send(b"\x1b[21~")
 
 
-def highlighter(binary, root):
+def check_service_menu(term, services):
+    term.send(F11)
+    term.wait_for("Plugins")
+    term.send(END)
+    for index, (service, status) in enumerate(services):
+        if index:
+            term.send(b"\x1b[A")
+        screen = term.wait_for(service)
+        assert status in screen
+    term.send(ESC)
+    term.wait_panels(absent="Plugins")
+
+
+def highlighter(binary, root, diagnostics):
     left, right = root / "highlight-left", root / "highlight-right"
     left.mkdir()
     right.mkdir()
@@ -111,22 +126,27 @@ def highlighter(binary, root):
         assert marker.read_text() == "highlight response sent"
         term.send(ESC)
         term.wait_panels(absent="Editor")
-        term.send(b"\x1b[21~")
+        if diagnostics:
+            check_service_menu(term, [("FARMA_HIGHLIGHTER", "Last request succeeded")])
+        term.send(F10)
 
 
-def failed_plugin(binary, root):
+def failed_plugin(binary, root, diagnostics):
     left, right = root / "failed-plugin-left", root / "failed-plugin-right"
     left.mkdir()
     right.mkdir()
     source = left / "sample.rs"
     source.write_text("let candle = 1;\nlet value = ca\n")
     config = {
-        "FARMA_HIGHLIGHTER": "",
+        "FARMA_HIGHLIGHTER": sys.executable if diagnostics else "",
+        "FARMA_HIGHLIGHTER_ARGS": json.dumps(["-c", "raise SystemExit(1)"]),
         "FARMA_LSP": sys.executable,
         "FARMA_LSP_ARGS": json.dumps(["-c", "raise SystemExit(1)"]),
     }
     with launch(binary, left, right, env=config) as term:
         open_editor(term, source.name)
+        if diagnostics:
+            term.wait_for("Highlighter unavailable")
         term.send(HOME + DOWN + END + b"n" + CTRL_N)
         term.wait_for("LSP unavailable")
         term.wait_for("Completion")
@@ -135,7 +155,12 @@ def failed_plugin(binary, root):
         assert source.read_text() == "let candle = 1;\nlet value = candle\n"
         term.send(ESC)
         term.wait_panels(absent="Editor")
-        term.send(b"\x1b[21~")
+        if diagnostics:
+            check_service_menu(term, [
+                ("FARMA_LSP", "Last request failed"),
+                ("FARMA_HIGHLIGHTER", "Last request failed"),
+            ])
+        term.send(F10)
 
 
 def language_server(binary, root, server):
@@ -172,11 +197,13 @@ if __name__ == "__main__":
     parser.add_argument("--rust-analyzer", type=Path)
     args = parser.parse_args()
     binary = args.binary.resolve(strict=True)
+    version = subprocess.check_output([binary, "--version"], text=True).split()[1]
+    diagnostics = tuple(map(int, version.split(".")[:2])) >= (0, 7)
     with tempfile.TemporaryDirectory(prefix="farma-editor-") as temp:
         directory = Path(temp)
         files(binary, directory)
-        highlighter(binary, directory)
-        failed_plugin(binary, directory)
+        highlighter(binary, directory, diagnostics)
+        failed_plugin(binary, directory, diagnostics)
         if args.rust_analyzer:
             language_server(binary, directory, args.rust_analyzer.absolute())
             print("rust-analyzer completion passed.")

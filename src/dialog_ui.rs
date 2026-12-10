@@ -336,6 +336,15 @@ impl crate::Dialog {
         use crate::zip_write::Change;
         use crate::{Dialog, Operation};
         let (buttons, field, initial): (&'static [Button], _, _) = match self {
+            Dialog::Compare => (
+                &[
+                    ("Size and time", KeyCode::Enter),
+                    ("Contents", KeyCode::Char('c')),
+                    CANCEL,
+                ],
+                false,
+                0,
+            ),
             Dialog::Transfer {
                 operation,
                 sources,
@@ -434,6 +443,12 @@ impl crate::Dialog {
         use crate::zip_write::Change;
         use crate::{Dialog, NamedAction, Operation, display_path};
         let (title, body, field, warning) = match self {
+            Dialog::Compare => (
+                "Compare folders",
+                "Compare visible entries by name and mark differences in both panels.\nChoose Contents to compare file bytes. Matching folders are skipped.".into(),
+                None,
+                false,
+            ),
             Dialog::Mask { mark, input } => (
                 if *mark { "Mark by mask" } else { "Filter" },
                 if *mark {

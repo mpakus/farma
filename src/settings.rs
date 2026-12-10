@@ -63,6 +63,8 @@ const PANELS: &[Action] = &[
     ("image_zoom_in", "Zoom image in", &["Alt+="]),
     ("image_zoom_out", "Zoom image out", &["Alt+-"]),
     ("image_fit", "Fit image to panel", &["Alt+0"]),
+    ("compare", "Compare folders", &["Ctrl+Alt+D"]),
+    ("plugins", "Plugins", &["F11"]),
     ("quit", "Quit", &["F10"]),
     ("cancel", "Cancel operation", &["Esc"]),
 ];
@@ -523,7 +525,7 @@ fn load_at<T>(path: &Path, parse: impl FnOnce(&[u8]) -> io::Result<T>) -> io::Re
     result.map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))
 }
 
-fn profile_paths() -> (Option<PathBuf>, Option<PathBuf>) {
+pub(crate) fn profile_paths() -> (Option<PathBuf>, Option<PathBuf>) {
     let override_dir = env::var_os("FARMA_HOME")
         .filter(|dir| !dir.is_empty())
         .and_then(|dir| std::path::absolute(dir).ok());

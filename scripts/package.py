@@ -123,7 +123,10 @@ def write_archive(package, destination):
                 entry = archive.gettarinfo(str(path), arcname=name)
                 entry.uid = entry.gid = entry.mtime = 0
                 entry.uname = entry.gname = ""
-                entry.mode = 0o755 if path == package / "bin/farma" else 0o644
+                executable = path.relative_to(package).as_posix() in {
+                    "bin/farma", "share/farma/plugins/delimited/preview.py",
+                }
+                entry.mode = 0o755 if executable else 0o644
                 with path.open("rb") as content:
                     archive.addfile(entry, content)
 
@@ -173,6 +176,10 @@ def package(args):
             if args.notary_profile:
                 submission_id = notarize(binary, args.notary_profile)
         docs = ROOT / "docs"
+        plugin = package_dir / "share/farma/plugins/delimited"
+        plugin.mkdir(parents=True)
+        for name in ("plugin.toml", "preview.py"):
+            shutil.copyfile(ROOT / "examples/plugins/delimited" / name, plugin / name)
         documents = (*sorted(docs.glob("*.md")), *sorted((docs / "screenshots").glob("*.png")))
         for source in (ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "LICENSE", ROOT / "config/farma.toml", *documents):
             destination = package_dir / source.relative_to(ROOT)

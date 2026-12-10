@@ -98,6 +98,9 @@ fn work(
         if result.is_err() {
             session = None;
         }
+        if !stop() {
+            super::remember(&super::LSP_STATUS, result.as_ref().map(|_| ()));
+        }
         if !stop()
             && output
                 .send(Reply {

@@ -1,10 +1,14 @@
 use std::io::{self, BufRead, BufReader, Read, Write};
+use std::os::fd::AsFd;
+use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
+use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use rustix::event::{PollFd, PollFlags, poll};
 use rustix::fs::{OFlags, fcntl_setfl};
 use rustix::process::{Pid, Signal, kill_process_group};
 use serde_json::Value;
@@ -14,7 +18,7 @@ use super::Program;
 pub(super) const TICK: Duration = Duration::from_millis(10);
 
 #[derive(Clone, Copy)]
-pub(super) enum Format {
+pub(crate) enum Format {
     Plugin,
     Lsp,
 }
@@ -82,17 +86,51 @@ fn read_content_length(input: &mut impl BufRead) -> io::Result<usize> {
     length.ok_or_else(|| io::Error::other("missing language server content length"))
 }
 
-pub(super) struct Process {
+pub(crate) struct Process {
     child: Child,
     input: Option<ChildStdin>,
     replies: Option<Receiver<io::Result<Value>>>,
     reader: Option<JoinHandle<()>>,
+    reader_wake: Option<UnixStream>,
     format: Format,
 }
 
+// Closing the peer also interrupts an incomplete frame whose writer survived the process group.
+struct ReplyPipe<R> {
+    output: R,
+    wake: UnixStream,
+}
+
+impl<R: Read + AsFd> Read for ReplyPipe<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let mut fds = [
+            PollFd::new(&self.output, PollFlags::IN),
+            PollFd::new(&self.wake, PollFlags::IN),
+        ];
+        rustix::io::retry_on_intr(|| poll(&mut fds, None))?;
+        if fds[1].revents().is_empty() {
+            self.output.read(buffer)
+        } else {
+            Ok(0)
+        }
+    }
+}
+
 impl Process {
-    pub(super) fn spawn(program: &Program, format: Format) -> io::Result<Self> {
-        let child = Command::new(&program.executable)
+    pub(crate) fn spawn(program: &Program, format: Format) -> io::Result<Self> {
+        Self::spawn_in(program, format, None)
+    }
+
+    pub(crate) fn spawn_in(
+        program: &Program,
+        format: Format,
+        directory: Option<&Path>,
+    ) -> io::Result<Self> {
+        let mut command = Command::new(&program.executable);
+        if let Some(dir) = directory {
+            command.current_dir(dir);
+        }
+        let child = command
             .args(&program.args)
             .process_group(0)
             .stdin(Stdio::piped())
@@ -104,17 +142,20 @@ impl Process {
             input: None,
             replies: None,
             reader: None,
+            reader_wake: None,
             format,
         };
         let input = process.child.stdin.take().expect("piped input");
         fcntl_setfl(&input, OFlags::NONBLOCK)?;
         process.input = Some(input);
         let output = process.child.stdout.take().expect("piped output");
+        let (waker, wake) = UnixStream::pair()?;
+        process.reader_wake = Some(waker);
         let (send, receive) = mpsc::sync_channel(2);
         let reader = thread::Builder::new()
             .name("farma-plugin-replies".to_owned())
             .spawn(move || {
-                let mut output = BufReader::new(output);
+                let mut output = BufReader::new(ReplyPipe { output, wake });
                 loop {
                     let result = format.read(&mut output);
                     let failed = result.is_err();
@@ -128,7 +169,7 @@ impl Process {
         Ok(process)
     }
 
-    pub(super) fn send(
+    pub(crate) fn send(
         &mut self,
         value: &Value,
         deadline: Instant,
@@ -156,7 +197,7 @@ impl Process {
         Ok(())
     }
 
-    pub(super) fn receive(&self, deadline: Instant, stop: &impl Fn() -> bool) -> io::Result<Value> {
+    pub(crate) fn receive(&self, deadline: Instant, stop: &impl Fn() -> bool) -> io::Result<Value> {
         let replies = self.replies.as_ref().expect("plugin output");
         loop {
             check(deadline, stop)?;
@@ -175,6 +216,7 @@ impl Drop for Process {
     fn drop(&mut self) {
         self.input.take();
         self.replies.take();
+        self.reader_wake.take();
         if let Ok(raw) = i32::try_from(self.child.id())
             && let Some(group) = Pid::from_raw(raw)
         {
@@ -182,11 +224,7 @@ impl Drop for Process {
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
-        // A child that moved out of its process group may retain its pipe.
-        // The reader owns only that pipe and is allowed to drain independently.
-        if let Some(reader) = self.reader.take()
-            && reader.is_finished()
-        {
+        if let Some(reader) = self.reader.take() {
             let _ = reader.join();
         }
     }
@@ -212,6 +250,25 @@ fn check(deadline: Instant, stop: &impl Fn() -> bool) -> io::Result<()> {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn closing_the_reader_interrupts_a_partial_frame_with_its_writer_still_open() {
+        let (mut writer, output) = UnixStream::pair().unwrap();
+        let (waker, wake) = UnixStream::pair().unwrap();
+        writer.write_all(&[0, 0]).unwrap();
+        let (reply, done) = mpsc::sync_channel(1);
+        let reader = thread::spawn(move || {
+            let mut input = BufReader::new(ReplyPipe { output, wake });
+            reply.send(Format::Plugin.read(&mut input)).unwrap();
+        });
+        drop(waker);
+        let error = done
+            .recv_timeout(Duration::from_secs(1))
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
+        reader.join().unwrap();
+    }
 
     #[test]
     fn a_cancelled_child_is_reaped() {

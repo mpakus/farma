@@ -43,6 +43,14 @@ pub(crate) struct Thumbnail {
 }
 
 impl Preview {
+    pub(crate) fn text(heading: String, lines: Vec<String>) -> Self {
+        Self {
+            heading,
+            lines,
+            ..Self::new("")
+        }
+    }
+
     fn new(heading: &str) -> Self {
         Self {
             heading: heading.into(),

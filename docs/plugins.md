@@ -18,9 +18,64 @@ F4 colors editable documents up to the editor's 8 MiB limit. It parses in the ba
 
 External highlighting and LSP completion accept snapshots up to 256 KiB. A valid external response overrides built-in editor colors for the current revision and viewport. The fixture implements the protocol above. [Test colorizer](../tests/highlight_fixture.py)
 
-The manifest and unified provider API below describe subsequent work.
+## Install a Quick View plugin
 
-## Discovery and wire contract
+Press **F11** to list discovered preview plugins and configured editor services. Each entry shows its role, supported formats, installation path and status. F4 highlighter and language-server results remain visible in F11 after the editor closes. **F5** rescans both locations and refreshes Quick View. A preview provider starts when **Ctrl+Q** previews a matching local file or archive member. Discovery happens on the first plugin menu or preview request.
+
+Use one directory per plugin. Put its `plugin.toml` and executable together under one of these roots.
+
+| Installation | Plugin root |
+| --- | --- |
+| macOS user | `~/Library/Application Support/Farma/plugins/` |
+| Linux user | `$XDG_CONFIG_HOME/farma/plugins/`, defaulting to `~/.config/farma/plugins/` |
+| Explicit profile | `$FARMA_HOME/plugins/` with an absolute `FARMA_HOME` |
+| Binary package or Homebrew | `<prefix>/share/farma/plugins/` alongside `<prefix>/bin/farma` |
+
+User plugins take precedence, followed by packaged plugins. Within each root, directories are sorted by name. The first available provider matching the filename extension wins. A repeated ID is listed as shadowed. Opening a panel in a directory containing a manifest has no effect on discovery.
+
+The release includes **Delimited table**, a standalone Python 3 executable that previews CSV and TSV files. It shows field counts, a sample of records and where a large input was truncated. From a source checkout you can install a separate user copy by setting `plugin_root` to the appropriate directory above and running the following commands. The destination directory name must be unused.
+
+```sh
+mkdir -p "$plugin_root"
+mkdir "$plugin_root/delimited"
+install -m 644 examples/plugins/delimited/plugin.toml "$plugin_root/delimited/plugin.toml"
+install -m 755 examples/plugins/delimited/preview.py "$plugin_root/delimited/preview.py"
+```
+
+Press **F5** in the **F11** menu, select a CSV in a file panel and press **Ctrl+Q**. [Delimited table source](https://github.com/mpakus/farma/tree/v0.7.0/examples/plugins/delimited)
+
+### Preview protocol 1.0
+
+Each manifest is a regular UTF-8 TOML file of at most 16 KiB. Each root can contain up to 128 entries. The executable must resolve inside its package and have execute permission. The current preview role accepts filename extensions without a leading dot and matches them case-insensitively. Plugins run with your account’s permissions.
+
+```toml
+id = "org.farma.delimited"
+name = "Delimited table"
+executable = "preview.py"
+protocol_major = 1
+roles = ["preview.render"]
+extensions = ["csv", "tsv"]
+```
+
+Each request uses a fresh process and a two-second deadline. Frames use UTF-8 JSON preceded by a four-byte, unsigned big-endian length, with a 1 MiB maximum. Write only frames to stdout. The host closes the pipes, terminates the process group and reaps the process on completion, cancellation or timeout.
+
+1. Farma sends `{"method":"hello","major":1}`. The plugin replies with `{"major":1}`.
+2. Farma sends one `preview.render` frame. The payload includes a display-safe leaf name, lowercase extension, total byte length, base64-encoded prefix of up to 64 KiB and a flag indicating whether more bytes exist. It uses the same input contract for local files and archive members.
+3. Reply with the request ID and either a text result or an error. The heading allows 128 characters. The result accepts up to 160 lines of 512 characters each and 32 KiB total line content. Terminal controls, embedded line separators and directional overrides are rejected. Put one line in each array element.
+
+```json
+{"id":"h1","method":"preview.render","params":{"name":"sample.csv","extension":"csv","size":8,"data":"YSxiCjEsMgo=","truncated":false}}
+```
+
+```json
+{"id":"h1","result":{"heading":"Table preview","lines":["2 columns","a │ b","1 │ 2"]}}
+```
+
+Return an error as `{"id":"h1","error":{"message":"Expected UTF-8 CSV"}}`. F11 records startup and request errors. Quick View falls back to its built-in handling of the selected file. Cancellation discards the obsolete request and leaves the plugin’s previous status intact.
+
+The following sections describe a proposed extension to the shipped editor and preview protocols.
+
+## Proposed unified wire contract
 
 Discover manifests in the installed bundle and the user’s configured plugin directory. Ignore executables or manifests that happen to be in the browsed directory. Read manifests without starting processes. Match declared roles, language IDs, media types and a bounded content prefix. Prefer a user override, then a matching installed provider in configured order. Record the selected provider in diagnostics. Validate executable paths relative to their installation.
 

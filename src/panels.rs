@@ -19,6 +19,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::archive::{self, Archive};
 use crate::classic::{EXEC, FILE, FOLDER, FRAME, HEADER, MARK, PANEL, SELECT, local_time};
 
+pub(crate) mod compare;
 mod listing;
 use crate::search_worker::matches_mask;
 use listing::Listing;
@@ -42,9 +43,9 @@ enum EntryKind {
 pub(crate) struct Panel {
     path: PathBuf,
     mount: Option<Mount>,
-    entries: Vec<Entry>,
+    entries: Arc<Vec<Entry>>,
     listing: Listing,
-    marks: HashMap<OsString, u64>,
+    marks: Arc<HashMap<OsString, u64>>,
     cursor: usize,
     top: usize,
     page_size: usize,
@@ -69,9 +70,9 @@ impl Panel {
         Self {
             path,
             mount: None,
-            entries,
+            entries: Arc::new(entries),
             listing,
-            marks: HashMap::new(),
+            marks: Arc::default(),
             cursor: 0,
             top: 0,
             page_size: 1,
@@ -137,7 +138,7 @@ impl Panel {
         }
         mount.archive = Arc::clone(archive);
         let entries = self.listing.archive_entries(archive, &self.path);
-        self.marks.clear();
+        self.marks = Arc::default();
         self.replace_entries(entries);
     }
 
@@ -190,10 +191,10 @@ impl Panel {
             .read(&path, self.mount.as_ref().map(|mount| &*mount.archive))?;
         self.path = path;
         self.visible_details.clear();
-        self.entries = entries;
+        self.entries = Arc::new(entries);
         self.cursor = 0;
         self.top = 0;
-        self.marks.clear();
+        self.marks = Arc::default();
         Ok(())
     }
 
@@ -219,14 +220,16 @@ impl Panel {
             .unwrap_or_else(|| self.cursor.min(entries.len().saturating_sub(1)));
 
         if !self.marks.is_empty() {
-            self.marks = entries
-                .iter()
-                .filter(|entry| self.is_marked(entry))
-                .map(|entry| (entry.name.clone(), entry.inode))
-                .collect();
+            self.marks = Arc::new(
+                entries
+                    .iter()
+                    .filter(|entry| self.is_marked(entry))
+                    .map(|entry| (entry.name.clone(), entry.inode))
+                    .collect(),
+            );
         }
         self.visible_details.clear();
-        self.entries = entries;
+        self.entries = Arc::new(entries);
     }
 
     pub(crate) fn reveal(&mut self, file: &Path) -> io::Result<()> {
@@ -256,7 +259,7 @@ impl Panel {
         if self.local_directory() != Some(parent) {
             self.path = parent.to_path_buf();
             self.mount = None;
-            self.marks.clear();
+            self.marks = Arc::default();
             self.top = 0;
         }
         self.replace_entries(entries);
@@ -290,11 +293,11 @@ impl Panel {
 
     pub(crate) fn mark_mask(&mut self, mask: &str) -> usize {
         let mut matched = 0;
-        for entry in &self.entries {
+        for entry in self.entries.iter() {
             if matches!(entry.kind, EntryKind::File | EntryKind::Symlink)
                 && matches_mask(mask, &entry.name)
             {
-                self.marks.insert(entry.name.clone(), entry.inode);
+                Arc::make_mut(&mut self.marks).insert(entry.name.clone(), entry.inode);
                 matched += 1;
             }
         }
@@ -332,9 +335,11 @@ impl Panel {
     pub(crate) fn mark(&mut self) {
         if let Some(entry) = self.entries.get(self.cursor)
             && entry.kind != EntryKind::Parent
-            && self.marks.remove(&entry.name).is_none()
         {
-            self.marks.insert(entry.name.clone(), entry.inode);
+            let marks = Arc::make_mut(&mut self.marks);
+            if marks.remove(&entry.name).is_none() {
+                marks.insert(entry.name.clone(), entry.inode);
+            }
         }
     }
 

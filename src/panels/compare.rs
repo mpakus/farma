@@ -1,0 +1,563 @@
+//! Compare the two visible listings. Only the UI thread commits the two sets of marks.
+use super::{Archive, Entry, EntryKind, Listing, Panel, display_path};
+use crate::archive::MemberTime;
+use rustix::fs::{
+    AtFlags, FileType, Mode as FileMode, OFlags, Stat, fstat, open, openat, readlinkat, statat,
+};
+use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
+use std::fs::{self, File};
+use std::io::{self, Read};
+use std::os::unix::fs::DirEntryExt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::thread;
+
+type Marks = HashMap<OsString, u64>;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mode {
+    Metadata,
+    Contents,
+}
+
+struct View {
+    path: PathBuf,
+    archive: Option<Arc<Archive>>,
+    listing: Listing,
+    entries: Arc<Vec<Entry>>,
+    original_marks: Arc<Marks>,
+}
+
+impl View {
+    fn capture(panel: &Panel) -> Self {
+        Self {
+            path: panel.path.clone(),
+            archive: panel.archive(),
+            listing: panel.listing.clone(),
+            entries: Arc::clone(&panel.entries),
+            original_marks: Arc::clone(&panel.marks),
+        }
+    }
+
+    fn current(&self, panel: &Panel) -> bool {
+        Arc::ptr_eq(&self.entries, &panel.entries)
+            && Arc::ptr_eq(&self.original_marks, &panel.marks)
+    }
+}
+
+pub(crate) struct CompareJob {
+    views: Arc<[View; 2]>,
+    cancel: Arc<AtomicBool>,
+    result: Receiver<io::Result<[Marks; 2]>>,
+}
+
+impl CompareJob {
+    pub(crate) fn start(panels: &[Panel; 2], mode: Mode) -> io::Result<Self> {
+        let views = Arc::new(panels.each_ref().map(View::capture));
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (send, result) = mpsc::sync_channel(1);
+        let input = Arc::clone(&views);
+        let stop = Arc::clone(&cancel);
+        thread::Builder::new()
+            .name("farma-compare".to_owned())
+            .spawn(move || {
+                let _ = send.send(compare(&input, mode, &stop));
+            })?;
+        Ok(Self {
+            views,
+            cancel,
+            result,
+        })
+    }
+
+    pub(crate) fn cancel(&self) {
+        self.cancel.store(true, Relaxed);
+    }
+
+    pub(crate) fn poll(&mut self, panels: &mut [Panel; 2]) -> Option<io::Result<[usize; 2]>> {
+        let result = match self.result.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => Err(io::Error::other("comparison worker stopped")),
+        };
+        Some(check_cancel(&self.cancel).and(result).and_then(|marks| {
+            if !self
+                .views
+                .iter()
+                .zip(panels.iter())
+                .all(|(view, panel)| view.current(panel))
+            {
+                return Err(io::Error::other("panels or marks changed; compare again"));
+            }
+            let counts = marks.each_ref().map(Marks::len);
+            for (panel, marks) in panels.iter_mut().zip(marks) {
+                panel.marks = Arc::new(marks);
+            }
+            Ok(counts)
+        }))
+    }
+}
+
+impl Drop for CompareJob {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
+fn check_cancel(cancel: &AtomicBool) -> io::Result<()> {
+    if cancel.load(Relaxed) {
+        Err(io::Error::new(
+            io::ErrorKind::Interrupted,
+            "comparison cancelled",
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+fn changed(path: &Path) -> io::Error {
+    io::Error::other(format!(
+        "{} changed; refresh the panels and compare again",
+        display_path(path)
+    ))
+}
+
+fn compare(views: &[View; 2], mode: Mode, cancel: &AtomicBool) -> io::Result<[Marks; 2]> {
+    let left = Side::scan(&views[0], cancel)?;
+    let right = Side::scan(&views[1], cancel)?;
+    let mut marks = [Marks::new(), Marks::new()];
+    // One buffer pair and at most one open input per side, independent of file length.
+    let mut buffer = vec![0; 2 * 64 * 1024];
+    for (&name, a) in &left.items {
+        check_cancel(cancel)?;
+        if let Some(b) = right.items.get(name) {
+            if equivalent((&left, a), (&right, b), name, mode, &mut buffer, cancel).map_err(
+                |error| {
+                    io::Error::new(
+                        error.kind(),
+                        format!("{}: {error}", display_path(Path::new(name))),
+                    )
+                },
+            )? {
+                continue;
+            }
+            marks[1].insert(name.to_owned(), b.inode);
+        }
+        marks[0].insert(name.to_owned(), a.inode);
+    }
+    for (&name, b) in &right.items {
+        check_cancel(cancel)?;
+        if !left.items.contains_key(name) {
+            marks[1].insert(name.to_owned(), b.inode);
+        }
+    }
+    left.validate(cancel)?;
+    right.validate(cancel)?;
+    Ok(marks)
+}
+
+struct Side<'a> {
+    view: &'a View,
+    local: Option<(File, Stat)>,
+    items: HashMap<&'a OsStr, Item>,
+}
+
+struct Item {
+    inode: u64,
+    kind: EntryKind,
+    size: u64,
+    time: Option<Time>,
+    stat: Option<Stat>,
+}
+
+impl<'a> Side<'a> {
+    fn scan(view: &'a View, cancel: &AtomicBool) -> io::Result<Self> {
+        let mut items = HashMap::new();
+        if let Some(archive) = &view.archive {
+            archive.check_version(&fs::symlink_metadata(archive.path())?)?;
+            for entry in view.entries.iter().filter(|e| e.kind != EntryKind::Parent) {
+                check_cancel(cancel)?;
+                let path = view.path.join(&entry.name);
+                let info = archive.member_info(&path).ok_or_else(|| changed(&path))?;
+                items.insert(
+                    entry.name.as_os_str(),
+                    Item {
+                        inode: entry.inode,
+                        kind: entry.kind,
+                        size: info.size,
+                        time: info.modified.map(Time::from),
+                        stat: None,
+                    },
+                );
+            }
+            return Ok(Self {
+                view,
+                items,
+                local: None,
+            });
+        }
+
+        let directory = File::from(open(
+            &view.path,
+            OFlags::RDONLY | OFlags::CLOEXEC | OFlags::DIRECTORY,
+            FileMode::empty(),
+        )?);
+        let stamp = fstat(&directory)?;
+        let listed = view
+            .entries
+            .iter()
+            .filter(|e| e.kind != EntryKind::Parent)
+            .map(|e| (e.name.as_os_str(), e))
+            .collect::<HashMap<_, _>>();
+        for entry in fs::read_dir(&view.path)? {
+            check_cancel(cancel)?;
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some(panel_entry) = listed.get(name.as_os_str()) else {
+                if !view.listing.visible(&name, entry.file_type()?.is_dir()) {
+                    continue;
+                }
+                return Err(changed(&entry.path()));
+            };
+            let stat = statat(&directory, &name, AtFlags::SYMLINK_NOFOLLOW)?;
+            let kind = match FileType::from_raw_mode(stat.st_mode) {
+                FileType::RegularFile => EntryKind::File,
+                FileType::Directory => EntryKind::Directory,
+                FileType::Symlink => EntryKind::Symlink,
+                _ => EntryKind::Special,
+            };
+            if panel_entry.inode != entry.ino() || panel_entry.kind != kind {
+                return Err(changed(&entry.path()));
+            }
+            items.insert(
+                panel_entry.name.as_os_str(),
+                Item {
+                    inode: panel_entry.inode,
+                    kind,
+                    size: u64::try_from(stat.st_size).unwrap_or_default(),
+                    time: Some(Time::Unix(
+                        i128::from(stat.st_mtime),
+                        Some(i128::from(stat.st_mtime_nsec)),
+                    )),
+                    stat: Some(stat),
+                },
+            );
+        }
+        if items.len() != listed.len() {
+            return Err(changed(&view.path));
+        }
+        Ok(Self {
+            view,
+            items,
+            local: Some((directory, stamp)),
+        })
+    }
+
+    fn validate(&self, cancel: &AtomicBool) -> io::Result<()> {
+        check_cancel(cancel)?;
+        if let Some(archive) = &self.view.archive {
+            return archive.check_version(&fs::symlink_metadata(archive.path())?);
+        }
+        let (directory, stamp) = self.local.as_ref().expect("local listing");
+        for (&name, item) in &self.items {
+            check_cancel(cancel)?;
+            let now = statat(directory, name, AtFlags::SYMLINK_NOFOLLOW)?;
+            if !same_version(item.stat.as_ref().expect("local entry"), &now) {
+                return Err(changed(&self.view.path.join(name)));
+            }
+        }
+        if !same_version(stamp, &rustix::fs::stat(&self.view.path)?) {
+            return Err(changed(&self.view.path));
+        }
+        Ok(())
+    }
+
+    fn file(&self, name: &OsStr, item: &Item, cancel: &AtomicBool) -> io::Result<File> {
+        if let Some(archive) = &self.view.archive {
+            return archive.read(&self.view.path.join(name), cancel);
+        }
+        let dir = &self.local.as_ref().expect("local listing").0;
+        let file = File::from(openat(
+            dir,
+            name,
+            OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK,
+            FileMode::empty(),
+        )?);
+        if !same_version(item.stat.as_ref().expect("local entry"), &fstat(&file)?) {
+            return Err(changed(&self.view.path.join(name)));
+        }
+        Ok(file)
+    }
+}
+
+fn same_version(a: &Stat, b: &Stat) -> bool {
+    a.st_dev == b.st_dev
+        && a.st_ino == b.st_ino
+        && a.st_mode == b.st_mode
+        && a.st_size == b.st_size
+        && (a.st_mtime, a.st_mtime_nsec) == (b.st_mtime, b.st_mtime_nsec)
+        && (a.st_ctime, a.st_ctime_nsec) == (b.st_ctime, b.st_ctime_nsec)
+}
+
+fn equivalent(
+    (left, left_item): (&Side<'_>, &Item),
+    (right, right_item): (&Side<'_>, &Item),
+    name: &OsStr,
+    mode: Mode,
+    buffer: &mut [u8],
+    cancel: &AtomicBool,
+) -> io::Result<bool> {
+    if left_item.kind != right_item.kind {
+        return Ok(false);
+    }
+    match left_item.kind {
+        EntryKind::Directory => Ok(true),
+        EntryKind::Parent => unreachable!("parent rows are excluded"),
+        EntryKind::Symlink => {
+            let link = |side: &Side<'_>| {
+                readlinkat(
+                    &side.local.as_ref().expect("local symlink").0,
+                    name,
+                    Vec::new(),
+                )
+            };
+            Ok(link(left)? == link(right)?)
+        }
+        EntryKind::Special => {
+            let x = left_item.stat.as_ref().expect("local special file");
+            let y = right_item.stat.as_ref().expect("local special file");
+            Ok(
+                FileType::from_raw_mode(x.st_mode) == FileType::from_raw_mode(y.st_mode)
+                    && x.st_rdev == y.st_rdev,
+            )
+        }
+        EntryKind::File if left_item.size != right_item.size => Ok(false),
+        EntryKind::File if mode == Mode::Metadata => match (left_item.time, right_item.time) {
+            (Some(x), Some(y)) => Ok(x.matches(y)),
+            _ => Err(io::Error::other(
+                "modification time unavailable; use Contents",
+            )),
+        },
+        EntryKind::File => {
+            if let (Some(x), Some(y)) = (left_item.stat.as_ref(), right_item.stat.as_ref())
+                && same_version(x, y)
+            {
+                return Ok(true);
+            }
+            let mut left_file = left.file(name, left_item, cancel)?;
+            let mut right_file = right.file(name, right_item, cancel)?;
+            let (first, second) = buffer.split_at_mut(buffer.len() / 2);
+            loop {
+                check_cancel(cancel)?;
+                let count = left_file.read(first)?;
+                if count == 0 {
+                    return Ok(right_file.read(&mut second[..1])? == 0);
+                }
+                right_file.read_exact(&mut second[..count])?;
+                if first[..count] != second[..count] {
+                    return Ok(false);
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Time {
+    Unix(i128, Option<i128>),
+    Dos(u16, u16),
+}
+
+impl From<MemberTime> for Time {
+    fn from(time: MemberTime) -> Self {
+        match time {
+            MemberTime::Unix(s) => Self::Unix(i128::from(s), None),
+            MemberTime::Dos(date, time) => Self::Dos(date, time),
+        }
+    }
+}
+
+impl Time {
+    fn matches(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Unix(x, nx), Self::Unix(y, ny)) => {
+                x == y && nx.zip(ny).is_none_or(|(a, b)| a == b)
+            }
+            (Self::Dos(a, b), Self::Dos(c, d)) => (a, b) == (c, d),
+            (Self::Unix(s, _), Self::Dos(d, t)) | (Self::Dos(d, t), Self::Unix(s, _)) => {
+                local_dos(s) == Some((d, t))
+            }
+        }
+    }
+}
+
+fn local_dos(seconds: i128) -> Option<(u16, u16)> {
+    let date = crate::classic::local_calendar(seconds.try_into().ok()?)?;
+    let dt = zip::DateTime::from_date_and_time(
+        (date.tm_year + 1900).try_into().ok()?,
+        (date.tm_mon + 1).try_into().ok()?,
+        date.tm_mday.try_into().ok()?,
+        date.tm_hour.try_into().ok()?,
+        date.tm_min.try_into().ok()?,
+        date.tm_sec.try_into().ok()?,
+    )
+    .ok()?;
+    Some((dt.datepart(), dt.timepart()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+    use std::time::{Duration, Instant, UNIX_EPOCH};
+
+    fn finish(mut job: CompareJob, panels: &mut [Panel; 2]) -> io::Result<[usize; 2]> {
+        let until = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(done) = job.poll(panels) {
+                return done;
+            }
+            assert!(Instant::now() < until, "comparison timed out");
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn run(panels: &mut [Panel; 2], mode: Mode) -> io::Result<[usize; 2]> {
+        finish(CompareJob::start(panels, mode)?, panels)
+    }
+
+    fn fixture(path: &Path, name: &str, bytes: &[u8], second: u64) -> io::Result<()> {
+        let file = path.join(name);
+        fs::write(&file, bytes)?;
+        File::open(file)?.set_modified(UNIX_EPOCH + Duration::from_secs(second))
+    }
+
+    #[test]
+    fn metadata_and_contents_replace_marks_by_visible_raw_name() -> io::Result<()> {
+        let dirs = [tempfile::tempdir()?, tempfile::tempdir()?];
+        for root in &dirs {
+            let dir = root.path();
+            fixture(dir, "equal", b"equal", 10)?;
+            fs::create_dir(dir.join("sub"))?;
+            symlink("dead", dir.join("same.link"))?;
+        }
+        let l = dirs[0].path();
+        let r = dirs[1].path();
+        fixture(l, "sub/ignored", b"x", 5)?;
+        fixture(l, "timestamp", b"abc", 10)?;
+        fixture(r, "timestamp", b"abc", 15)?;
+        fixture(l, "bytes", b"AAA", 10)?;
+        fixture(r, "bytes", b"BBB", 10)?;
+        fixture(l, "type", b"", 10)?;
+        fs::create_dir(r.join("type"))?;
+        fs::create_dir(l.join("onlydir"))?;
+        fixture(r, "onlyfile", b"R", 10)?;
+        symlink("../A", l.join("different.link"))?;
+        symlink("../B", r.join("different.link"))?;
+        let mut p = [Panel::new(l.to_owned())?, Panel::new(r.to_owned())?];
+        p[0].mark_mask("equal");
+        assert_eq!(run(&mut p, Mode::Metadata)?, [4, 4]);
+        for side in &p {
+            assert!(
+                ["type", "different.link", "timestamp"]
+                    .iter()
+                    .all(|n| side.marks.contains_key(OsStr::new(n)))
+            );
+            assert!(!side.marks.contains_key(OsStr::new("equal")));
+        }
+        assert_eq!(run(&mut p, Mode::Contents)?, [4, 4]);
+        for side in &p {
+            assert!(side.marks.contains_key(OsStr::new("bytes")));
+            assert!(!side.marks.contains_key(OsStr::new("timestamp")));
+        }
+        assert!(p[0].sources().contains(&p[0].path.join("onlydir")));
+        assert!(p[1].sources().contains(&p[1].path.join("onlyfile")));
+        p[0].set_filter("*.txt".into())?;
+        p[1].set_filter("*.txt".into())?;
+        // Directories remain visible through a filename filter.
+        assert_eq!(run(&mut p, Mode::Contents)?, [1, 1]);
+        Ok(())
+    }
+
+    #[test]
+    fn stale_listing_manual_marks_and_cancellation_are_atomic() -> io::Result<()> {
+        let dirs = [tempfile::tempdir()?, tempfile::tempdir()?];
+        for dir in &dirs {
+            fixture(dir.path(), "keep", b"x", 10)?;
+            fixture(dir.path(), "extra", b"x", 10)?;
+        }
+        let mut p = [
+            Panel::new(dirs[0].path().to_owned())?,
+            Panel::new(dirs[1].path().to_owned())?,
+        ];
+        for side in &mut p {
+            side.mark_mask("keep");
+        }
+        let job = CompareJob::start(&p, Mode::Metadata)?;
+        p[0].mark_mask("extra");
+        assert!(finish(job, &mut p).is_err());
+        assert_eq!([p[0].marks.len(), p[1].marks.len()], [2, 1]);
+        let job = CompareJob::start(&p, Mode::Metadata)?;
+        job.cancel();
+        assert_eq!(
+            finish(job, &mut p).unwrap_err().kind(),
+            io::ErrorKind::Interrupted
+        );
+        fs::write(dirs[1].path().join("new-visible"), b"x")?;
+        assert!(run(&mut p, Mode::Contents).is_err());
+        assert_eq!([p[0].marks.len(), p[1].marks.len()], [2, 1]);
+        Ok(())
+    }
+
+    #[test]
+    fn changed_input_is_rejected_even_at_the_same_size_and_mtime() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let name = OsStr::new("member");
+        fixture(root.path(), "member", b"original", 10)?;
+        let panel = Panel::new(root.path().to_owned())?;
+        let view = View::capture(&panel);
+        let cancel = AtomicBool::new(false);
+        let side = Side::scan(&view, &cancel)?;
+        fixture(root.path(), "other", b"modified", 10)?;
+        fs::rename(root.path().join("other"), root.path().join(name))?;
+        assert!(side.file(name, &side.items[name], &cancel).is_err());
+        assert!(side.validate(&cancel).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn compares_at_the_precision_available_in_each_source() {
+        let t = 1_700_000_000;
+        let (date, time) = local_dos(t).unwrap();
+        assert!(Time::Dos(date, time).matches(Time::Unix(t + 1, Some(100))));
+        assert!(!Time::Dos(date, time).matches(Time::Unix(t + 2, None)));
+        assert!(Time::Unix(t, None).matches(Time::Unix(t, Some(999))));
+        assert!(!Time::Unix(t, Some(0)).matches(Time::Unix(t, Some(1))));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn invalid_utf8_names_remain_distinct() -> io::Result<()> {
+        use std::os::unix::ffi::OsStrExt;
+        let dirs = [tempfile::tempdir()?, tempfile::tempdir()?];
+        let raw = [
+            OsStr::from_bytes(b"file-\xfe"),
+            OsStr::from_bytes(b"file-\xff"),
+        ];
+        for (dir, name) in dirs.iter().zip(raw) {
+            fs::write(dir.path().join(name), b"x")?;
+        }
+        let mut p = [
+            Panel::new(dirs[0].path().to_owned())?,
+            Panel::new(dirs[1].path().to_owned())?,
+        ];
+        assert_eq!(run(&mut p, Mode::Contents)?, [1, 1]);
+        for (side, expected) in p.iter().zip(raw) {
+            assert!(side.marks.contains_key(expected));
+        }
+        Ok(())
+    }
+}

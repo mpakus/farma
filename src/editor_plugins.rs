@@ -1,15 +1,15 @@
 mod lsp;
 mod syntax;
-mod wire;
+pub(crate) mod wire;
 
 use std::env;
 use std::fmt::Write as _;
 use std::io;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -22,6 +22,25 @@ const MAX_PLUGIN_TEXT: usize = 256 * 1024;
 const MAX_EDITOR_TEXT: usize = 2 * 1024 * 1024;
 const MAX_ITEMS: usize = 32;
 const MAX_SPANS: usize = 4096;
+
+pub(crate) type ServiceStatus = Arc<Mutex<Option<String>>>;
+pub(crate) static HIGHLIGHT_STATUS: LazyLock<ServiceStatus> = LazyLock::new(Arc::default);
+pub(crate) static LSP_STATUS: LazyLock<ServiceStatus> = LazyLock::new(Arc::default);
+
+fn remember(slot: &ServiceStatus, outcome: Result<(), &io::Error>) {
+    let status = match outcome {
+        Ok(()) => "Last request succeeded".into(),
+        Err(e) if e.kind() == io::ErrorKind::Interrupted => return,
+        Err(e) => {
+            let reason: String = e.to_string().chars().take(200).collect();
+            format!(
+                "Last request failed · {}",
+                crate::panels::display_path(Path::new(&reason))
+            )
+        }
+    };
+    *slot.lock().expect("editor service status") = Some(status);
+}
 
 #[derive(Clone, Debug)]
 pub(crate) struct Completion {
@@ -37,13 +56,13 @@ pub(crate) struct CompletionReply {
 }
 
 #[derive(Clone)]
-struct Program {
-    executable: PathBuf,
-    args: Vec<String>,
+pub(crate) struct Program {
+    pub(crate) executable: PathBuf,
+    pub(crate) args: Vec<String>,
 }
 
 impl Program {
-    fn configured(key: &str) -> io::Result<Option<Self>> {
+    pub(crate) fn configured(key: &str) -> io::Result<Option<Self>> {
         let Some(executable) = env::var_os(key).map(PathBuf::from) else {
             return Ok(None);
         };
@@ -162,6 +181,7 @@ impl EditorPlugins {
             match HighlightJob::start(program.clone(), &self.path, buffer.to_string(), view) {
                 Ok(job) => self.highlight_job = Some(job),
                 Err(error) => {
+                    remember(&HIGHLIGHT_STATUS, Err(&error));
                     self.status = format!("Highlighter unavailable · {error}");
                     self.highlighter = None;
                 }
@@ -188,7 +208,10 @@ impl EditorPlugins {
         {
             match lsp::Worker::start(program.clone(), self.path.clone()) {
                 Ok(worker) => self.server = Some(worker),
-                Err(error) => self.status = format!("LSP unavailable · {error}"),
+                Err(error) => {
+                    remember(&LSP_STATUS, Err(&error));
+                    self.status = format!("LSP unavailable · {error}");
+                }
             }
         }
         if let Some(worker) = &self.server {
@@ -240,6 +263,10 @@ impl EditorPlugins {
                 Ok(event) => event,
                 Err(TryRecvError::Empty) => return None,
                 Err(TryRecvError::Disconnected) => {
+                    remember(
+                        &LSP_STATUS,
+                        Err(&io::Error::other("language server stopped")),
+                    );
                     let pending = self.completion.take();
                     self.server = None;
                     "Language server stopped · Buffer completion".clone_into(&mut self.status);
@@ -291,7 +318,11 @@ impl EditorPlugins {
         let result = match job.replies.try_recv() {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => Err(io::Error::other("process stopped")),
+            Err(TryRecvError::Disconnected) => {
+                let error = io::Error::other("process stopped");
+                remember(&HIGHLIGHT_STATUS, Err(&error));
+                Err(error)
+            }
         };
         let job = self.highlight_job.take().expect("active highlight job");
         if job.stop.load(Ordering::Relaxed) {
@@ -381,6 +412,9 @@ impl HighlightJob {
             .spawn(move || {
                 let reply =
                     external_highlight(&program, &document.0, &document.1, &document.2, &cancel);
+                if !cancel.load(Ordering::Relaxed) {
+                    remember(&HIGHLIGHT_STATUS, reply.as_ref().map(|_| ()));
+                }
                 let _ = send.send(reply);
             })?;
         Ok(Self {

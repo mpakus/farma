@@ -42,7 +42,7 @@ def unpack(archive, parent):
             destination.parent.mkdir(parents=True, exist_ok=True)
             with package.extractfile(member) as source, destination.open("xb") as target:
                 shutil.copyfileobj(source, target)
-            destination.chmod(0o555 if name.parts[1:] == ("bin", "farma") else 0o444)
+            destination.chmod(0o555 if member.mode & 0o111 else 0o444)
     return parent / prefix
 
 
@@ -88,6 +88,11 @@ def verify_install(args):
                 suites.append("pty_panel_viewer.py")
             if major_minor >= (0, 6):
                 suites.append("pty_file_ops.py")
+            if major_minor >= (0, 7):
+                plugin = prefix / "share/farma/plugins/delimited"
+                if not (plugin / "plugin.toml").is_file() or not os.access(plugin / "preview.py", os.X_OK):
+                    raise RuntimeError("Packaged table preview plugin is missing or not executable")
+                suites.append("pty_compare_plugins.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:

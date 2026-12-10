@@ -3,8 +3,8 @@ pub(crate) mod images;
 use std::io;
 use std::path::PathBuf;
 use std::process::Child;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use futures_util::FutureExt as _;
@@ -16,6 +16,7 @@ use tokio::task::{JoinHandle, spawn_blocking};
 
 use crate::archive::Archive;
 use crate::panels::{Panel, display_path};
+use crate::plugins::{PluginInfo, Registry};
 use crate::preview::{self, Preview, VideoSeek};
 use images::{Graphics, Zoom};
 
@@ -45,6 +46,7 @@ struct Request {
 
 pub(crate) struct QuickView {
     pub(crate) enabled: bool,
+    plugins: Arc<OnceLock<Registry>>,
     color: bool,
     graphics: Graphics,
     zoom: Zoom,
@@ -62,6 +64,7 @@ impl QuickView {
     pub(crate) fn new() -> Self {
         Self {
             enabled: false,
+            plugins: Arc::default(),
             graphics: Graphics::new(),
             zoom: Zoom::default(),
             seek: VideoSeek::Start,
@@ -75,6 +78,15 @@ impl QuickView {
             request: None,
             due: Instant::now(),
         }
+    }
+
+    pub(crate) fn plugin_list(&self) -> Vec<PluginInfo> {
+        self.plugins.get_or_init(Registry::discover).list()
+    }
+
+    pub(crate) fn reload_plugins(&mut self) {
+        self.plugins = Arc::default();
+        self.invalidate();
     }
 
     pub(crate) fn toggle(&mut self) {
@@ -234,12 +246,20 @@ impl QuickView {
             let seek = self.seek;
             let cancel = Arc::new(AtomicBool::new(false));
             let signal = Arc::clone(&cancel);
+            let plugins = Arc::clone(&self.plugins);
             let task = spawn_blocking(move || {
                 let file = if let Some(archive) = source.archive {
                     archive.read(&source.path, &signal)?
                 } else {
                     preview::open_local(&source.path)?
                 };
+                if let Some(preview) =
+                    plugins
+                        .get_or_init(Registry::discover)
+                        .preview(&file, &source.path, &signal)?
+                {
+                    return Ok(preview);
+                }
                 preview::render(file, &source.path, page, seek, &signal)
             });
             self.request = Some(Request { cancel, task });

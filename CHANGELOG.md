@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.0 · 2026-12-09
+
+- Ctrl+Alt+D compares local or archive panels by size and modification time, or by file contents. Both panels mark differences for review and F5 copying. Esc cancels the comparison and keeps the previous marks.
+- F11 discovers installed preview plugins and shows their supported formats, source and status. F5 reloads plugins. The binary archives and Homebrew install include a standalone Python 3 previewer for CSV and TSV files.
+
 ## v0.6.0 · 2026-12-09
 
 - F8 moves local files and folders to macOS or Linux Trash. Shift+F8 asks for confirmation before permanently deleting them. ZIP member deletion still edits the archive.

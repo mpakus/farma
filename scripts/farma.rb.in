@@ -27,11 +27,13 @@ class Farma < Formula
 
   def install
     bin.install "bin/farma"
+    pkgshare.install "share/farma/plugins" if File.directory?("share/farma/plugins")
     pkgshare.install "README.md", "CHANGELOG.md", "THIRD_PARTY.md", "build.json", "config", "docs", "licenses"
     pkgshare.install "LICENSE" if File.exist?("LICENSE")
   end
 
   test do
     assert_equal "farma #{version}", shell_output("#{bin}/farma --version").strip
+    assert_predicate pkgshare/"plugins/delimited/preview.py", :executable? if version >= "0.7.0"
   end
 end

@@ -8,6 +8,8 @@ mod editor;
 mod editor_plugins;
 mod help;
 mod panels;
+mod plugin_menu;
+mod plugins;
 mod preview;
 mod quick_view;
 mod search_ui;
@@ -46,6 +48,7 @@ use archive::Archive;
 use copy::{Decision, Event as CopyEvent, Job, Report};
 use editor::Editor;
 use help::{Help, MenuAction};
+use panels::compare::{CompareJob, Mode};
 use panels::{Panel, display_path};
 use quick_view::QuickView;
 use settings::{Context, Keymap, Profile};
@@ -109,6 +112,7 @@ enum NamedAction {
 }
 
 enum Dialog {
+    Compare,
     Mask {
         mark: bool,
         input: String,
@@ -169,6 +173,8 @@ struct App {
     console_panel: usize,
     dialog_state: dialog_ui::State,
     help: Option<Help>,
+    plugins: Option<plugin_menu::PluginMenu>,
+    comparing: Option<CompareJob>,
     find: Option<FindSession>,
     panels: [Panel; 2],
     active: usize,
@@ -225,6 +231,9 @@ impl App {
         if let Some(help) = &mut self.help {
             help.draw(frame);
         }
+        if let Some(menu) = &mut self.plugins {
+            menu.draw(frame, &self.quick_view.plugin_list());
+        }
     }
 
     fn draw_panels(&mut self, frame: &mut Frame) {
@@ -235,6 +244,7 @@ impl App {
         } else {
             let media_visible = self.menu.is_none()
                 && self.dialog.is_none()
+                && self.plugins.is_none()
                 && self.help.is_none()
                 && !self.find_visible();
             for (index, (panel, area)) in self.panels.iter_mut().zip(split_panels(body)).enumerate()
@@ -291,6 +301,7 @@ impl App {
             self.panels[self.active].last_local_directory(),
             self.dialog.is_none()
                 && self.menu.is_none()
+                && self.plugins.is_none()
                 && self.help.is_none()
                 && !self.find_visible(),
         );
@@ -321,7 +332,12 @@ impl App {
     }
 
     fn paste(&mut self, text: &str) {
-        if self.help.is_some() || self.menu.is_some() || self.opening.is_some() {
+        if self.help.is_some()
+            || self.menu.is_some()
+            || self.opening.is_some()
+            || self.plugins.is_some()
+            || self.comparing.is_some()
+        {
             return;
         }
         if let Some(editor) = &mut self.editor {
@@ -340,6 +356,9 @@ impl App {
     fn key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
             return true;
+        }
+        if let Some(keep_running) = self.plugin_or_compare_key(key) {
+            return keep_running;
         }
         if let Some(viewer) = self.viewer.as_mut().filter(|viewer| viewer.has_prompt()) {
             let key = if control_c(key) || key.code == KeyCode::F(10) {
@@ -427,6 +446,26 @@ impl App {
             .keymap
             .resolve(context, key)
             .is_none_or(|resolved| self.dispatch(resolved))
+    }
+
+    fn plugin_or_compare_key(&mut self, key: KeyEvent) -> Option<bool> {
+        if let Some(menu) = &mut self.plugins {
+            match key.code {
+                KeyCode::Esc | KeyCode::F(10 | 11) => self.plugins = None,
+                _ if control_c(key) => self.plugins = None,
+                KeyCode::F(5) => self.quick_view.reload_plugins(),
+                _ => menu.key(key.code),
+            }
+            return Some(true);
+        }
+        if let Some(comparison) = &self.comparing {
+            if key.code == KeyCode::Esc || control_c(key) {
+                comparison.cancel();
+                self.status = "Cancelling comparison…".into();
+            }
+            return Some(key.code != KeyCode::F(10));
+        }
+        None
     }
 
     fn context(&self) -> Context {
@@ -585,6 +624,18 @@ impl App {
         let panel = &mut self.panels[self.active];
         let ctrl_alt = KeyModifiers::CONTROL | KeyModifiers::ALT;
         let result = match (key.code, key.modifiers) {
+            (KeyCode::Char('d'), mods) if mods == ctrl_alt => {
+                if self.job.is_none() {
+                    self.console.visible = false;
+                    self.quick_view.enabled = false;
+                    self.dialog = Some(Dialog::Compare);
+                }
+                return true;
+            }
+            (KeyCode::F(11), _) => {
+                self.plugins = Some(plugin_menu::PluginMenu::default());
+                return true;
+            }
             (KeyCode::F(3), KeyModifiers::CONTROL) => panel.sort_by(SortBy::Name),
             (KeyCode::F(5), KeyModifiers::CONTROL) => panel.sort_by(SortBy::Modified),
             (KeyCode::F(6), KeyModifiers::CONTROL) => panel.sort_by(SortBy::Size),
@@ -731,6 +782,13 @@ impl App {
             return true;
         };
         let point = (event.column, event.row).into();
+        if let Some(menu) = &mut self.plugins {
+            menu.click(point);
+            return true;
+        }
+        if self.comparing.is_some() {
+            return true;
+        }
         if let Some(help) = &mut self.help {
             if let MenuAction::Run(key) = help.click(point) {
                 self.help = None;
@@ -1142,7 +1200,24 @@ impl App {
             self.dialog = Some(dialog);
             return;
         }
+        self.apply_dialog(dialog, state, key);
+    }
+
+    fn apply_dialog(&mut self, dialog: Dialog, state: dialog_ui::State, key: KeyEvent) {
         match dialog {
+            Dialog::Compare
+                if matches!(
+                    key.code,
+                    KeyCode::Enter | KeyCode::Char('s' | 'S' | 'c' | 'C')
+                ) =>
+            {
+                let mode = if matches!(key.code, KeyCode::Char('c' | 'C')) {
+                    Mode::Contents
+                } else {
+                    Mode::Metadata
+                };
+                self.start_comparison(mode);
+            }
             Dialog::Mask { mark, input } if key.code == KeyCode::Enter => {
                 self.apply_mask(mark, input);
             }
@@ -1222,6 +1297,16 @@ impl App {
                 self.dialog_state = state;
                 self.dialog = Some(other);
             }
+        }
+    }
+
+    fn start_comparison(&mut self, mode: Mode) {
+        match CompareJob::start(&self.panels, mode) {
+            Ok(comparison) => {
+                self.comparing = Some(comparison);
+                self.status = "Comparing folders…  Esc cancels".into();
+            }
+            Err(error) => self.status = format!("Compare: {}", status_line(&error.to_string())),
         }
     }
 
@@ -1317,6 +1402,22 @@ impl App {
     }
 
     fn poll_job(&mut self) {
+        if let Some(result) = self
+            .comparing
+            .as_mut()
+            .and_then(|job| job.poll(&mut self.panels))
+        {
+            self.comparing = None;
+            self.status = match result {
+                Ok([left, right]) => {
+                    format!("Compare finished · {left} left marked · {right} right marked")
+                }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {
+                    "Comparison cancelled".into()
+                }
+                Err(error) => format!("Compare: {}", status_line(&error.to_string())),
+            };
+        }
         let Some((_, job)) = &self.job else {
             return;
         };
@@ -1410,6 +1511,9 @@ impl App {
 
     fn shutdown(&mut self) {
         self.find = None;
+        if let Some(job) = self.comparing.take() {
+            job.cancel();
+        }
         self.cancel_job();
         self.quick_view.suspend();
         if let Some(opening) = self.opening.take() {
@@ -1509,7 +1613,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
                 None => return Ok(()),
             },
             () = sleep_until(next_progress),
-                if app.console.running() || app.job.is_some() || app.quick_view.pending() || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) || app.find.as_ref().is_some_and(|f| f.ui.running()) || app.viewer.as_ref().is_some_and(Viewer::has_pending) =>
+                if app.console.running() || app.job.is_some() || app.comparing.is_some() || app.quick_view.pending() || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) || app.find.as_ref().is_some_and(|f| f.ui.running()) || app.viewer.as_ref().is_some_and(Viewer::has_pending) =>
             {
                 if let Some(viewer) = &mut app.viewer {
                     viewer.poll();
@@ -1603,6 +1707,8 @@ async fn main() -> io::Result<()> {
         console_panel: 0,
         dialog_state: dialog_ui::State::default(),
         help: None,
+        plugins: None,
+        comparing: None,
         panels,
         active: 0,
         dialog: None,

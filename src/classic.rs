@@ -35,15 +35,7 @@ pub(crate) fn local_time(time: SystemTime) -> Option<(String, String)> {
             -i64::try_from(d.as_secs()).ok()? - i64::from(d.subsec_nanos() != 0)
         }
     };
-    let mut result = std::mem::MaybeUninit::<libc::tm>::uninit();
-    // Both target platforms use 64-bit time_t. localtime_r writes the supplied tm on success.
-    #[allow(unsafe_code)]
-    let date = unsafe {
-        if libc::localtime_r(&raw const secs, result.as_mut_ptr()).is_null() {
-            return None;
-        }
-        result.assume_init()
-    };
+    let date = local_calendar(secs)?;
     Some((
         format!(
             "{:02}.{:02}.{:02}",
@@ -53,6 +45,19 @@ pub(crate) fn local_time(time: SystemTime) -> Option<(String, String)> {
         ),
         format!("{:02}:{:02}", date.tm_hour, date.tm_min),
     ))
+}
+
+pub(crate) fn local_calendar(secs: i64) -> Option<libc::tm> {
+    let mut result = std::mem::MaybeUninit::<libc::tm>::uninit();
+    // Both target platforms use 64-bit time_t. localtime_r initializes the supplied tm on success.
+    #[allow(unsafe_code)]
+    unsafe {
+        if libc::localtime_r(&raw const secs, result.as_mut_ptr()).is_null() {
+            None
+        } else {
+            Some(result.assume_init())
+        }
+    }
 }
 
 pub(crate) const GROUPS: [&str; 5] = ["Left", "Files", "Commands", "Options", "Right"];
@@ -207,6 +212,8 @@ impl Menu {
                 ("Run line in terminal", RunLine),
                 ("Command history", Binding("history")),
                 ("Find files", Binding("find_files")),
+                ("Compare folders", Binding("compare")),
+                ("Plugins", Binding("plugins")),
             ],
             3 => &[
                 ("Panel key bindings", Help),

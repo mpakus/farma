@@ -13,6 +13,8 @@ quick_view = false
 # find_files = ["Alt+F7", "Ctrl+F"]
 # mark_mask = "Ctrl+Alt+M"
 # filter = "Ctrl+Alt+F"
+# compare = "Ctrl+Alt+D"
+# plugins = "F11"
 
 [editor]
 # save = ["F2", "Ctrl+S"]

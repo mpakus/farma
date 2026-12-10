@@ -1,6 +1,6 @@
 # Farma
 
-Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Use **F3** to read a file, even inside an archive, or **F4** to edit local source code with the same syntax colors. Copy and move files between panels, update ZIP archives, and press **Ctrl+Q** to preview images, PDFs, office documents, or video. The keyboard controls work locally and over SSH.
+Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
 ## Install
 
@@ -20,16 +20,16 @@ Run `farma` to open the panels. The script installs in `~/.local/bin` and prints
 
 ![Farma’s two file panels with two marked files](docs/screenshots/panels.png)
 
-## Download v0.6.0
+## Download v0.7.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.6.0/farma-0.6.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.6.0/farma-0.6.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.6.0/farma-0.6.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.6.0/farma-0.6.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.6.0/farma-0.6.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.6.0/farma-0.6.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.6.0/farma-0.6.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.6.0/farma-0.6.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.7.0/farma-0.7.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.7.0/farma-0.7.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.7.0/farma-0.7.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.7.0/farma-0.7.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.7.0/farma-0.7.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.7.0/farma-0.7.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.7.0/farma-0.7.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.7.0/farma-0.7.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.6.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.6.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.7.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.7.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -55,6 +55,8 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | Ctrl+H | Toggle hidden entries in the active panel. |
 | Ctrl+Alt+F / Ctrl+Alt+M | Filter the panel / mark files by filename mask. |
 | Alt+F7 | Find local files by name and content, or return to background search results. Also available under F9 → Commands → Find files. |
+| Ctrl+Alt+D | Compare the visible entries in both panels. Also available under F9 → Commands → Compare folders. |
+| F11 | List plugins, supported formats, installation paths and errors. F5 reloads the list. |
 | F8 | Move selected local files or folders to Trash. Inside a ZIP, F8 asks whether to remove the selected members from the archive. |
 | Shift+F8 | Permanently delete the local selection, including folder contents. Press Y to confirm. |
 | Enter on ZIP, TAR, TAR.GZ or TGZ | Browse an archive. Use F3 to view a member and F5 to extract selected entries to the other panel. Backspace at the archive root restores the original panel. |
@@ -64,6 +66,14 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | F10 | Exit from the panels. |
 
 File jobs run one at a time in the background. A staged overwrite keeps the original file in place until the replacement is complete. Cancellation preserves entries already copied, moved or deleted. Directory listings are synchronous.
+
+### Compare two folders
+
+Open one folder in each panel, press **Ctrl+Alt+D**, then choose **Size and time** or **Contents**. The first mode compares file sizes and modification times. Contents compares file bytes and ignores timestamp differences. Farma compares visible names in the current directory level, skips pairs of matching directories and compares symlinks by their targets. Archive panels also participate.
+
+Yellow marks show entries unique to either side and both copies of a changed file. Press **Tab** to choose the source panel, adjust its marks with **Space**, then press **F5** to copy. Check the count first. With zero marks, F5 acts on the current entry. **Esc** cancels a running comparison and keeps the previous marks.
+
+![Two folders after comparison, with two differences marked in each panel](docs/screenshots/compare-panels.png)
 
 ### Move to Trash or delete permanently
 
@@ -142,6 +152,16 @@ toggle_mode = ["F4", "x"]
 
 Key names include `F1` through `F24`, `Space`, `Tab`, `PageUp` and single characters, with modifiers like `Ctrl+W` or `Shift+F5`. An action’s configured keys replace its defaults. F1 help shows the active keys and provides menu access to actions whose bindings were reassigned. Dialog controls remain fixed. On macOS, use Fn with a function key if the system uses that key for media controls, or open help with Alt+H.
 
+## Discover plugins with F11
+
+Press **F11** in the panels and select a plugin to see its formats, status and manifest or executable path. Release packages include **Delimited table**, a Python 3 plugin for CSV and TSV. Highlight a table and press **Ctrl+Q** to preview it. If a provider fails, Quick View tries the built-in preview and F11 shows the error.
+
+![F11 showing the CSV and TSV provider after a successful preview](docs/screenshots/plugins.png)
+
+To add another provider, install its directory under `plugins/` beside your `config.toml` and press **F5** inside F11 to reload. Plugins run with your account’s permissions. The plugin guide includes the user directories, manifest fields and a working example. [Plugin guide](docs/plugins.md#install-a-quick-view-plugin)
+
+![A CSV file rendered by the Delimited table plugin in Quick View](docs/screenshots/table-preview.png)
+
 ## Preview files and update ZIP archives
 
 Press **Ctrl+Q** on a file. Quick View follows the cursor while you navigate. PNG, JPEG, WebP and GIF open with the built-in decoder. Animated GIF and WebP previews show the first frame.
@@ -184,7 +204,7 @@ In the editor, use Ctrl+Z and Ctrl+Y for undo and redo. Ctrl+F searches for lite
 
 The editor preserves UTF-8 and BOM-marked UTF-16, including the original BOM and existing line endings. It caps editable files at 8 MiB and offers F3 for other inputs. F2 stages a replacement and checks whether the destination changed. Use F12 to save a new copy while keeping the original, or use the explicit overwrite or reload choice when a save conflict is shown.
 
-Plugins are opt-in. Set `FARMA_LSP` to an absolute language-server executable path. If you installed rust-analyzer with rustup, use the toolchain’s executable.
+External editor services are opt-in. Set `FARMA_LSP` to an absolute language-server executable path. If you installed rust-analyzer with rustup, use the toolchain’s executable.
 
 ```sh
 FARMA_LSP="$(rustup which rust-analyzer)" cargo run --locked -- /path/to/project/src
@@ -206,6 +226,7 @@ python3 tests/pty_media.py
 python3 tests/pty_settings.py
 python3 tests/pty_search.py
 python3 tests/pty_panel_viewer.py
+python3 tests/pty_compare_plugins.py
 python3 tests/pty_classic.py
 python3 tests/pty_foreground.py target/debug/farma
 ```
