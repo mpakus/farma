@@ -40,6 +40,7 @@ pub(crate) struct Report {
     pub skipped: usize,
     pub cancelled: bool,
     pub errors: Vec<String>,
+    pub notes: Vec<String>,
 }
 
 pub(crate) struct Job {
@@ -52,6 +53,22 @@ pub(crate) struct Job {
 pub(crate) fn start(sources: Vec<PathBuf>, destination: PathBuf) -> io::Result<Job> {
     start_job("farma-copy", move |worker| {
         worker.copy_selection(&sources, &destination)
+    })
+}
+
+pub(crate) fn start_trash(sources: Vec<PathBuf>) -> io::Result<Job> {
+    start_job("farma-trash", move |worker| {
+        for source in sources {
+            worker.check_cancel()?;
+            match crate::trash::move_to_trash(&source) {
+                Ok(()) => worker.report.copied += 1,
+                Err(error) => worker.report.errors.push(format!(
+                    "Trash unavailable for {}: {error}",
+                    display_path(&source)
+                )),
+            }
+        }
+        Ok(())
     })
 }
 

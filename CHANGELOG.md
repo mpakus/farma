@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.0 · 2026-12-09
+
+- F8 moves local files and folders to macOS or Linux Trash. Shift+F8 asks for confirmation before permanently deleting them. ZIP member deletion still edits the archive.
+- F6 moves folders across filesystems. Farma stages and verifies the tree before publishing it, and reports any source entries that still need attention. Ctrl+O shows the detailed errors.
+
 ## v0.5.0 · 2026-12-09
 
 - Quick View seeks to the beginning, middle or end of a clip and steps by frame. Large local videos are read directly. Ctrl+P opens the chosen video in the system player or in `FARMA_PLAYER`.

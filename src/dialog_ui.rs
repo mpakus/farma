@@ -317,6 +317,20 @@ pub(crate) fn draw(
     }
 }
 
+fn trash_prompt(sources: &[std::path::PathBuf]) -> String {
+    let selection = if sources.len() == 1 {
+        crate::panels::display_path(&sources[0])
+    } else {
+        format!("{} selected items", sources.len())
+    };
+    let recovery = if cfg!(target_os = "macos") {
+        "Recover items from Trash in Finder."
+    } else {
+        "Recover items from Trash in your file manager."
+    };
+    format!("Move {selection} to Trash?\n{recovery}")
+}
+
 impl crate::Dialog {
     pub(crate) fn controls(&self) -> Controls {
         use crate::zip_write::Change;
@@ -343,6 +357,7 @@ impl crate::Dialog {
             Dialog::Name { .. } | Dialog::Mask { .. } => {
                 (&[("OK", KeyCode::Enter), CANCEL], true, 0)
             }
+            Dialog::Trash(_) => (&[("Trash", KeyCode::Char('y')), CANCEL], false, 1),
             Dialog::Delete(_)
             | Dialog::Zip {
                 change: Change::Delete { .. },
@@ -462,6 +477,7 @@ impl crate::Dialog {
                 Some(input.as_str()),
                 false,
             ),
+            Dialog::Trash(sources) => ("Move to Trash", trash_prompt(sources), None, false),
             Dialog::Delete(sources) => (
                 "Permanently delete",
                 format!(

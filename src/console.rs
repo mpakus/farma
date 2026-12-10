@@ -145,6 +145,18 @@ pub(crate) struct Console {
 }
 
 impl Console {
+    pub(crate) fn record_report<'a>(
+        &mut self,
+        summary: &str,
+        details: impl Iterator<Item = &'a String>,
+    ) {
+        self.transcript.line(summary.to_owned());
+        for line in details {
+            self.transcript.line(crate::status_line(line));
+        }
+        self.transcript.scroll = 0;
+    }
+
     pub(crate) fn running(&self) -> bool {
         self.job.is_some()
     }

@@ -14,6 +14,7 @@ mod search_ui;
 mod search_worker;
 mod settings;
 mod syntax;
+mod trash;
 mod viewer;
 mod zip_write;
 
@@ -58,6 +59,7 @@ const JOB_REFRESH: Duration = Duration::from_millis(50);
 enum Operation {
     Copy,
     Move,
+    Trash,
     Delete,
     Zip,
 }
@@ -67,6 +69,7 @@ impl Operation {
         match self {
             Self::Copy => "Copy",
             Self::Move => "Move",
+            Self::Trash => "Trash",
             Self::Delete => "Delete",
             Self::Zip => "ZIP",
         }
@@ -76,6 +79,7 @@ impl Operation {
         match self {
             Self::Copy => "Copying",
             Self::Move => "Moving",
+            Self::Trash => "Moving to Trash",
             Self::Delete => "Deleting",
             Self::Zip => "Writing ZIP",
         }
@@ -85,6 +89,7 @@ impl Operation {
         match self {
             Self::Copy => "copied",
             Self::Move => "moved",
+            Self::Trash => "trashed",
             Self::Delete => "deleted",
             Self::Zip => "changed",
         }
@@ -119,6 +124,7 @@ enum Dialog {
         action: NamedAction,
         input: String,
     },
+    Trash(Vec<PathBuf>),
     Delete(Vec<PathBuf>),
     Zip {
         archive: Arc<Archive>,
@@ -252,7 +258,10 @@ impl App {
             |(operation, job)| {
                 if job.cancel.load(Relaxed) {
                     format!("Cancelling {}", operation.label().to_ascii_lowercase())
-                } else if matches!(operation, Operation::Delete | Operation::Zip) {
+                } else if matches!(
+                    operation,
+                    Operation::Trash | Operation::Delete | Operation::Zip
+                ) {
                     operation.progress().into()
                 } else {
                     format!(
@@ -553,7 +562,9 @@ impl App {
             }
             KeyCode::F(6) if self.job.is_none() => self.transfer(Operation::Move),
             KeyCode::F(7) if self.job.is_none() => self.make_directory(),
-            KeyCode::F(8) if self.job.is_none() => self.delete(),
+            KeyCode::F(8) if self.job.is_none() => {
+                self.delete(key.modifiers == KeyModifiers::SHIFT);
+            }
             KeyCode::Esc => {
                 self.cancel_job();
                 if self.job.is_none() {
@@ -1060,7 +1071,7 @@ impl App {
         }
     }
 
-    fn delete(&mut self) {
+    fn delete(&mut self, permanently: bool) {
         let panel = &self.panels[self.active];
         let zip = panel.zip_directory();
         if panel.local_directory().is_none() && zip.is_none() {
@@ -1078,8 +1089,10 @@ impl App {
                     members: sources,
                 },
             });
-        } else {
+        } else if permanently {
             self.dialog = Some(Dialog::Delete(sources));
+        } else {
+            self.dialog = Some(Dialog::Trash(sources));
         }
     }
 
@@ -1170,6 +1183,9 @@ impl App {
                 };
                 self.start_job(operation, job);
             }
+            Dialog::Trash(sources) if matches!(key.code, KeyCode::Char('y' | 'Y')) => {
+                self.start_job(Operation::Trash, copy::start_trash(sources));
+            }
             Dialog::Delete(sources) if matches!(key.code, KeyCode::Char('y' | 'Y')) => {
                 self.start_job(Operation::Delete, copy::start_delete(sources));
             }
@@ -1200,7 +1216,7 @@ impl App {
             Dialog::Name { action, input } if key.code == KeyCode::Enter => {
                 self.apply_name(action, input);
             }
-            Dialog::Transfer { .. } | Dialog::Delete(_) | Dialog::Zip { .. }
+            Dialog::Transfer { .. } | Dialog::Trash(_) | Dialog::Delete(_) | Dialog::Zip { .. }
                 if matches!(key.code, KeyCode::Char('n' | 'N')) => {}
             other => {
                 self.dialog_state = state;
@@ -1362,9 +1378,20 @@ impl App {
                 report.skipped,
                 report.errors.len()
             );
-            if let Some(error) = report.errors.first() {
+            if let Some(detail) = report.errors.first().or_else(|| report.notes.first()) {
+                self.console
+                    .record_report(&status, report.errors.iter().chain(&report.notes));
+                if let Some(binding) = self
+                    .profile
+                    .settings
+                    .keymap
+                    .actions(Context::Panels)
+                    .find(|binding| binding.id == "console" && !binding.keys.is_empty())
+                {
+                    let _ = write!(status, " · {} for details", binding.keys);
+                }
                 status.push('\n');
-                status.push_str(&status_line(error));
+                status.push_str(&status_line(detail));
             } else if let Some(error) = refresh_error {
                 let _ = write!(
                     status,

@@ -63,7 +63,7 @@ python3 scripts/check_install.py target/dist/PACKAGE.tar.gz
 python3 scripts/check_install.py target/dist/PACKAGE.tar.gz --with-helpers
 ```
 
-The second command requires the media helpers and exercises video and PDF previews. Pass `--rust-analyzer PATH` to include real language-server completion. Source and native test coverage, signature state, and benchmark results remain separate parts of release qualification.
+The second command requires the media helpers and exercises video and PDF previews. Pass `--rust-analyzer PATH` to include real language-server completion. Pass `--cross-device-dir DIR` to exercise Trash recovery and folder moves with a writable test directory on a separate mounted filesystem. Source and native test coverage, signature state, and benchmark results remain separate parts of release qualification.
 
 
 ## Publish installers for a release

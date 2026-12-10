@@ -20,16 +20,16 @@ Run `farma` to open the panels. The script installs in `~/.local/bin` and prints
 
 ![Farma’s two file panels with two marked files](docs/screenshots/panels.png)
 
-## Download v0.5.0
+## Download v0.6.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.5.0/farma-0.5.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.5.0/farma-0.5.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.5.0/farma-0.5.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.5.0/farma-0.5.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.5.0/farma-0.5.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.5.0/farma-0.5.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.5.0/farma-0.5.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.5.0/farma-0.5.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.6.0/farma-0.6.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.6.0/farma-0.6.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.6.0/farma-0.6.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.6.0/farma-0.6.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.6.0/farma-0.6.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.6.0/farma-0.6.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.6.0/farma-0.6.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.6.0/farma-0.6.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.5.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.5.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.6.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.6.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -55,14 +55,31 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | Ctrl+H | Toggle hidden entries in the active panel. |
 | Ctrl+Alt+F / Ctrl+Alt+M | Filter the panel / mark files by filename mask. |
 | Alt+F7 | Find local files by name and content, or return to background search results. Also available under F9 → Commands → Find files. |
-| F8 | Permanently delete selected entries and directory contents. Press Y at the confirmation to proceed. |
+| F8 | Move selected local files or folders to Trash. Inside a ZIP, F8 asks whether to remove the selected members from the archive. |
+| Shift+F8 | Permanently delete the local selection, including folder contents. Press Y to confirm. |
 | Enter on ZIP, TAR, TAR.GZ or TGZ | Browse an archive. Use F3 to view a member and F5 to extract selected entries to the other panel. Backspace at the archive root restores the original panel. |
 | Ctrl+Q | Show or hide Quick View in the passive panel. Use `[` and `]` for PDF pages or video frames. |
 | Shift+F5 | Create a ZIP in the other local panel from the marked entries or current item. |
 | Esc | Back out of a dialog or cancel the active file operation. |
 | F10 | Exit from the panels. |
 
-File jobs run one at a time in the background. A staged overwrite keeps the original file in place until the replacement is complete. Cancellation preserves entries already copied, moved or deleted. Same-filesystem moves use rename, while cross-filesystem moves support regular files and symlinks whose metadata can be preserved. A directory on a different filesystem stays in place with an error. Directory listings are synchronous.
+File jobs run one at a time in the background. A staged overwrite keeps the original file in place until the replacement is complete. Cancellation preserves entries already copied, moved or deleted. Directory listings are synchronous.
+
+### Move to Trash or delete permanently
+
+Select a local file or folder, or mark several with **Insert**, then press **F8**. The confirmation starts on **Cancel**. Press **Y** or choose **Trash** to proceed. To recover an item on macOS, open Trash in Finder and drag it back. On Linux, open Trash in your desktop file manager and choose **Restore**. If the filesystem has no usable Trash, Farma reports the error and leaves the item in place.
+
+**Shift+F8** opens a separate permanent-delete confirmation. Both commands are available under **F9 → Files**. Inside a ZIP, deleting a member changes the archive and bypasses the desktop Trash.
+
+![Farma asking whether to move two marked files to the macOS Trash](docs/screenshots/move-to-trash.png)
+
+### Move a folder across drives
+
+Open the destination drive in the opposite panel, select the folder and press **F6**, then **Enter**. On one filesystem Farma uses rename. Across filesystems, it stages the folder on the destination, checks file contents and the directory tree, then publishes the copy before removing the verified originals. Symlinks stay links. A move can replace an empty destination folder after confirmation. If the destination folder already contains files, choose a different location or name.
+
+Press **Esc** to cancel. Before publication, a cancellation or a full destination leaves the original folder intact. If cleanup is interrupted after publication, the complete destination and any remaining source entries are reported. Press **Ctrl+O** to read the full error paths. Farma retains sources when it cannot preserve their metadata or layout, including sparse files, multiply linked files and nested mounts.
+
+![Farma after moving the Autumn survey folder onto a separate mounted volume](docs/screenshots/cross-drive-move.png)
 
 ### Sort, filter and mark files in a panel
 
@@ -182,6 +199,7 @@ cargo test --locked
 cargo build --locked
 python3 tests/pty_smoke.py
 python3 tests/pty_milestone2.py
+python3 tests/pty_file_ops.py
 python3 tests/pty_editor.py
 python3 tests/pty_rich.py
 python3 tests/pty_media.py

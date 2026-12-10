@@ -86,6 +86,8 @@ def verify_install(args):
             major_minor = tuple(map(int, info["version"].split(".")[:2]))
             if major_minor >= (0, 4):
                 suites.append("pty_panel_viewer.py")
+            if major_minor >= (0, 6):
+                suites.append("pty_file_ops.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:
@@ -97,6 +99,8 @@ def verify_install(args):
                 command = [sys.executable, ROOT / "tests" / suite, binary]
                 if suite == "pty_editor.py" and args.rust_analyzer:
                     command.extend(("--rust-analyzer", args.rust_analyzer))
+                if suite == "pty_file_ops.py" and args.cross_device_dir:
+                    command.extend(("--cross-device-dir", args.cross_device_dir.resolve()))
                 subprocess.run(command, cwd=work, env=environment, check=True)
         finally:
             for directory in directories:
@@ -109,4 +113,5 @@ if __name__ == "__main__":
     parser.add_argument("archive", type=Path)
     parser.add_argument("--with-helpers", action="store_true", help="require and test FFmpeg and Poppler")
     parser.add_argument("--rust-analyzer", type=Path, help="run the editor PTY against this language server")
+    parser.add_argument("--cross-device-dir", type=Path, help="writable test directory on a second filesystem")
     verify_install(parser.parse_args())

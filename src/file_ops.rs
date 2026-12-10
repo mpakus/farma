@@ -15,6 +15,9 @@ use rustix::io::Errno;
 use super::{Job, Worker, metadata_if_exists, start_job};
 use crate::panels::display_path;
 
+#[path = "file_ops/directory_move.rs"]
+mod directory_move;
+
 pub(crate) fn mkdir(parent: &Path, name: &OsStr) -> io::Result<()> {
     validate_leaf(name)?;
     mkdirat(open_directory(parent)?, name, Mode::from_raw_mode(0o777))?;
@@ -146,9 +149,24 @@ impl Worker {
     ) -> io::Result<()> {
         let destination = destination.canonicalize()?;
         let directory = open_directory(&destination)?;
-        for source in sources {
-            self.check_cancel()?;
+        for (index, source) in sources.iter().enumerate() {
+            if self.cancelled() {
+                self.report.notes.push(format!(
+                    "{} selected item(s) not started, beginning with {}",
+                    sources.len() - index,
+                    display_path(source)
+                ));
+                break;
+            }
             let result = self.move_entry(source, &destination, &directory, rename_to);
+            if let Err(error) = &result
+                && self.cancelled()
+                && error.kind() == io::ErrorKind::Interrupted
+            {
+                self.report
+                    .notes
+                    .push(format!("{}: {error}", display_path(source)));
+            }
             self.record_operation_error(source, result);
         }
         Ok(())
@@ -192,12 +210,15 @@ impl Worker {
                     "cannot replace a directory with a file or vice versa",
                 ));
             }
-            if !self.resolve_conflict(&target)? {
+            if !self
+                .resolve_conflict(&target)
+                .map_err(retained_if_cancelled)?
+            {
                 self.report.skipped += 1;
                 return Ok(());
             }
         }
-        self.check_cancel()?;
+        self.check_cancel().map_err(retained_if_cancelled)?;
         if !same_version(&original, &stat_entry(&parent, name)?) {
             return Err(io::Error::other("source changed before move"));
         }
@@ -244,6 +265,17 @@ impl Worker {
         destination: &File,
     ) -> io::Result<()> {
         let kind = FileType::from_raw_mode(original.st_mode);
+        if kind == FileType::Directory {
+            return directory_move::run(
+                self,
+                source,
+                target,
+                original,
+                existing,
+                (parent, name),
+                destination,
+            );
+        }
         if !matches!(kind, FileType::RegularFile | FileType::Symlink) {
             return Err(io::Error::other(
                 "cross-filesystem moves support regular files and symlinks. Source retained",
@@ -410,11 +442,22 @@ fn has_extended_attributes(path: &Path) -> io::Result<bool> {
     }
 }
 
+fn retained_if_cancelled(error: io::Error) -> io::Error {
+    if error.kind() == io::ErrorKind::Interrupted {
+        io::Error::new(
+            error.kind(),
+            format!("source retained; move cancelled before publication: {error}"),
+        )
+    } else {
+        error
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::copy::{Decision, Event, Report};
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{PermissionsExt, symlink};
     use std::time::Duration;
 
     fn finish(job: Job) -> Report {
@@ -532,33 +575,61 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
-    fn cross_device_move_retains_unsupported_directory() -> io::Result<()> {
+    fn cross_device_directory_move() -> io::Result<()> {
+        use rustix::fs::{XattrFlags, lgetxattr, lsetxattr};
         let directory = tempfile::tempdir()?;
-        let Ok(destination) = tempfile::tempdir_in("/dev/shm") else {
+        let second = std::env::var_os("FARMA_TEST_SECOND_FS")
+            .map(PathBuf::from)
+            .or_else(|| cfg!(target_os = "linux").then(|| PathBuf::from("/dev/shm")));
+        let Some(second) = second else {
             return Ok(());
         };
-        if fs::metadata(directory.path())?.dev() == fs::metadata(destination.path())?.dev() {
-            return Ok(());
-        }
-        let file = directory.path().join("file");
-        fs::write(&file, b"contents")?;
+        let destination = tempfile::tempdir_in(second)?;
+        assert_ne!(
+            fs::metadata(directory.path())?.dev(),
+            fs::metadata(destination.path())?.dev()
+        );
         let source = directory.path().join("tree");
-        fs::create_dir(&source)?;
-        fs::write(source.join("keep"), b"contents")?;
+        fs::create_dir_all(source.join("nested"))?;
+        #[cfg(target_os = "linux")]
+        let raw_name = OsStr::from_bytes(b"raw-\xff");
+        #[cfg(target_os = "macos")]
+        let raw_name = OsStr::new("file with spaces");
+        let file = source.join("nested").join(raw_name);
+        fs::write(&file, b"contents")?;
+        let attribute = if cfg!(target_os = "macos") {
+            "com.apple.metadata:test"
+        } else {
+            "user.farma_test"
+        };
+        lsetxattr(&file, attribute, b"original tag", XattrFlags::empty())?;
+        symlink("broken", source.join("link"))?;
+        fs::set_permissions(source.join("nested"), fs::Permissions::from_mode(0o751))?;
+        let before = fs::metadata(source.join("nested"))?;
         let report = finish(start_move(
-            vec![file.clone(), source.clone()],
+            vec![source.clone()],
             destination.path().to_owned(),
             None,
         )?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
         assert_eq!(report.copied, 1);
-        assert_eq!(report.errors.len(), 1);
-        assert!(report.errors[0].contains("Source retained"));
-        assert_eq!(fs::read(destination.path().join("file"))?, b"contents");
-        assert!(!file.exists());
-        assert!(!destination.path().join("tree").exists());
-        assert_eq!(fs::read(source.join("keep"))?, b"contents");
+        assert!(!source.exists());
+        let moved_file = destination.path().join("tree/nested").join(raw_name);
+        assert_eq!(fs::read(&moved_file)?, b"contents");
+        let mut value = [0; 32];
+        let len = lgetxattr(&moved_file, attribute, &mut value[..])?;
+        assert_eq!(&value[..len], b"original tag");
+        assert_eq!(
+            fs::read_link(destination.path().join("tree/link"))?,
+            Path::new("broken")
+        );
+        let after = fs::metadata(destination.path().join("tree/nested"))?;
+        assert_eq!(
+            (before.mode(), before.modified()?),
+            (after.mode(), after.modified()?)
+        );
+        assert_eq!(fs::read_dir(destination.path())?.count(), 1);
         Ok(())
     }
 }

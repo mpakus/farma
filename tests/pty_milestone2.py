@@ -3,6 +3,7 @@
 import argparse
 import io
 import os
+import subprocess
 from pathlib import Path
 import tarfile
 import tempfile
@@ -30,6 +31,8 @@ def files(binary, root):
     target = right / source.name
     target.write_bytes(b"old destination\n")
 
+    version = subprocess.check_output([binary, "--version"], text=True).split()[1]
+    permanent_delete = b"\x1b[19;2~" if tuple(map(int, version.split(".")[:2])) >= (0, 6) else F8
     with launch(binary, left, right) as term:
         term.wait_for("note.txt")
         term.send(HOME + DOWN + F3)
@@ -74,12 +77,12 @@ def files(binary, root):
         (subfolder / "contents").write_bytes(b"recursive delete")
         (subfolder / "link").symlink_to(renamed)
 
-        term.send(HOME + DOWN + F8)
+        term.send(HOME + DOWN + permanent_delete)
         term.wait_for("Permanently delete")
         term.send(ESC)
         term.wait_panels(absent="Permanently delete")
         assert subfolder.is_dir()
-        term.send(F8)
+        term.send(permanent_delete)
         term.wait_for("Permanently delete")
         term.send(b"y")
         term.wait_for("Delete finished")
