@@ -30,12 +30,35 @@ const WORKER_TIMEOUT: Duration = Duration::from_secs(60);
 pub(crate) struct Archive {
     path: PathBuf,
     stamp: Stamp,
-    entries: BTreeMap<PathBuf, bool>,
+    entries: BTreeMap<PathBuf, MemberInfo>,
 }
 
 pub(crate) struct Member {
     pub name: OsString,
     pub is_dir: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub(crate) enum MemberTime {
+    // ZIP's DOS timestamp is a wall-clock value without a timezone.
+    Dos(u16, u16),
+    Unix(u64),
+}
+
+impl MemberTime {
+    pub(crate) fn sort_key(self) -> u64 {
+        match self {
+            Self::Dos(date, time) => u64::from(date) << 16 | u64::from(time),
+            Self::Unix(seconds) => seconds,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub(crate) struct MemberInfo {
+    pub(crate) directory: bool,
+    pub(crate) size: u64,
+    pub(crate) modified: Option<MemberTime>,
 }
 
 pub(crate) fn is_supported(path: &Path) -> bool {
@@ -54,8 +77,9 @@ impl Archive {
                 stamp = Some(value);
                 Ok(())
             }
-            Reply::Entry { path, directory } => {
-                add_to_index(&mut entries, &member_path(&path)?, directory)
+            Reply::Entry { path, info } => {
+                *add_to_index(&mut entries, &member_path(&path)?, info.directory)? = info;
+                Ok(())
             }
             _ => Err(invalid("unexpected archive index response")),
         })?;
@@ -74,8 +98,16 @@ impl Archive {
         matches!(Format::of(&self.path), Some(Format::Zip))
     }
 
+    pub(crate) fn member_info(&self, path: &Path) -> Option<&MemberInfo> {
+        self.entries.get(path)
+    }
+
     pub(crate) fn contains_directory(&self, directory: &Path) -> bool {
-        directory.as_os_str().is_empty() || self.entries.get(directory) == Some(&true)
+        directory.as_os_str().is_empty()
+            || self
+                .entries
+                .get(directory)
+                .is_some_and(|member| member.directory)
     }
 
     pub(crate) fn check_version(&self, metadata: &Metadata) -> io::Result<()> {
@@ -93,17 +125,17 @@ impl Archive {
             .range(dir.to_owned()..)
             .take_while(|(path, _)| path.starts_with(dir))
             .filter(|(path, _)| path.parent() == Some(dir))
-            .filter_map(|(path, &is_dir)| {
+            .filter_map(|(path, member)| {
                 Some(Member {
                     name: path.file_name()?.to_owned(),
-                    is_dir,
+                    is_dir: member.directory,
                 })
             })
             .collect()
     }
 
     pub(crate) fn read(&self, member: &Path, cancel: &AtomicBool) -> io::Result<File> {
-        if self.entries.get(member) != Some(&false) {
+        if self.entries.get(member).is_none_or(|info| info.directory) {
             return Err(invalid("select a file inside the archive"));
         }
         let scratch = self.stage_with_limit(&[member.to_owned()], cancel, MAX_PREVIEW)?;
@@ -124,13 +156,13 @@ impl Archive {
         let selected = members
             .iter()
             .map(|member| {
-                let directory = *self
+                let info = self
                     .entries
                     .get(member)
                     .ok_or_else(|| invalid("archive member disappeared"))?;
                 Ok(Selected {
                     path: path_bytes(member),
-                    directory,
+                    directory: info.directory,
                 })
             })
             .collect::<io::Result<Vec<_>>>()?;
@@ -223,7 +255,11 @@ struct Selected {
 enum Reply {
     Hello(Hello),
     Stamp(Stamp),
-    Entry { path: Vec<u8>, directory: bool },
+    Entry {
+        path: Vec<u8>,
+        #[serde(flatten)]
+        info: MemberInfo,
+    },
     Done,
     Error(String),
 }
@@ -373,12 +409,12 @@ fn run_operation(command: Operation, output: &mut impl Write) -> io::Result<()> 
             let path = unix_path(archive);
             with_archive(&path, None, |archive, format, stamp| {
                 write_frame(output, &Reply::Stamp(stamp))?;
-                visit(archive, format, |path, directory, _, _| {
+                visit(archive, format, |path, info, _| {
                     write_frame(
                         output,
                         &Reply::Entry {
                             path: path_bytes(path),
-                            directory,
+                            info,
                         },
                     )
                 })
@@ -395,8 +431,8 @@ fn run_operation(command: Operation, output: &mut impl Write) -> io::Result<()> 
             let scratch = unix_path(scratch);
             let mut stage = Stage::new(scratch, selected, limit.min(MAX_STAGE))?;
             with_archive(&path, Some(stamp), |archive, format, _| {
-                visit(archive, format, |path, directory, size, data| {
-                    stage.write_member(path, directory, size, data)
+                visit(archive, format, |path, info, data| {
+                    stage.write_member(path, info.directory, info.size, data)
                 })
             })?;
             stage.finish()
@@ -434,12 +470,12 @@ fn with_archive(
     Ok(())
 }
 
-type Visit<'a> = dyn FnMut(&Path, bool, u64, &mut dyn Read) -> io::Result<()> + 'a;
+type Visit<'a> = dyn FnMut(&Path, MemberInfo, &mut dyn Read) -> io::Result<()> + 'a;
 
 fn visit(
     file: &File,
     format: Format,
-    mut member: impl FnMut(&Path, bool, u64, &mut dyn Read) -> io::Result<()>,
+    mut member: impl FnMut(&Path, MemberInfo, &mut dyn Read) -> io::Result<()>,
 ) -> io::Result<()> {
     match format {
         Format::Zip => visit_zip(file, &mut member),
@@ -468,12 +504,24 @@ fn visit_zip(file: &File, member: &mut Visit<'_>) -> io::Result<()> {
             continue;
         }
         let size = info.size();
+        let modified = info
+            .last_modified()
+            .filter(zip::DateTime::is_valid)
+            .map(|dt| MemberTime::Dos(dt.datepart(), dt.timepart()));
         let mut entry = LazyZipEntry {
             zip: Some(&mut zip),
             index,
             entry: None,
         };
-        member(&path, directory, size, &mut entry)?;
+        member(
+            &path,
+            MemberInfo {
+                directory,
+                size,
+                modified,
+            },
+            &mut entry,
+        )?;
     }
     Ok(())
 }
@@ -549,7 +597,16 @@ fn visit_tar(input: impl Read, member: &mut Visit<'_>) -> io::Result<()> {
         if (!kind.is_dir() && !kind.is_file()) || (kind.is_dir() && path.as_os_str().is_empty()) {
             continue;
         }
-        member(&path, kind.is_dir(), entry.size(), &mut entry)?;
+        let modified = entry.header().mtime().ok().map(MemberTime::Unix);
+        member(
+            &path,
+            MemberInfo {
+                directory: kind.is_dir(),
+                size: entry.size(),
+                modified,
+            },
+            &mut entry,
+        )?;
     }
     Ok(())
 }
@@ -702,11 +759,11 @@ fn member_path(bytes: &[u8]) -> io::Result<PathBuf> {
     Ok(clean)
 }
 
-pub(crate) fn add_to_index(
-    index: &mut BTreeMap<PathBuf, bool>,
+pub(crate) fn add_to_index<'a>(
+    index: &'a mut BTreeMap<PathBuf, MemberInfo>,
     path: &Path,
     directory: bool,
-) -> io::Result<()> {
+) -> io::Result<&'a mut MemberInfo> {
     if path.as_os_str().is_empty() {
         return Err(invalid("archive contains an empty member name"));
     }
@@ -715,23 +772,38 @@ pub(crate) fn add_to_index(
         .skip(1)
         .filter(|p| !p.as_os_str().is_empty())
     {
-        if !*index.entry(parent.to_owned()).or_insert(true) {
+        if !index
+            .entry(parent.to_owned())
+            .or_insert(MemberInfo {
+                directory: true,
+                size: 0,
+                modified: None,
+            })
+            .directory
+        {
             return Err(invalid("archive contains conflicting member paths"));
         }
     }
     if let Some(&previous) = index.get(path) {
-        if !previous || !directory {
+        if !previous.directory || !directory {
             return Err(invalid(
                 "archive contains duplicate or conflicting member paths",
             ));
         }
     } else {
-        index.insert(path.to_owned(), directory);
+        index.insert(
+            path.to_owned(),
+            MemberInfo {
+                directory,
+                size: 0,
+                modified: None,
+            },
+        );
     }
     if index.len() > MAX_ENTRIES {
         return Err(invalid("expanded archive index has too many entries"));
     }
-    Ok(())
+    Ok(index.get_mut(path).expect("entry was indexed"))
 }
 
 fn leaf(path: &Path) -> io::Result<&OsStr> {
@@ -768,6 +840,7 @@ mod tests {
         let mut header = tar::Header::new_gnu();
         header.set_mode(0o644);
         header.set_size(6);
+        header.set_mtime(1_703_250_000);
         header.set_cksum();
         builder.append_data(&mut header, "folder/file.txt", &b"archiv"[..])?;
         let mut header = tar::Header::new_gnu();
@@ -782,9 +855,12 @@ mod tests {
         let fixtures = tempfile::tempdir()?;
         let zip_path = fixtures.path().join("test.zip");
         let mut zip = ZipWriter::new(File::create(&zip_path)?);
+        let timestamp = zip::DateTime::from_date_and_time(2023, 12, 22, 15, 44, 12).unwrap();
         zip.start_file(
             "folder/file.txt",
-            SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
+            SimpleFileOptions::default()
+                .compression_method(CompressionMethod::Deflated)
+                .last_modified_time(timestamp),
         )
         .map_err(io::Error::other)?;
         zip.write_all(b"archiv")?;
@@ -800,7 +876,37 @@ mod tests {
         append_tar(&mut tar)?;
         tar.into_inner()?.finish()?;
 
-        for path in [zip_path, tar_path, gzip_path] {
+        for (path, expected_time) in [
+            (
+                zip_path,
+                MemberTime::Dos(timestamp.datepart(), timestamp.timepart()),
+            ),
+            (tar_path, MemberTime::Unix(1_703_250_000)),
+            (gzip_path, MemberTime::Unix(1_703_250_000)),
+        ] {
+            let mut replies = Vec::new();
+            run_operation(
+                Operation::Index {
+                    archive: path_bytes(&path),
+                },
+                &mut replies,
+            )?;
+            let mut input = replies.as_slice();
+            assert!(matches!(read_frame::<Reply>(&mut input)?, Reply::Stamp(_)));
+            let Reply::Entry { path: name, info } = read_frame::<Reply>(&mut input)? else {
+                panic!("missing index entry")
+            };
+            assert_eq!(name, b"folder/file.txt");
+            assert_eq!(
+                info,
+                MemberInfo {
+                    directory: false,
+                    size: 6,
+                    modified: Some(expected_time)
+                }
+            );
+            assert!(input.is_empty());
+
             let scratch = scratch_directory()?;
             let mut stage = Stage::new(
                 scratch.path().to_owned(),
@@ -811,8 +917,8 @@ mod tests {
                 10,
             )?;
             with_archive(&path, None, |archive, format, _| {
-                visit(archive, format, |path, directory, size, data| {
-                    stage.write_member(path, directory, size, data)
+                visit(archive, format, |path, info, data| {
+                    stage.write_member(path, info.directory, info.size, data)
                 })
             })?;
             stage.finish()?;
@@ -834,7 +940,7 @@ mod tests {
         }
         let mut index = BTreeMap::new();
         add_to_index(&mut index, &member_path(b"./folder/file.txt")?, false)?;
-        assert_eq!(index.get(Path::new("folder")), Some(&true));
+        assert!(index.get(Path::new("folder")).unwrap().directory);
         assert!(add_to_index(&mut index, &member_path(b"folder/file.txt")?, false).is_err());
         assert!(add_to_index(&mut index, &member_path(b"folder")?, false).is_err());
         Ok(())

@@ -178,6 +178,12 @@ impl Menu {
                 ("Names only", Panel(false)),
                 ("Quick view", QuickView),
                 ("Reread", Refresh),
+                ("Sort by name", Binding("sort_name")),
+                ("Sort by time", Binding("sort_time")),
+                ("Sort by size", Binding("sort_size")),
+                ("Show hidden", Binding("show_hidden")),
+                ("Filter", Binding("filter")),
+                ("Mark by mask", Binding("mark_mask")),
             ],
             1 => &[
                 ("View", Binding("view")),

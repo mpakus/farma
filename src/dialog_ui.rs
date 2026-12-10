@@ -340,7 +340,9 @@ impl crate::Dialog {
                 let field = destination.to_str().is_some();
                 (buttons, field, usize::from(field))
             }
-            Dialog::Name { .. } => (&[("OK", KeyCode::Enter), CANCEL], true, 0),
+            Dialog::Name { .. } | Dialog::Mask { .. } => {
+                (&[("OK", KeyCode::Enter), CANCEL], true, 0)
+            }
             Dialog::Delete(_)
             | Dialog::Zip {
                 change: Change::Delete { .. },
@@ -366,7 +368,7 @@ impl crate::Dialog {
 
     pub(crate) fn field(&self) -> Option<&str> {
         match self {
-            Self::Name { input, .. } => Some(input),
+            Self::Name { input, .. } | Self::Mask { input, .. } => Some(input),
             Self::Transfer {
                 destination, draft, ..
             } => draft.as_deref().or_else(|| destination.to_str()),
@@ -376,6 +378,13 @@ impl crate::Dialog {
 
     pub(crate) fn edit(&mut self, state: &mut State, key: KeyEvent) {
         match self {
+            Self::Mask { input, .. }
+                if key.code == KeyCode::Char('u') && key.modifiers == KeyModifiers::CONTROL =>
+            {
+                input.clear();
+                state.cursor = None;
+            }
+            Self::Mask { input, .. } => state.edit(input, key, 4096),
             Self::Name { input, .. } => state.edit(input, key, 1024),
             Self::Transfer {
                 destination, draft, ..
@@ -392,6 +401,7 @@ impl crate::Dialog {
         let controls = self.controls();
         if controls.field && state.focus(controls) == 0 {
             match self {
+                Self::Mask { input, .. } => state.insert(input, text, 4096),
                 Self::Name { input, .. } => state.insert(input, text, 1024),
                 Self::Transfer {
                     destination, draft, ..
@@ -409,6 +419,17 @@ impl crate::Dialog {
         use crate::zip_write::Change;
         use crate::{Dialog, NamedAction, Operation, display_path};
         let (title, body, field, warning) = match self {
+            Dialog::Mask { mark, input } => (
+                if *mark { "Mark by mask" } else { "Filter" },
+                if *mark {
+                    "Mark visible files matching this mask (* and ?)."
+                } else {
+                    "File mask (* and ?). Leave blank to show all files."
+                }
+                .to_owned(),
+                Some(input.as_str()),
+                false,
+            ),
             Dialog::Transfer {
                 operation,
                 sources,

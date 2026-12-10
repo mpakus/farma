@@ -14,6 +14,6 @@ The screenshot’s panel background is `#000080`, its cursor and menu background
 
 ## Coverage
 
-The menus expose Farma’s implemented operations. Far’s additional panel modes, Windows drive chooser, macro menus, configuration dialogs and plugin-specific screens have no complete equivalents here. Archive panels currently receive names and entry types from the index. Size and time columns are populated for local files. The command line uses the containing local directory when browsing an archive. Captured commands run in separate shells, while an interactive shell retains its own environment until exit.
+The menus expose Farma’s implemented operations. Far’s additional panel modes, Windows drive chooser, macro menus, configuration dialogs and plugin-specific screens have no complete equivalents here. The Left and Right menus control sorting, filename filtering and selection by mask. Local and archive panels show size and modification time when the entry provides them. The command line uses the containing local directory when browsing an archive. Captured commands run in separate shells, while an interactive shell retains its own environment until exit.
 
 The terminal regression tests cover the 80×25 grid, resize, menu input, shell commands and terminal restoration. For licensing and attribution, see the [Far Manager BSD license](far-manager-license.md).

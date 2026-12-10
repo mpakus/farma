@@ -4,7 +4,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
-use std::os::unix::fs::{DirEntryExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -19,6 +19,11 @@ use unicode_width::UnicodeWidthStr;
 use crate::archive::{self, Archive};
 use crate::classic::{EXEC, FILE, FOLDER, FRAME, HEADER, MARK, PANEL, SELECT, local_time};
 
+mod listing;
+use crate::search_worker::matches_mask;
+use listing::Listing;
+pub(crate) use listing::SortBy;
+
 struct Entry {
     name: OsString,
     kind: EntryKind,
@@ -30,13 +35,15 @@ enum EntryKind {
     Parent,
     Directory,
     Symlink,
-    Other,
+    File,
+    Special,
 }
 
 pub(crate) struct Panel {
     path: PathBuf,
     mount: Option<Mount>,
     entries: Vec<Entry>,
+    listing: Listing,
     marks: HashMap<OsString, u64>,
     cursor: usize,
     top: usize,
@@ -53,15 +60,17 @@ struct Mount {
 impl Panel {
     pub(crate) fn new(path: PathBuf) -> io::Result<Self> {
         let path = fs::canonicalize(path)?;
-        let entries = read_directory(&path)?;
-        Ok(Self::at(path, entries))
+        let listing = Listing::default();
+        let entries = listing.read(&path, None)?;
+        Ok(Self::at(path, listing, entries))
     }
 
-    fn at(path: PathBuf, entries: Vec<Entry>) -> Self {
+    fn at(path: PathBuf, listing: Listing, entries: Vec<Entry>) -> Self {
         Self {
             path,
             mount: None,
             entries,
+            listing,
             marks: HashMap::new(),
             cursor: 0,
             top: 0,
@@ -96,14 +105,18 @@ impl Panel {
     pub(crate) fn archive_candidate(&self) -> Option<PathBuf> {
         let entry = self.entries.get(self.cursor)?;
         let path = self.path.join(&entry.name);
-        (self.mount.is_none() && entry.kind == EntryKind::Other && archive::is_supported(&path))
+        (self.mount.is_none() && entry.kind == EntryKind::File && archive::is_supported(&path))
             .then_some(path)
     }
 
     pub(crate) fn mount(&mut self, archive: Archive) {
         let archive = Arc::new(archive);
-        let entries = archive_entries(&archive, Path::new(""));
-        let mut mounted = Self::at(PathBuf::new(), entries);
+        let listing = Listing {
+            show_hidden: self.listing.show_hidden,
+            ..Listing::default()
+        };
+        let entries = listing.archive_entries(&archive, Path::new(""));
+        let mut mounted = Self::at(PathBuf::new(), listing, entries);
         mounted.names_only = self.names_only;
         let previous = std::mem::replace(self, mounted);
         self.mount = Some(Mount {
@@ -122,21 +135,15 @@ impl Panel {
         while !archive.contains_directory(&self.path) {
             self.path.pop();
         }
-        let cursor_name = self.entries.get(self.cursor).map(|entry| &entry.name);
-        let entries = archive_entries(archive, &self.path);
-        self.cursor = entries
-            .iter()
-            .position(|entry| Some(&entry.name) == cursor_name)
-            .unwrap_or_else(|| self.cursor.min(entries.len().saturating_sub(1)));
-        self.visible_details.clear();
-        self.entries = entries;
-        self.marks.clear();
         mount.archive = Arc::clone(archive);
+        let entries = self.listing.archive_entries(archive, &self.path);
+        self.marks.clear();
+        self.replace_entries(entries);
     }
 
     pub(crate) fn file_to_view(&self) -> Option<PathBuf> {
         let entry = self.entries.get(self.cursor)?;
-        matches!(entry.kind, EntryKind::Other | EntryKind::Symlink)
+        matches!(entry.kind, EntryKind::File | EntryKind::Symlink)
             .then(|| self.path.join(&entry.name))
     }
 
@@ -149,7 +156,7 @@ impl Panel {
             EntryKind::Parent => self.parent(),
             EntryKind::Directory => self.change_directory(target),
             EntryKind::Symlink if fs::metadata(&target)?.is_dir() => self.change_directory(target),
-            EntryKind::Symlink | EntryKind::Other => Ok(()),
+            EntryKind::Symlink | EntryKind::File | EntryKind::Special => Ok(()),
         }
     }
 
@@ -178,11 +185,9 @@ impl Panel {
     }
 
     fn change_directory(&mut self, path: PathBuf) -> io::Result<()> {
-        let entries = if let Some(mount) = &self.mount {
-            archive_entries(&mount.archive, &path)
-        } else {
-            read_directory(&path)?
-        };
+        let entries = self
+            .listing
+            .read(&path, self.mount.as_ref().map(|mount| &*mount.archive))?;
         self.path = path;
         self.visible_details.clear();
         self.entries = entries;
@@ -196,7 +201,17 @@ impl Panel {
         if self.mount.is_some() {
             return Ok(());
         }
-        let entries = read_directory(&self.path)?;
+        self.update_listing(self.listing.clone())
+    }
+
+    fn update_listing(&mut self, listing: Listing) -> io::Result<()> {
+        let entries = listing.read(&self.path, self.mount.as_ref().map(|mount| &*mount.archive))?;
+        self.replace_entries(entries);
+        self.listing = listing;
+        Ok(())
+    }
+
+    fn replace_entries(&mut self, entries: Vec<Entry>) {
         let cursor_name = self.entries.get(self.cursor).map(|entry| &entry.name);
         self.cursor = entries
             .iter()
@@ -212,35 +227,78 @@ impl Panel {
         }
         self.visible_details.clear();
         self.entries = entries;
-        Ok(())
     }
 
     pub(crate) fn reveal(&mut self, file: &Path) -> io::Result<()> {
         let parent = file
             .parent()
             .ok_or_else(|| io::Error::other("Missing parent directory"))?;
-        let locate = |panel: &Self| {
-            panel
-                .entries
-                .iter()
-                .position(|entry| Some(entry.name.as_os_str()) == file.file_name())
-                .ok_or_else(|| {
-                    io::Error::new(
-                        io::ErrorKind::NotFound,
-                        format!("Result no longer exists: {}", display_path(file)),
-                    )
-                })
-        };
-        if self.local_directory() == Some(parent) {
-            self.refresh()?;
-            self.cursor = locate(self)?;
-        } else {
-            let mut panel = Self::new(parent.to_owned())?;
-            panel.cursor = locate(&panel)?;
-            panel.names_only = self.names_only;
-            *self = panel;
+        let name = file
+            .file_name()
+            .ok_or_else(|| io::Error::other("Missing result filename"))?;
+        let mut listing = self.listing.clone();
+        if !matches_mask(&listing.filter, name) {
+            listing.filter.clear();
         }
+        if name.as_encoded_bytes().starts_with(b".") {
+            listing.show_hidden = true;
+        }
+        let entries = listing.read(parent, None)?;
+        let cursor = entries
+            .iter()
+            .position(|entry| entry.name == name)
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::NotFound,
+                    format!("Result no longer exists: {}", display_path(file)),
+                )
+            })?;
+        if self.local_directory() != Some(parent) {
+            self.path = parent.to_path_buf();
+            self.mount = None;
+            self.marks.clear();
+            self.top = 0;
+        }
+        self.replace_entries(entries);
+        self.listing = listing;
+        self.cursor = cursor;
         Ok(())
+    }
+
+    pub(crate) fn sort_by(&mut self, sort: SortBy) -> io::Result<()> {
+        let listing = self.listing.with_sort(sort);
+        self.update_listing(listing)
+    }
+
+    pub(crate) fn toggle_hidden(&mut self) -> io::Result<()> {
+        self.update_listing(Listing {
+            show_hidden: !self.listing.show_hidden,
+            ..self.listing.clone()
+        })
+    }
+
+    pub(crate) fn set_filter(&mut self, mask: String) -> io::Result<()> {
+        self.update_listing(Listing {
+            filter: mask,
+            ..self.listing.clone()
+        })
+    }
+
+    pub(crate) fn filter(&self) -> &str {
+        &self.listing.filter
+    }
+
+    pub(crate) fn mark_mask(&mut self, mask: &str) -> usize {
+        let mut matched = 0;
+        for entry in &self.entries {
+            if matches!(entry.kind, EntryKind::File | EntryKind::Symlink)
+                && matches_mask(mask, &entry.name)
+            {
+                self.marks.insert(entry.name.clone(), entry.inode);
+                matched += 1;
+            }
+        }
+        matched
     }
 
     pub(crate) fn up(&mut self) {
@@ -318,7 +376,7 @@ impl Panel {
     }
 
     fn title(&self) -> String {
-        if let Some(mount) = &self.mount {
+        let mut title = if let Some(mount) = &self.mount {
             format!(
                 "{}!/{path} [{mode}]",
                 display_path(mount.archive.path()),
@@ -331,7 +389,31 @@ impl Panel {
             )
         } else {
             display_path(&self.path)
+        };
+        if self.listing.sort != SortBy::Name || self.listing.descending {
+            let column = match self.listing.sort {
+                SortBy::Name => "Name",
+                SortBy::Size => "Size",
+                SortBy::Modified => "Date",
+            };
+            let arrow = if self.listing.descending {
+                '↓'
+            } else {
+                '↑'
+            };
+            let _ = write!(title, " [{column}{arrow}]");
         }
+        if !self.listing.show_hidden {
+            title.push_str(" [no dotfiles]");
+        }
+        if !self.listing.filter.is_empty() {
+            let _ = write!(
+                title,
+                " [{}]",
+                display_name(OsStr::new(&self.listing.filter))
+            );
+        }
+        title
     }
 
     pub(crate) fn draw(&mut self, frame: &mut Frame<'_>, area: Rect, active: bool) {
@@ -358,7 +440,7 @@ impl Panel {
 
         self.draw_header(frame, area, inner, columns, rows.end, active);
 
-        // Only stat the visible window. A directory with millions of entries costs no extra stats.
+        // Rendering needs metadata only for visible rows.
         let visible = self.top..self.top + self.page_size;
         self.visible_details
             .retain(|index, _| visible.contains(index));
@@ -371,7 +453,11 @@ impl Panel {
                     .is_none()
                     .then(|| fs::symlink_metadata(self.path.join(&entry.name)).ok())
                     .flatten();
-                Details::new(entry.kind, metadata.as_ref())
+                let member = self
+                    .mount
+                    .as_ref()
+                    .and_then(|mount| mount.archive.member_info(&self.path.join(&entry.name)));
+                Details::new(entry.kind, metadata.as_ref(), member)
             });
             let selected = active && index == self.cursor;
             let style = match (selected, marked) {
@@ -543,22 +629,41 @@ struct Details {
 }
 
 impl Details {
-    fn new(kind: EntryKind, metadata: Option<&fs::Metadata>) -> Self {
+    fn new(
+        kind: EntryKind,
+        metadata: Option<&fs::Metadata>,
+        member: Option<&archive::MemberInfo>,
+    ) -> Self {
         let executable =
             metadata.is_some_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
         let style = match kind {
             EntryKind::Directory | EntryKind::Parent => FOLDER,
-            EntryKind::Other if executable => EXEC,
+            EntryKind::File if executable => EXEC,
             _ => FILE,
         };
         let size = match kind {
             EntryKind::Parent => "Up".into(),
             EntryKind::Directory => "Folder".into(),
-            _ => metadata.map_or_else(String::new, |m| panel_size(m.len())),
+            _ => metadata
+                .map(fs::Metadata::len)
+                .or_else(|| member.map(|info| info.size))
+                .map_or_else(String::new, panel_size),
         };
         let (date, time) = metadata
             .and_then(|m| m.modified().ok())
             .and_then(local_time)
+            .or_else(|| match member?.modified? {
+                archive::MemberTime::Unix(seconds) => local_time(
+                    std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(seconds))?,
+                ),
+                archive::MemberTime::Dos(date, time) => {
+                    let dt = zip::DateTime::try_from_msdos(date, time).ok()?;
+                    Some((
+                        format!("{:02}.{:02}.{:02}", dt.day(), dt.month(), dt.year() % 100),
+                        format!("{:02}:{:02}", dt.hour(), dt.minute()),
+                    ))
+                }
+            })
             .unwrap_or_default();
         Self {
             style,
@@ -580,64 +685,6 @@ fn panel_size(mut bytes: u64) -> String {
         }
     }
     unreachable!("a u64 fits in exabytes")
-}
-
-fn read_directory(path: &Path) -> io::Result<Vec<Entry>> {
-    let mut entries = Vec::new();
-    for entry in fs::read_dir(path)? {
-        let entry = entry?;
-        let file_type = match entry.file_type() {
-            Ok(file_type) => file_type,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(error),
-        };
-        let kind = if file_type.is_dir() {
-            EntryKind::Directory
-        } else if file_type.is_symlink() {
-            EntryKind::Symlink
-        } else {
-            EntryKind::Other
-        };
-        entries.push(Entry {
-            name: entry.file_name(),
-            kind,
-            inode: entry.ino(),
-        });
-    }
-    sort_entries(&mut entries);
-    if path.parent().is_some() {
-        entries.insert(0, parent_entry());
-    }
-    Ok(entries)
-}
-
-fn archive_entries(archive: &Archive, path: &Path) -> Vec<Entry> {
-    let mut entries: Vec<_> = archive
-        .list(path)
-        .into_iter()
-        .map(|member| Entry {
-            name: member.name,
-            kind: if member.is_dir {
-                EntryKind::Directory
-            } else {
-                EntryKind::Other
-            },
-            inode: 0,
-        })
-        .collect();
-    sort_entries(&mut entries);
-    entries.insert(0, parent_entry());
-    entries
-}
-
-fn sort_entries(entries: &mut [Entry]) {
-    entries.sort_unstable_by(|left, right| {
-        let left_is_directory = left.kind == EntryKind::Directory;
-        let right_is_directory = right.kind == EntryKind::Directory;
-        right_is_directory
-            .cmp(&left_is_directory)
-            .then_with(|| left.name.cmp(&right.name))
-    });
 }
 
 fn parent_entry() -> Entry {
@@ -775,6 +822,82 @@ mod tests {
         assert!(panel.path.ends_with("folder"));
         panel.enter().unwrap();
         assert_eq!(panel.sources(), [panel.path.join("folder")]);
+    }
+
+    #[test]
+    fn sorting_preserves_cursor_and_marks_and_orders_size_and_mtime() {
+        use std::time::{Duration, UNIX_EPOCH};
+        let directory = tempfile::tempdir().unwrap();
+        fs::create_dir(directory.path().join("sub")).unwrap();
+        for (name, size, seconds) in [("alpha", 3, 9), ("bravo", 1, 6), ("charlie", 2, 3)] {
+            let file = fs::File::create(directory.path().join(name)).unwrap();
+            file.set_len(size).unwrap();
+            file.set_modified(UNIX_EPOCH + Duration::from_secs(seconds))
+                .unwrap();
+        }
+        let mut panel = Panel::new(directory.path().into()).unwrap();
+        panel.end();
+        panel.mark_mask("a*");
+        let names = |panel: &Panel| {
+            panel
+                .entries
+                .iter()
+                .map(|entry| entry.name.clone())
+                .collect::<Vec<_>>()
+        };
+        panel.sort_by(SortBy::Size).unwrap();
+        assert_eq!(names(&panel), ["..", "sub", "alpha", "charlie", "bravo"]);
+        assert_eq!(panel.entries[panel.cursor].name, "charlie");
+        panel.sort_by(SortBy::Size).unwrap();
+        assert_eq!(names(&panel), ["..", "sub", "bravo", "charlie", "alpha"]);
+        panel.sort_by(SortBy::Modified).unwrap();
+        assert_eq!(names(&panel), ["..", "sub", "alpha", "bravo", "charlie"]);
+        assert_eq!(panel.sources(), [panel.path.join("alpha")]);
+        assert_eq!(panel.entries[panel.cursor].name, "charlie");
+    }
+
+    #[test]
+    fn mask_and_dotfile_filters_keep_directories_and_scope_file_operations() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        fs::create_dir(root.join("child")).unwrap();
+        for file in ["a.log", "b.txt", ".audit.log", "child/c.log", "child/d.txt"] {
+            fs::write(root.join(file), []).unwrap();
+        }
+        std::os::unix::fs::symlink("a.log", root.join("link")).unwrap();
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(root.join("pipe"))
+                .status()
+                .unwrap()
+                .success()
+        );
+        let mut panel = Panel::new(root.clone()).unwrap();
+        assert_eq!(panel.mark_mask("*"), 4);
+        assert!(panel.sources().contains(&root.join("link")));
+        assert!(!panel.sources().contains(&root.join("pipe")));
+        panel.set_filter("*.log".into()).unwrap();
+        assert_eq!(panel.mark_mask("*"), 2);
+        assert_eq!(
+            panel.sources(),
+            [root.join(".audit.log"), root.join("a.log")]
+        );
+        panel.toggle_hidden().unwrap();
+        assert_eq!(panel.sources(), [root.join("a.log")]);
+        assert_eq!(panel.mark_mask("?.log"), 1);
+        panel.down();
+        panel.enter().unwrap();
+        assert_eq!(panel.filter(), "*.log");
+        assert_eq!(panel.entries.len(), 2);
+        panel.parent().unwrap();
+        assert_eq!(panel.entries[panel.cursor].name, "child");
+
+        // Revealing a search result makes it accessible even if the current view hides it.
+        fs::write(root.join(".other.txt"), []).unwrap();
+        panel.reveal(&root.join(".other.txt")).unwrap();
+        assert_eq!(panel.entries[panel.cursor].name, ".other.txt");
+        assert!(panel.filter().is_empty());
+        assert!(panel.listing.show_hidden);
     }
 
     #[test]

@@ -332,7 +332,9 @@ fn plan(
         }
         if edit.deleted.iter().any(|path| !existing.contains_key(path))
             || (!edit.directory.as_os_str().is_empty()
-                && existing.get(&edit.directory) != Some(&true))
+                && existing
+                    .get(&edit.directory)
+                    .is_none_or(|member| !member.directory))
         {
             return Err(invalid("a selected ZIP path no longer exists"));
         }

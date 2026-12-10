@@ -104,6 +104,10 @@ enum NamedAction {
 }
 
 enum Dialog {
+    Mask {
+        mark: bool,
+        input: String,
+    },
     Transfer {
         operation: Operation,
         archive: Option<Arc<Archive>>,
@@ -303,8 +307,34 @@ impl App {
         }
     }
 
+    fn paste(&mut self, text: &str) {
+        if self.help.is_some() || self.menu.is_some() || self.opening.is_some() {
+            return;
+        }
+        if let Some(editor) = &mut self.editor {
+            editor.paste(text);
+        } else if let Some(viewer) = &mut self.viewer {
+            viewer.paste(text);
+        } else if let Some(dialog) = &mut self.dialog {
+            dialog.paste(&mut self.dialog_state, text);
+        } else if let Some(find) = self.find.as_mut().filter(|find| find.visible) {
+            find.ui.paste(text);
+        } else {
+            self.console.paste(text);
+        }
+    }
+
     fn key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
+            return true;
+        }
+        if let Some(viewer) = self.viewer.as_mut().filter(|viewer| viewer.has_prompt()) {
+            let key = if control_c(key) || key.code == KeyCode::F(10) {
+                KeyCode::Esc.into()
+            } else {
+                key
+            };
+            viewer.key(key);
             return true;
         }
         if self.context() == Context::Panels
@@ -413,7 +443,7 @@ impl App {
             return false;
         }
         if let Some(viewer) = &mut self.viewer {
-            if !viewer.key(key.code) {
+            if !viewer.key(key) {
                 self.viewer = None;
             }
             return true;
@@ -434,6 +464,9 @@ impl App {
     }
 
     fn dispatch_panel(&mut self, key: KeyEvent) {
+        if self.panel_options(key) {
+            return;
+        }
         match (key.code, key.modifiers) {
             (KeyCode::F(7), KeyModifiers::ALT) => {
                 self.show_find();
@@ -532,6 +565,35 @@ impl App {
         }
     }
 
+    fn panel_options(&mut self, key: KeyEvent) -> bool {
+        use panels::SortBy;
+        let panel = &mut self.panels[self.active];
+        let ctrl_alt = KeyModifiers::CONTROL | KeyModifiers::ALT;
+        let result = match (key.code, key.modifiers) {
+            (KeyCode::F(3), KeyModifiers::CONTROL) => panel.sort_by(SortBy::Name),
+            (KeyCode::F(5), KeyModifiers::CONTROL) => panel.sort_by(SortBy::Modified),
+            (KeyCode::F(6), KeyModifiers::CONTROL) => panel.sort_by(SortBy::Size),
+            (KeyCode::Char('h'), KeyModifiers::CONTROL) => panel.toggle_hidden(),
+            (KeyCode::Char(ch @ ('f' | 'm')), mods) if mods == ctrl_alt => {
+                let mark = ch == 'm';
+                self.dialog = Some(Dialog::Mask {
+                    mark,
+                    input: if mark {
+                        String::new()
+                    } else {
+                        panel.filter().to_owned()
+                    },
+                });
+                Ok(())
+            }
+            _ => return false,
+        };
+        self.console.visible = false;
+        self.status.clear();
+        self.navigation_result(result);
+        true
+    }
+
     fn console_key(&mut self, key: KeyEvent) -> bool {
         let running = self.console.running();
         let consumed = self
@@ -581,6 +643,9 @@ impl App {
         let side = usize::from(menu.group == 4);
         match menu.command() {
             Some(Command::Binding(id)) => {
+                if matches!(menu.group, 0 | 4) {
+                    self.active = side;
+                }
                 let event = self
                     .profile
                     .settings
@@ -670,6 +735,10 @@ impl App {
             if !editor.click_prompt(point) {
                 self.close_editor();
             }
+            return true;
+        }
+        if let Some(viewer) = self.viewer.as_mut().filter(|viewer| viewer.has_prompt()) {
+            viewer.click_prompt(point);
             return true;
         }
         if self.opening.is_some() || (self.context() == Context::Panels && self.find_visible()) {
@@ -1042,6 +1111,9 @@ impl App {
             return;
         }
         match dialog {
+            Dialog::Mask { mark, input } if key.code == KeyCode::Enter => {
+                self.apply_mask(mark, input);
+            }
             Dialog::Transfer {
                 operation: Operation::Move,
                 ref sources,
@@ -1115,6 +1187,18 @@ impl App {
                 self.dialog_state = state;
                 self.dialog = Some(other);
             }
+        }
+    }
+
+    fn apply_mask(&mut self, mark: bool, input: String) {
+        let panel = &mut self.panels[self.active];
+        if !mark {
+            let result = panel.set_filter(input);
+            self.navigation_result(result);
+        } else if input.is_empty() {
+            self.status = "Enter a file mask. Use * for all files.".into();
+        } else {
+            self.status = format!("{} matching files marked", panel.mark_mask(&input));
         }
     }
 
@@ -1367,25 +1451,16 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
                 Some(Event::Mouse(mouse)) => {
                     if !app.mouse(mouse, terminal.get_frame().area()) {return Ok(());}
                 }
-                Some(Event::Paste(text)) => {
-                    if app.help.is_none() && let Some(editor) = &mut app.editor {
-                        editor.paste(&text);
-                    } else if app.context() == Context::Panels && app.help.is_none() && app.menu.is_none() && app.opening.is_none() {
-                        if let Some(dialog) = &mut app.dialog {
-                            dialog.paste(&mut app.dialog_state, &text);
-                        } else if let Some(find) = app.find.as_mut().filter(|find| find.visible) {
-                            find.ui.paste(&text);
-                        } else {
-                            app.console.paste(&text);
-                        }
-                    }
-                },
+                Some(Event::Paste(text)) => app.paste(&text),
                 Some(_) => {},
                 None => return Ok(()),
             },
             () = sleep_until(next_progress),
-                if app.console.running() || app.job.is_some() || app.quick_view.pending() || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) || app.find.as_ref().is_some_and(|f| f.ui.running()) =>
+                if app.console.running() || app.job.is_some() || app.quick_view.pending() || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) || app.find.as_ref().is_some_and(|f| f.ui.running()) || app.viewer.as_ref().is_some_and(Viewer::has_pending) =>
             {
+                if let Some(viewer) = &mut app.viewer {
+                    viewer.poll();
+                }
                 if let Some(find) = &mut app.find {
                     find.ui.poll();
                 }

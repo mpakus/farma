@@ -20,16 +20,16 @@ Run `farma` to open the panels. The script installs in `~/.local/bin` and prints
 
 ![Farma’s two file panels with two marked files](docs/screenshots/panels.png)
 
-## Download v0.3.0
+## Download v0.4.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.3.0/farma-0.3.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.3.0/farma-0.3.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.3.0/farma-0.3.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.3.0/farma-0.3.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.3.0/farma-0.3.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.3.0/farma-0.3.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.3.0/farma-0.3.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.3.0/farma-0.3.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.4.0/farma-0.4.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.4.0/farma-0.4.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.4.0/farma-0.4.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.4.0/farma-0.4.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.4.0/farma-0.4.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.4.0/farma-0.4.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.4.0/farma-0.4.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.4.0/farma-0.4.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.3.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.3.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.4.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.4.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -51,6 +51,9 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | F4 | Edit the current local text file. F2 saves, F12 saves to a new path, and Esc returns to the panels. |
 | F6 | Move the marked entries or current item to the other panel. Shift+F6 renames a single selected item in place. |
 | F7 | Create a directory in the active panel. |
+| Ctrl+F3 / Ctrl+F5 / Ctrl+F6 | Sort the active panel by name / modification time / size. Repeat to reverse. |
+| Ctrl+H | Toggle hidden entries in the active panel. |
+| Ctrl+Alt+F / Ctrl+Alt+M | Filter the panel / mark files by filename mask. |
 | Alt+F7 | Find local files by name and content, or return to background search results. Also available under F9 → Commands → Find files. |
 | F8 | Permanently delete selected entries and directory contents. Press Y at the confirmation to proceed. |
 | Enter on ZIP, TAR, TAR.GZ or TGZ | Browse an archive. Use F3 to view a member and F5 to extract selected entries to the other panel. Backspace at the archive root restores the original panel. |
@@ -61,9 +64,15 @@ Explicit paths take precedence over the last saved directories. A missing or una
 
 File jobs run one at a time in the background. A staged overwrite keeps the original file in place until the replacement is complete. Cancellation preserves entries already copied, moved or deleted. Same-filesystem moves use rename, while cross-filesystem moves support regular files and symlinks whose metadata can be preserved. A directory on a different filesystem stays in place with an error. Directory listings are synchronous.
 
+### Sort, filter and mark files in a panel
+
+Open **F9 → Left** or **F9 → Right** to change that panel. Sort by size to bring the largest files to the top, or by time to see the newest first. Sorting again reverses the order. Directories stay above files, and the cursor and marks follow their entries.
+
+Choose **Filter** and enter `*.log` to show matching files while keeping directories available for navigation. Clear the field with **Ctrl+U**, then press **Enter** to remove the filter. Choose **Mark by mask**, enter `report-??.csv`, and press **F5** to copy matching visible files to the opposite panel. Masks are case-sensitive. Marking adds to the current selection. Filtering or hiding entries drops marks on files that leave the listing.
+
 ### Find files with Alt+F7
 
-File search is available in builds from source after v0.3.0. In the directory you want to search, press **Alt+F7** or choose **F9 → Commands → Find files**. For example, enter `*.toml`, press **Tab**, enter `edition`, then press **Enter**. Matches appear as Farma finds them.
+In the directory you want to search, press **Alt+F7** or choose **F9 → Commands → Find files**. For example, enter `*.toml`, press **Tab**, enter `edition`, then press **Enter**. Matches appear as Farma finds them.
 
 Leave the mask empty to search all filenames, or leave the text empty to search by name alone. The mask matches the whole filename, with `*` for any sequence and `?` for one character. Both fields are case-sensitive. Content search looks for literal UTF-8 bytes. It includes hidden regular files, skips symlinks and treats each archive as a single file. The results show how many entries could not be read and indicate when more than 10,000 files match.
 
@@ -132,6 +141,8 @@ With a ZIP open in the passive panel, **F5** adds local selections to the curren
 
 ![F3 viewer showing highlighted YAML in survey.yaml inside fieldnotes.zip](docs/screenshots/viewer.png)
 
+In the viewer, press **F7** or **Ctrl+F**, enter case-sensitive text and press **Enter**. **Shift+F7** finds the next match and **Alt+F7** finds the previous one. Both wrap at the end of the file. **Esc** cancels a running search and leaves the viewer open. **Ctrl+G** jumps to a byte offset, such as `1048576` or `0x100000`, in text or hex mode. These actions are also available through **F1** help.
+
 **F4** from the panels opens a local file for editing. Colors update while you type and when you undo an edit.
 
 ![F4 editor showing a Python script with highlighted keywords, functions and strings](docs/screenshots/editor.png)
@@ -159,6 +170,7 @@ python3 tests/pty_editor.py
 python3 tests/pty_rich.py
 python3 tests/pty_settings.py
 python3 tests/pty_search.py
+python3 tests/pty_panel_viewer.py
 python3 tests/pty_classic.py
 python3 tests/pty_foreground.py target/debug/farma
 ```

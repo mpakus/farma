@@ -1,3 +1,6 @@
+mod find;
+mod search;
+
 use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::fmt::Write as _;
@@ -8,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout};
 use ratatui::text::{Line, Span, Text};
@@ -44,9 +47,11 @@ pub(crate) struct Viewer {
     source: ViewerFile,
     offset: u64,
     columns: u16,
+    view_width: u16,
     rows: usize,
     checkpoints: VecDeque<(u64, ViewerSyntax)>,
     error: Option<String>,
+    find: find::Find,
 }
 
 impl ViewerFile {
@@ -89,13 +94,24 @@ impl Viewer {
             source,
             offset: 0,
             columns: 0,
+            view_width: 80,
             rows: 1,
             checkpoints: VecDeque::new(),
             error: None,
+            find: find::Find::default(),
         }
     }
 
-    pub(crate) fn key(&mut self, code: KeyCode) -> bool {
+    pub(crate) fn key(&mut self, key: impl Into<KeyEvent>) -> bool {
+        let key = key.into();
+        if self.has_prompt() {
+            self.prompt_key(key);
+            return true;
+        }
+        if self.find_key(key) {
+            return true;
+        }
+        let code = key.code;
         let result = match code {
             KeyCode::Esc | KeyCode::F(3) | KeyCode::Char('q' | 'Q') => return false,
             KeyCode::Up => self.advance(1, true),
@@ -119,9 +135,17 @@ impl Viewer {
                     .min(4 * u16::try_from(TEXT_WINDOW).expect("small text window"));
                 Ok(())
             }
-            KeyCode::F(4) | KeyCode::Char('x' | 'X') => self.toggle(),
+            KeyCode::F(4) | KeyCode::Char('x' | 'X') => {
+                self.error = self
+                    .toggle()
+                    .and_then(|()| self.restore_target())
+                    .err()
+                    .map(|e| e.to_string());
+                return true;
+            }
             _ => return true,
         };
+        self.find.clear_location();
         self.error = result.err().map(|error| error.to_string());
         true
     }
@@ -141,7 +165,9 @@ impl Viewer {
             .border_type(ratatui::widgets::BorderType::Double)
             .style(crate::classic::PANEL)
             .title(format!(" {mode} viewer  {} ", self.source.title));
-        self.rows = usize::from(block.inner(body).height).clamp(1, MAX_ROWS);
+        let inner = block.inner(body);
+        self.rows = usize::from(inner.height).clamp(1, MAX_ROWS);
+        self.view_width = inner.width;
 
         let page = self.page();
         let text = match page {
@@ -156,7 +182,7 @@ impl Viewer {
             body,
         );
         let status_text = self.error.as_ref().map_or_else(
-            || format!("Byte {} of {}", self.offset, self.source.length),
+            || self.find.status(self.offset, self.source.length),
             |error| format!("Read failed: {}", safe_text(error)),
         );
         frame.render_widget(
@@ -164,6 +190,9 @@ impl Viewer {
             status,
         );
         keys.draw(frame, help);
+        if let Some(prompt) = &mut self.find.prompt {
+            prompt.draw(frame);
+        }
     }
 
     fn toggle(&mut self) -> io::Result<()> {
@@ -235,6 +264,7 @@ impl Viewer {
             self.source.syntax =
                 detect_format(&self.source.file, &self.source.title, metadata.len())?.1;
             self.checkpoints.clear();
+            self.find.file_changed();
             self.source.modified = modified;
             self.source.length = metadata.len();
         }
@@ -268,7 +298,9 @@ impl Viewer {
                     } else {
                         Vec::new()
                     };
-                    rows.push(colored_line(&raw, &spans));
+                    let mut line = colored_line(&raw, &spans);
+                    self.find.mark_text(&mut line, &bytes[..consumed], offset);
+                    rows.push(line);
                     offset += consumed as u64;
                 }
                 Mode::Hex => {
@@ -282,7 +314,9 @@ impl Viewer {
                     }
                     let mut text = String::new();
                     format_hex_row(&mut text, offset, &bytes[..length]);
-                    rows.push(Line::raw(text));
+                    let mut line = Line::raw(text);
+                    self.find.mark_hex(&mut line, offset, length);
+                    rows.push(line);
                     offset += length as u64;
                 }
             }
@@ -581,6 +615,92 @@ mod tests {
 
     fn fixture(bytes: &[u8]) -> io::Result<Viewer> {
         named_fixture("fixture", bytes)
+    }
+
+    fn await_find(viewer: &mut Viewer) {
+        let start = std::time::Instant::now();
+        while viewer.has_pending() {
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(5),
+                "viewer search timed out"
+            );
+            viewer.poll();
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn viewer_repeats_overlapping_hits_and_marks_exact_text_or_hex() -> io::Result<()> {
+        let mut viewer = fixture("一\taaa snow".as_bytes())?;
+        viewer.key(KeyCode::F(7));
+        viewer.paste("aa");
+        viewer.key(KeyCode::Enter);
+        await_find(&mut viewer);
+        let check = |viewer: &mut Viewer, offset, shown: &str| -> io::Result<()> {
+            assert!(
+                viewer
+                    .find
+                    .status(viewer.offset, viewer.source.length)
+                    .starts_with(&format!("Match at byte {offset} "))
+            );
+            let page = viewer.page()?;
+            let mark = page.lines[0]
+                .spans
+                .iter()
+                .find(|span| span.style.bg == Some(ratatui::style::Color::Yellow))
+                .unwrap();
+            assert_eq!(mark.content, shown);
+            Ok(())
+        };
+        check(&mut viewer, 4, "aa")?;
+        viewer.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+        await_find(&mut viewer);
+        check(&mut viewer, 5, "aa")?;
+        viewer.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::ALT));
+        await_find(&mut viewer);
+        check(&mut viewer, 4, "aa")?;
+        viewer.key(KeyCode::F(4));
+        check(&mut viewer, 4, "61 61")?;
+        viewer.key(KeyCode::F(4));
+        check(&mut viewer, 4, "aa")?;
+        Ok(())
+    }
+
+    #[test]
+    fn seeks_beyond_four_gib_and_validates_offsets_without_moving() -> io::Result<()> {
+        let file = tempfile::tempfile()?;
+        let at = (1u64 << 32) + 999;
+        file.write_all_at(&vec![b'a'; TEXT_WINDOW], 0)?;
+        file.write_all_at("🦀marker end".as_bytes(), at)?;
+        let mut viewer = Viewer::new(ViewerFile::from_file(file, "big.log".into())?);
+        let goto = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+        viewer.key(goto);
+        viewer.paste("0xFFFFffffFFFFffff");
+        viewer.key(KeyCode::Enter);
+        assert!(viewer.has_prompt());
+        assert_eq!(viewer.offset, 0);
+        viewer.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+        viewer.paste(&format!("0x{at:x}"));
+        viewer.key(KeyCode::Enter);
+        assert_eq!(viewer.offset, at);
+        assert_eq!(viewer.page()?.to_string(), "🦀marker end");
+        viewer.key(KeyCode::F(7));
+        viewer.paste("marker");
+        viewer.key(KeyCode::Enter);
+        await_find(&mut viewer);
+        assert!(
+            viewer
+                .find
+                .status(viewer.offset, viewer.source.length)
+                .starts_with(&format!("Match at byte {} ", at + 4))
+        );
+        viewer.key(KeyCode::Home);
+        viewer.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+        assert!(viewer.has_pending());
+        assert!(viewer.key(KeyCode::Esc));
+        assert!(!viewer.has_pending());
+        assert_eq!(viewer.offset, 0);
+        Ok(())
     }
 
     fn named_fixture(title: &str, bytes: &[u8]) -> io::Result<Viewer> {

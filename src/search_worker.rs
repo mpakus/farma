@@ -138,7 +138,7 @@ fn scan(
 }
 
 // Literals compare native filename bytes; wildcards consume Unicode scalars or single invalid bytes.
-fn matches_mask(mask: &str, name: &OsStr) -> bool {
+pub(crate) fn matches_mask(mask: &str, name: &OsStr) -> bool {
     if mask.is_empty() || mask == "*" {
         return true;
     }

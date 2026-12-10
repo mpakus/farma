@@ -1,0 +1,162 @@
+use std::fs;
+use std::io;
+use std::os::unix::fs::{DirEntryExt, MetadataExt};
+use std::path::Path;
+
+use super::{Archive, Entry, EntryKind, matches_mask, parent_entry};
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum SortBy {
+    #[default]
+    Name,
+    Size,
+    Modified,
+}
+
+#[derive(Clone)]
+pub(super) struct Listing {
+    pub(super) sort: SortBy,
+    pub(super) descending: bool,
+    pub(super) show_hidden: bool,
+    pub(super) filter: String,
+}
+
+impl Default for Listing {
+    fn default() -> Self {
+        Self {
+            sort: SortBy::Name,
+            descending: false,
+            show_hidden: true,
+            filter: String::new(),
+        }
+    }
+}
+
+impl Listing {
+    pub(super) fn with_sort(&self, sort: SortBy) -> Self {
+        let descending = if sort == self.sort {
+            !self.descending
+        } else {
+            sort != SortBy::Name
+        };
+        Self {
+            sort,
+            descending,
+            ..self.clone()
+        }
+    }
+
+    pub(super) fn read(&self, path: &Path, archive: Option<&Archive>) -> io::Result<Vec<Entry>> {
+        if let Some(archive) = archive {
+            return Ok(self.archive_entries(archive, path));
+        }
+        let mut entries = read_directory(path)?;
+        self.filter_and_order(&mut entries, |entry| {
+            let meta = fs::symlink_metadata(path.join(&entry.name)).ok()?;
+            Some(if self.sort == SortBy::Size {
+                i128::from(meta.len())
+            } else {
+                i128::from(meta.mtime()) * 1_000_000_000 + i128::from(meta.mtime_nsec())
+            })
+        });
+        if path.parent().is_some() {
+            entries.insert(0, parent_entry());
+        }
+        Ok(entries)
+    }
+
+    pub(super) fn archive_entries(&self, archive: &Archive, path: &Path) -> Vec<Entry> {
+        let mut entries: Vec<_> = archive
+            .list(path)
+            .into_iter()
+            .map(|member| Entry {
+                name: member.name,
+                kind: if member.is_dir {
+                    EntryKind::Directory
+                } else {
+                    EntryKind::File
+                },
+                inode: 0,
+            })
+            .collect();
+        self.filter_and_order(&mut entries, |entry| {
+            let member = archive.member_info(&path.join(&entry.name))?;
+            if self.sort == SortBy::Size {
+                Some(i128::from(member.size))
+            } else {
+                member.modified.map(|when| i128::from(when.sort_key()))
+            }
+        });
+        entries.insert(0, parent_entry());
+        entries
+    }
+
+    fn filter_and_order(
+        &self,
+        entries: &mut Vec<Entry>,
+        mut numeric_key: impl FnMut(&Entry) -> Option<i128>,
+    ) {
+        if !self.show_hidden || !self.filter.is_empty() {
+            entries.retain(|entry| {
+                (self.show_hidden || !entry.name.as_encoded_bytes().starts_with(b"."))
+                    && (entry.kind == EntryKind::Directory
+                        || matches_mask(&self.filter, &entry.name))
+            });
+        }
+        entries.sort_unstable_by(|left, right| {
+            (left.kind != EntryKind::Directory)
+                .cmp(&(right.kind != EntryKind::Directory))
+                .then_with(|| {
+                    if self.sort == SortBy::Name && self.descending {
+                        right.name.cmp(&left.name)
+                    } else {
+                        left.name.cmp(&right.name)
+                    }
+                })
+        });
+        if self.sort != SortBy::Name {
+            // Compute the metadata key once per entry, preserving name order for ties.
+            entries.sort_by_cached_key(|entry| {
+                let directory = entry.kind == EntryKind::Directory;
+                let key = if directory && self.sort == SortBy::Size {
+                    None
+                } else {
+                    numeric_key(entry)
+                };
+                let value = key.unwrap_or_default();
+                (
+                    !directory,
+                    key.is_none(),
+                    if self.descending { -value } else { value },
+                )
+            });
+        }
+    }
+}
+
+fn read_directory(path: &Path) -> io::Result<Vec<Entry>> {
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(path)? {
+        let entry = entry?;
+        let file_type = match entry.file_type() {
+            Ok(file_type) => file_type,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        let kind = if file_type.is_dir() {
+            EntryKind::Directory
+        } else if file_type.is_symlink() {
+            EntryKind::Symlink
+        } else if file_type.is_file() {
+            EntryKind::File
+        } else {
+            EntryKind::Special
+        };
+        entries.push(Entry {
+            name: entry.file_name(),
+            kind,
+            inode: entry.ino(),
+        });
+    }
+    Ok(entries)
+}

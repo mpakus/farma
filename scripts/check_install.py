@@ -83,6 +83,8 @@ def verify_install(args):
                 suites.extend(("pty_classic.py", "pty_foreground.py"))
             if has_find:
                 suites.append("pty_search.py")
+            if tuple(map(int, info["version"].split(".")[:2])) >= (0, 4):
+                suites.append("pty_panel_viewer.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:

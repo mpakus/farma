@@ -11,6 +11,8 @@ quick_view = false
 # copy = ["F5", "Alt+C"]
 # preview = ["Ctrl+Q", "V"]
 # find_files = ["Alt+F7", "Ctrl+F"]
+# mark_mask = "Ctrl+Alt+M"
+# filter = "Ctrl+Alt+F"
 
 [editor]
 # save = ["F2", "Ctrl+S"]
@@ -18,3 +20,7 @@ quick_view = false
 
 [viewer]
 # toggle_mode = ["F4", "X"]
+# find = ["F7", "Ctrl+F"]
+# find_next = "Shift+F7"
+# find_previous = "Alt+F7"
+# go_to = "Ctrl+G"

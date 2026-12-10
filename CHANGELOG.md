@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## v0.4.0 · 2026-12-09
 
 - Alt+F7 finds local files recursively by name and content. Results arrive during the search and support viewing, editing, copying marked files and jumping to their directory.
+- Each panel can sort by name, size or modification time, toggle hidden entries, filter filenames and mark matching files for F5. The cursor and marks follow their entries across a sort.
+- F3 searches for literal text in either direction and jumps to decimal or hexadecimal byte offsets. Searches use bounded reads and can be cancelled while the file stays open.
 
 ## v0.3.0 · 2026-12-09
 
