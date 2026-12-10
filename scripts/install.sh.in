@@ -1,0 +1,137 @@
+#!/bin/sh
+# Generated from the release archives. Run with sh.
+set -eu
+
+fail() {
+    printf 'farma installer: %s\n' "$*" >&2
+    exit 1
+}
+
+version_at_least() {
+    awk -v installed="$1" -v required="$2" 'BEGIN {
+        if (installed !~ /^[0-9]+([.][0-9]+)*$/) exit 1
+        n = split(installed, a, /[.]/)
+        m = split(required, b, /[.]/)
+        for (i = 1; i <= n || i <= m; i++) {
+            if (a[i]+0 > b[i]+0) exit 0
+            if (a[i]+0 < b[i]+0) exit 1
+        }
+        exit 0
+    }'
+}
+
+exists() {
+    [ -e "$1" ] || [ -L "$1" ]
+}
+
+# Replace only a link that points directly into a previous managed release.
+check_command() {
+    exists "$command_path" || return 0
+    [ -L "$command_path" ] || fail "An existing file occupies $command_path"
+    old=$(readlink "$command_path") || fail "Cannot read $command_path"
+    case "$old" in
+        "$store"/farma-*/bin/farma) ;;
+        *) fail "An existing symlink occupies $command_path" ;;
+    esac
+    old_dir=${old%/bin/farma}
+    case "${old_dir#"$store"/}" in */*) fail "Unexpected install path: $old_dir" ;; esac
+    if [ ! -f "$old_dir/.farma-release" ] || [ -d "$command_path" ]; then
+        fail "Unmanaged installation at $old_dir"
+    fi
+}
+
+cleanup() {
+    if [ -n "$link_stage" ]; then rm -rf "$link_stage"; fi
+    if [ -n "$stage" ]; then rm -rf "$stage"; fi
+    if [ -n "$locked" ]; then rmdir "$lock"; fi
+}
+
+main() {
+    [ "$#" -eq 0 ] || fail "Usage: sh install.sh"
+    case "${HOME-}" in /*) ;; *) fail 'Set HOME to your absolute home directory.' ;; esac
+    version='@VERSION@'
+    os=$(uname -s)
+    case "$(uname -m)" in
+        arm64|aarch64) arch=aarch64 ;;
+        x86_64|amd64) arch=x86_64 ;;
+        *) fail "Unsupported CPU: $(uname -m)" ;;
+    esac
+    case "$os" in
+        Darwin) target=$arch-apple-darwin ;;
+        Linux) target=$arch-unknown-linux-gnu ;;
+        *) fail "Unsupported operating system: $os" ;;
+    esac
+    case "$target" in
+        aarch64-apple-darwin) sha256='@SHA256_AARCH64_APPLE_DARWIN@'; minimum='@MIN_AARCH64_APPLE_DARWIN@' ;;
+        x86_64-apple-darwin) sha256='@SHA256_X86_64_APPLE_DARWIN@'; minimum='@MIN_X86_64_APPLE_DARWIN@' ;;
+        aarch64-unknown-linux-gnu) sha256='@SHA256_AARCH64_UNKNOWN_LINUX_GNU@'; minimum='@MIN_AARCH64_UNKNOWN_LINUX_GNU@' ;;
+        x86_64-unknown-linux-gnu) sha256='@SHA256_X86_64_UNKNOWN_LINUX_GNU@'; minimum='@MIN_X86_64_UNKNOWN_LINUX_GNU@' ;;
+    esac
+    if [ "$os" = Darwin ]; then
+        version_at_least "$(sw_vers -productVersion)" "$minimum" || fail "This build requires macOS $minimum or later."
+    else
+        libc=$(getconf GNU_LIBC_VERSION 2>/dev/null) || fail "This build requires glibc $minimum or later."
+        case "$libc" in
+            'glibc '*) version_at_least "${libc#glibc }" "$minimum" || fail "This build requires glibc $minimum or later (found $libc)." ;;
+            *) fail "This build requires glibc $minimum or later." ;;
+        esac
+    fi
+
+    package=farma-$version-$target
+    archive=$package.tar.gz
+    store=$HOME/.local/share/farma
+    bin=$HOME/.local/bin
+    command_path=$bin/farma
+    release=$store/$package
+    umask 077
+    check_command
+    mkdir -p "$store" "$bin"
+    stage='' link_stage='' locked=''
+    lock=$store/.install-lock
+    trap cleanup 0
+    trap 'exit 1' HUP INT TERM
+    stage=$(mktemp -d "$store/.stage.XXXXXXXX")
+    curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+        --retry 2 --output "$stage/$archive" "https://github.com/mpakus/farma/releases/download/v$version/$archive"
+    (
+        cd "$stage"
+        if command -v sha256sum >/dev/null 2>&1; then
+            printf '%s  %s\n' "$sha256" "$archive" | sha256sum -c - >/dev/null
+        else
+            printf '%s  %s\n' "$sha256" "$archive" | shasum -a 256 -c - >/dev/null
+        fi
+    ) || fail "Checksum verification failed for $archive"
+    tar -xzf "$stage/$archive" -C "$stage"
+    actual=$("$stage/$package/bin/farma" --version) || fail "The downloaded binary could not run."
+    [ "$actual" = "farma $version" ] || fail "Unexpected binary version: $actual"
+    printf '%s\n' "$sha256" > "$stage/$package/.farma-release"
+
+    # Stage on each destination filesystem so publication uses atomic renames.
+    link_stage=$(mktemp -d "$bin/.farma-link.XXXXXXXX")
+    ln -s "$release/bin/farma" "$link_stage/farma"
+    mkdir "$lock" 2>/dev/null || fail "Another installation is publishing. Retry after it finishes. If interrupted, remove the empty $lock directory."
+    locked=yes
+    check_command
+    if exists "$release"; then
+        if [ -L "$release" ] || [ ! -f "$release/.farma-release" ] ||
+            [ "$(cat "$release/.farma-release")" != "$sha256" ] ||
+            [ ! -x "$release/bin/farma" ] || ! cmp -s "$stage/$package/bin/farma" "$release/bin/farma"; then
+            fail "Existing installation differs from the release at $release"
+        fi
+    else
+        mv "$stage/$package" "$release"
+    fi
+    mv -f "$link_stage/farma" "$command_path"
+    printf 'Installed farma %s at %s\n' "$version" "$command_path"
+    if [ "$(command -v farma || :)" != "$command_path" ]; then
+        # Print literal variables for the user’s shell startup file.
+        # shellcheck disable=SC2016
+        case "${SHELL-}" in
+            */fish) printf '%s\n' 'To add it to PATH, run: fish_add_path --prepend --move "$HOME/.local/bin"' ;;
+            *) printf '%s\n' 'For this shell and in your shell startup file, use: export PATH="$HOME/.local/bin:$PATH"' ;;
+        esac
+    fi
+}
+
+# Keep piped execution behind a complete function definition.
+main "$@"

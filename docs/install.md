@@ -2,6 +2,38 @@
 
 Farma packages contain the executable, a sample keymap and settings file, release documentation, and third-party notices for the locked build. A package’s companion SHA-256 file checks its bytes. The build manifest records the target, compiler, Git revision when available, and minimum macOS or required glibc symbol version. Use the same architecture as the destination host.
 
+## Install or upgrade
+
+**Homebrew on macOS or Linux**
+
+```sh
+brew install mpakus/tap/farma
+farma --version
+```
+
+Use `brew upgrade farma` for updates and `brew uninstall farma` to remove it.
+
+**User installation on macOS or Linux**
+
+```sh
+curl -fsSL https://github.com/mpakus/farma/releases/latest/download/install.sh | sh
+```
+
+The installer selects the archive for your OS and CPU, checks the minimum OS or glibc version, and verifies the archive against the SHA-256 embedded in that release’s installer. It uses curl, tar and either sha256sum or shasum. It installs the executable, notices and documentation under `~/.local/share/farma/` and links `~/.local/bin/farma` to the executable. Follow the printed PATH instruction if your shell cannot find `farma`. Rerun the same command to upgrade. Each release also has a version-pinned installer under its own GitHub release assets.
+
+To uninstall the script installation, remove the `~/.local/bin/farma` link and the installed release directories under `~/.local/share/farma/`. Both installation methods keep settings and saved panel locations in your profile.
+
+## Optional PDF and video previews
+
+Install the helpers with the package manager you already use.
+
+| Platform | Command |
+| --- | --- |
+| Homebrew on macOS or Linux | `brew install ffmpeg poppler` |
+| Debian or Ubuntu | `sudo apt install ffmpeg poppler-utils` |
+
+The panels, editor, archives, image previews and office text previews work with the base install.
+
 ## Create a package
 
 Run from the source checkout with Python 3.11 or later and the Rust toolchain. The packaging script reads Mach-O load commands with `otool` on macOS and ELF symbol requirements with `readelf` on Linux.
@@ -12,9 +44,9 @@ python3 scripts/package.py
 
 The default output directory is `target/dist`. Use `--output DIR` to place both the archive and its checksum elsewhere. The script builds for the host by default. To cross-compile, pass `--target TRIPLE` and provide the corresponding Rust target, linker, and an executable reader for that format. The script supports arm64 and x86-64 package names for Linux and macOS. Each build still needs platform-specific testing.
 
-Choose a codesigning identity with `--sign-identity ID` on macOS, or use `--sign-identity -` for an ad-hoc signature. The v0.2.0 macOS archives use ad-hoc signatures. Downloads from a browser can require approval in macOS Privacy & Security before opening. [Apple’s guidance on opening downloaded apps](https://support.apple.com/en-us/102445)
+Choose a codesigning identity with `--sign-identity ID` on macOS, or use `--sign-identity -` for an ad-hoc signature. For a Developer ID release, supply your Developer ID Application identity. The packager enables hardened runtime and secure timestamping. Add `--notary-profile NAME` to submit the signed executable to Apple using stored notarytool credentials. Packaging then requires an Accepted response and records its submission ID in `build.json`. The same signed executable goes into the download archive. Downloads from a browser can require approval in macOS Privacy & Security before opening. [Apple’s guidance on opening downloaded apps](https://support.apple.com/en-us/102445)
 
-## Install and run
+## Manual installation
 
 Verify the SHA-256 file in the download directory using `shasum -a 256 -c PACKAGE.tar.gz.sha256` on macOS or `sha256sum -c PACKAGE.tar.gz.sha256` on Linux. Extract with `tar -xzf PACKAGE.tar.gz` and run the extracted `bin/farma` in a terminal. Keep the archive’s companion documentation and notices with the installation.
 
@@ -32,3 +64,16 @@ python3 scripts/check_install.py target/dist/PACKAGE.tar.gz --with-helpers
 ```
 
 The second command requires the media helpers and exercises video and PDF previews. Pass `--rust-analyzer PATH` to include real language-server completion. Source and native test coverage, signature state, and benchmark results remain separate parts of release qualification.
+
+
+## Publish installers for a release
+
+Once clean-install checks have passed for all four archives, run the following in the Farma checkout. The generator reads the version from Cargo.toml and verifies the archives against their sidecars and build manifests.
+
+```sh
+python3 scripts/install_assets.py --dist dist
+```
+
+Attach `dist/install.sh` to the same GitHub release as the four archives and checksum files. The latest-download URL follows GitHub’s latest release. To update an existing release, supply its version explicitly to the generator and upload the installer to the matching tag.
+
+Copy the generated `dist/farma.rb` to `Formula/farma.rb` in the Homebrew tap. Commit and push the formula after its release URLs are live. In a fresh environment, run the README install commands, `farma --version`, and `brew test mpakus/tap/farma`. Check both the installer and Homebrew on macOS and Linux. [Farma Homebrew tap](https://github.com/mpakus/homebrew-tap)

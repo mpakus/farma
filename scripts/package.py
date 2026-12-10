@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -122,6 +123,19 @@ def write_archive(package, destination):
                     archive.addfile(entry, content)
 
 
+def notarize(binary, profile):
+    # Apple accepts a ZIP submission. Distribute the very same signed Mach-O in the tarball.
+    with tempfile.TemporaryDirectory(dir=binary.parent) as work:
+        submission = Path(work) / "farma.zip"
+        with zipfile.ZipFile(submission, "w", compression=zipfile.ZIP_DEFLATED) as contents:
+            contents.write(binary, arcname=binary.name)
+        result = json.loads(output(["xcrun", "notarytool", "submit", str(submission),
+                                    "--keychain-profile", profile, "--wait", "--output-format", "json"]))
+    if result.get("status") != "Accepted" or not result.get("id"):
+        raise RuntimeError(f"Apple notarization {result.get('id', 'unknown')}: {result.get('status', 'unknown')}")
+    return result["id"]
+
+
 def package(args):
     compiler = output(["rustc", "-vV"])
     target = args.target or re.search(r"(?m)^host: (\S+)", compiler)[1]
@@ -129,6 +143,8 @@ def package(args):
         raise RuntimeError(f"Unsupported package target {target}")
     if args.sign_identity is not None and not target.endswith("-darwin"):
         raise RuntimeError("Code signing is available for macOS packages")
+    if args.notary_profile is not None and (not args.notary_profile or args.sign_identity in (None, "", "-")):
+        raise RuntimeError("--notary-profile requires a keychain profile and a Developer ID Application signing identity")
 
     source_revision = git_source()
     metadata = cargo_release(target)
@@ -143,10 +159,14 @@ def package(args):
         binary.parent.mkdir(parents=True)
         shutil.copy2(Path(metadata["target_directory"]) / target / "release/farma", binary)
         signed = None
+        submission_id = None
         if args.sign_identity is not None:
-            subprocess.run(["codesign", "--force", "--sign", args.sign_identity, binary], check=True)
+            options = [] if args.sign_identity == "-" else ["--options", "runtime", "--timestamp"]
+            subprocess.run(["codesign", "--force", *options, "--sign", args.sign_identity, binary], check=True)
             subprocess.run(["codesign", "--verify", "--strict", binary], check=True)
             signed = "ad-hoc" if args.sign_identity == "-" else "identity"
+            if args.notary_profile:
+                submission_id = notarize(binary, args.notary_profile)
         docs = ROOT / "docs"
         documents = (*sorted(docs.glob("*.md")), *sorted((docs / "screenshots").glob("*.png")))
         for source in (ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "config/farma.toml", *documents):
@@ -161,6 +181,7 @@ def package(args):
             "compiler": compiler,
             "minimum_runtime": minimum_runtime(binary, target),
             "macos_signature": signed,
+            "macos_notarization_id": submission_id,
         }
         (package_dir / "build.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
         staged = Path(work) / archive.name
@@ -180,4 +201,5 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, default=ROOT / "target/dist")
     parser.add_argument("--target", choices=TARGETS)
     parser.add_argument("--sign-identity", help="macOS signing identity or - for an ad-hoc signature")
+    parser.add_argument("--notary-profile", help="notarytool keychain profile for Developer ID signing and notarization")
     package(parser.parse_args())

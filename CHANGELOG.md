@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.1 · 2026-12-09
+
+- Install or upgrade on macOS and Linux with the Homebrew tap or the per-user shell installer. Both select the appropriate release archive and verify its checksum.
+- macOS distribution builds use Developer ID signing. The packaging script can submit the signed executable for Apple notarization with a saved Keychain profile.
+
 ## v0.2.0 · 2026-12-09
 
 - Classic Far panels, menu bar, clock, dialogs and numbered function keys. File panels show local size and modification time.

@@ -2,18 +2,34 @@
 
 Farma is a Rust terminal file manager for macOS and Linux, built around Far Manager’s two-panel workflow. Copy files between panels, browse archives, preview media and documents, and edit text with syntax highlighting and completion. The same keyboard controls work in a local terminal and over SSH.
 
+## Install
+
+With Homebrew on macOS or Linux:
+
+```sh
+brew install mpakus/tap/farma
+```
+
+Or install for your user with curl and a POSIX shell:
+
+```sh
+curl -fsSL https://github.com/mpakus/farma/releases/latest/download/install.sh | sh
+```
+
+Run `farma` to open the panels. The script installs in `~/.local/bin` and prints the PATH command if needed. To upgrade, run `brew upgrade farma` or rerun the installer you used. [Requirements, manual downloads and uninstall instructions](docs/install.md)
+
 ![Farma’s two file panels with two marked files](docs/screenshots/panels.png)
 
-## Download v0.2.0
+## Download v0.2.1
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.2.0/farma-0.2.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.2.0/farma-0.2.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.2.0/farma-0.2.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.2.0/farma-0.2.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.2.0/farma-0.2.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.2.0/farma-0.2.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.2.0/farma-0.2.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.2.0/farma-0.2.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.2.1/farma-0.2.1-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.2.1/farma-0.2.1-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.2.1/farma-0.2.1-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.2.1/farma-0.2.1-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.2.1/farma-0.2.1-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.2.1/farma-0.2.1-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.2.1/farma-0.2.1-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.2.1/farma-0.2.1-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries carry ad-hoc signatures and have no Apple notarization. [Installation guide](docs/install.md) · [GitHub release](https://github.com/mpakus/farma/releases/tag/v0.2.0) · [Changelog](CHANGELOG.md)
+Verify the checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID. See the release notes for Apple notarization status. [Installation guide](docs/install.md) · [GitHub release](https://github.com/mpakus/farma/releases/tag/v0.2.1) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -89,7 +105,7 @@ Key names include `F1` through `F24`, `Space`, `Tab`, `PageUp` and single charac
 
 Quick View follows the cursor. PNG and JPEG show a scaled thumbnail, PDF shows a page and its text, DOCX and ODT show paragraphs, and MP4, MOV, WebM and MKV show video metadata and a poster frame. It renders thumbnails as colored terminal cells. Set `NO_COLOR=1` for grayscale characters. Local files and supported archive members use the same preview controls.
 
-For PDF, put Poppler’s `pdfinfo`, `pdftotext` and `pdftoppm` on PATH. For video, put `ffprobe` and `ffmpeg` on PATH. You can also set their absolute paths with `FARMA_PDFINFO`, `FARMA_PDFTOTEXT`, `FARMA_PDFTOPPM`, `FARMA_FFPROBE` and `FARMA_FFMPEG`. Missing tools leave available text or metadata visible.
+For PDF, put Poppler’s `pdfinfo`, `pdftotext` and `pdftoppm` on PATH. For video, put `ffprobe` and `ffmpeg` on PATH. You can also set their absolute paths with `FARMA_PDFINFO`, `FARMA_PDFTOTEXT`, `FARMA_PDFTOPPM`, `FARMA_FFPROBE` and `FARMA_FFMPEG`. Missing tools leave available text or metadata visible. Install both sets of helpers with `brew install ffmpeg poppler` on Homebrew, or `sudo apt install ffmpeg poppler-utils` on Debian and Ubuntu.
 
 With a ZIP open in the passive panel, **F5** adds local selections to the current ZIP directory. Confirm before matching files are replaced. In a ZIP panel, **F8** removes selected members after confirmation. ZIP writes stage and verify a new archive before replacing the original. TAR and TAR.GZ remain read-only.
 

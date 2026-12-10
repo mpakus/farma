@@ -23,6 +23,7 @@ def verify_checksum(archive):
         actual = hashlib.file_digest(stream, "sha256").hexdigest()
     if expected != [actual, archive.name]:
         raise RuntimeError(f"Checksum mismatch for {archive.name}")
+    return actual
 
 
 def unpack(archive, parent):
