@@ -1,13 +1,26 @@
-# Rust rewrite of Far Manager for macOS and Linux
+# Farma
 
-Build a terminal file manager around Far’s two-panel workflow. A user should be able to select files in one panel, copy them to the other, enter an archive, preview a member, and open a source file in an editor with highlighting and completion. The same commands should work over SSH and in a local terminal. A graphical terminal can additionally display image, document and video thumbnails.
+Farma is a Rust terminal file manager for macOS and Linux, built around Far Manager’s two-panel workflow. Copy files between panels, browse archives, preview media and documents, and edit text with syntax highlighting and completion. The same keyboard controls work in a local terminal and over SSH.
+
+![Farma’s two file panels with two marked files](docs/screenshots/panels.png)
+
+## Download v0.1.0
+
+| Platform | Archive | SHA-256 |
+| --- | --- | --- |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.1.0/farma-0.1.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.1.0/farma-0.1.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.1.0/farma-0.1.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.1.0/farma-0.1.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.1.0/farma-0.1.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.1.0/farma-0.1.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.1.0/farma-0.1.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.1.0/farma-0.1.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+
+Verify the checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries carry ad-hoc signatures and have no Apple notarization. [Installation guide](docs/install.md) · [GitHub release](https://github.com/mpakus/farma/releases/tag/v0.1.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
-Run this in a macOS or Linux terminal with stable Rust.
+Run the downloaded binary as `./bin/farma /path/to/left /path/to/right` from the extracted directory. To build and run from a source checkout, use stable Rust.
 
 ```sh
-rtk cargo run --locked -- /path/to/left /path/to/right
+cargo run --locked -- /path/to/left /path/to/right
 ```
 
 Explicit paths take precedence over the last saved directories. A missing or unavailable saved path falls back to the current directory. Tab switches panels. Use the arrows, Home, End, and Page Up/Down to move, Enter to open a directory, and Backspace to go to its parent. Space toggles a mark, and Insert toggles and advances. F5 copies the marked items or the current entry to the other panel. Press Enter to confirm, then use O to replace or merge, S to skip, or Escape to cancel if a destination exists.
@@ -50,6 +63,8 @@ Key names include `F1` through `F24`, `Space`, `Tab`, `PageUp` and single charac
 
 ## Preview files and update ZIP archives
 
+![Farma Quick View showing a PNG thumbnail beside the active file panel](docs/screenshots/quick-view.png)
+
 Quick View follows the cursor. PNG and JPEG show a scaled thumbnail, PDF shows a page and its text, DOCX and ODT show paragraphs, and MP4, MOV, WebM and MKV show video metadata and a poster frame. It renders thumbnails as colored terminal cells. Set `NO_COLOR=1` for grayscale characters. Local files and supported archive members use the same preview controls.
 
 For PDF, put Poppler’s `pdfinfo`, `pdftotext` and `pdftoppm` on PATH. For video, put `ffprobe` and `ffmpeg` on PATH. You can also set their absolute paths with `FARMA_PDFINFO`, `FARMA_PDFTOTEXT`, `FARMA_PDFTOPPM`, `FARMA_FFPROBE` and `FARMA_FFMPEG`. Missing tools leave available text or metadata visible.
@@ -58,6 +73,8 @@ With a ZIP open in the passive panel, **F5** adds local selections to the curren
 
 ## Edit text
 
+![Farma’s F4 editor displaying Rust syntax highlighting](docs/screenshots/editor.png)
+
 Use Ctrl+Z and Ctrl+Y for undo and redo. Ctrl+F searches for literal text, F3 finds the next match, and Ctrl+R replaces a match. Shift+arrow keys extend a selection. Ctrl+N or Ctrl+Space opens completion. The built-in colorizer highlights Rust, and the editor can complete words from the buffer without a server.
 
 The editor preserves UTF-8 and BOM-marked UTF-16, including the original BOM and existing line endings. It caps editable files at 8 MiB and offers F3 for other inputs. F2 stages a replacement and checks whether the destination changed. Use F12 to save a new copy while keeping the original, or use the explicit overwrite or reload choice when a save conflict is shown.
@@ -65,7 +82,7 @@ The editor preserves UTF-8 and BOM-marked UTF-16, including the original BOM and
 Plugins are opt-in. Set `FARMA_LSP` to an absolute language-server executable path. If you installed rust-analyzer with rustup, use the toolchain’s executable.
 
 ```sh
-FARMA_LSP="$(rtk proxy rustup which rust-analyzer)" rtk cargo run --locked -- /path/to/project/src
+FARMA_LSP="$(rustup which rust-analyzer)" cargo run --locked -- /path/to/project/src
 ```
 
 Use `FARMA_LSP_ARGS` for an optional JSON array of arguments. `FARMA_HIGHLIGHTER` and `FARMA_HIGHLIGHTER_ARGS` configure an external colorizer. [Editor plugin protocol](docs/plugins.md#editor-plugins-in-farma)
@@ -73,16 +90,16 @@ Use `FARMA_LSP_ARGS` for an optional JSON array of arguments. `FARMA_HIGHLIGHTER
 Run the unit tests and terminal smoke test from the project root.
 
 ```sh
-rtk cargo test --locked
-rtk cargo build --locked
-rtk proxy python3 tests/pty_smoke.py
-rtk proxy python3 tests/pty_milestone2.py
-rtk proxy python3 tests/pty_editor.py
-rtk proxy python3 tests/pty_rich.py
-rtk proxy python3 tests/pty_settings.py
+cargo test --locked
+cargo build --locked
+python3 tests/pty_smoke.py
+python3 tests/pty_milestone2.py
+python3 tests/pty_editor.py
+python3 tests/pty_rich.py
+python3 tests/pty_settings.py
 ```
 
-To include the real language-server check, pass `--rust-analyzer "$(rtk proxy rustup which rust-analyzer)"` to `tests/pty_editor.py`.
+To include the real language-server check, pass `--rust-analyzer "$(rustup which rust-analyzer)"` to `tests/pty_editor.py`.
 
 ## Rewrite design
 
@@ -101,4 +118,4 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 
 - **Compatibility means workflows and keyboard commands.** Existing Windows DLLs, far2l native modules and LuaMacro scripts require porting or an adapter. The first public extension API is a versioned local process protocol. Familiar F-keys have menu equivalents for terminals that intercept them.
 - **Make expensive features pay for themselves when opened.** Keep panels, file operations and text/hex viewing in the core. Start archive, language and media helpers on demand. A missing helper leaves local file management usable.
-- **Measure responsiveness and memory together.** The proposed release gates include 20% lower warm startup time and 20% lower idle resident memory than far2l on each OS, with a separate input-latency gate during file operations. Include child processes and report feature-on results. All targets await measurements.
+- **Measure responsiveness and memory together.** Farma met the warm startup and idle RSS targets against far2l on macOS and Linux. Copy throughput and syntax-highlighted editor memory missed their targets. [Qualification results](docs/benchmark-gates.md)

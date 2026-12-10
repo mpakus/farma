@@ -146,7 +146,9 @@ def package(args):
             subprocess.run(["codesign", "--force", "--sign", args.sign_identity, binary], check=True)
             subprocess.run(["codesign", "--verify", "--strict", binary], check=True)
             signed = "ad-hoc" if args.sign_identity == "-" else "identity"
-        for source in (ROOT / "README.md", ROOT / "config/farma.toml", *sorted((ROOT / "docs").glob("*.md"))):
+        docs = ROOT / "docs"
+        documents = (*sorted(docs.glob("*.md")), *sorted((docs / "screenshots").glob("*.png")))
+        for source in (ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "config/farma.toml", *documents):
             destination = package_dir / source.relative_to(ROOT)
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)

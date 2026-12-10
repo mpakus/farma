@@ -1,4 +1,6 @@
 /target/
+/dist/*.tar.gz
+/dist/*.tar.gz.sha256
 /Far-Manager/
 .DS_Store
 __pycache__/
