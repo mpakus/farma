@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Classic Far panels, menu bar, clock, dialogs and numbered function keys. File panels show local size and modification time.
+- Working command prompt, command history, Ctrl+O user screen and foreground terminal for interactive programs. F2 opens a configurable user menu.
+- Letter keys now start commands at the panel prompt. Use Shift+F6 to rename, Shift+F5 to create a ZIP, Ctrl+Q for Quick View and F10 to quit.
+
 ## v0.1.0 · 2026-12-09
 
 - Initial release for macOS and Linux on ARM64 and x86-64.

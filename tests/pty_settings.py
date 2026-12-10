@@ -32,9 +32,12 @@ def check_settings(binary, root):
     environment = {"FARMA_HOME": str(home), "FARMA_LSP": "", "FARMA_HIGHLIGHTER": ""}
     with launch(binary, left, right, env=environment) as term:
         term.wait_for("alpha.txt")
-        term.wait_for("c Copy")
+        term.send(F1)
+        term.wait_for("c                      Copy")
+        term.send(ESC)
+        term.wait_for("alpha.txt", absent="Help · Panels")
         term.send(HOME + DOWN + DOWN)
-        term.wait_for(">  alpha.txt")
+        term.wait_selected("alpha.txt")
         # Old F5 must not invoke the reconfigured action.
         term.send(F5 + F1)
         term.wait_for("Help · Panels", absent="Copy selection")
@@ -63,7 +66,7 @@ def check_settings(binary, root):
         term.wait_for("Saved")
         assert source.read_text() == "again edited original text\n"
         term.send(ESC)
-        term.wait_for("F8 Delete", absent="Editor")
+        term.wait_panels(absent="Editor")
 
         term.send(HOME + DOWN + ENTER)
         term.wait_for(saved_marker.name)
@@ -74,7 +77,7 @@ def check_settings(binary, root):
         term.wait_for(saved_marker.name)
         term.wait_for(source.name)
         # Let the initial draw reach the footer before stopping the process.
-        term.wait_for("F8 Delete")
+        term.wait_panels()
         term.process.send_signal(signal.SIGTERM)
 
     saved_marker.unlink()

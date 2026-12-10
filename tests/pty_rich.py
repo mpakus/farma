@@ -20,8 +20,8 @@ BACKSPACE = b"\x7f"
 F8 = b"\x1b[19~"
 TOOL_ENV = {"NO_COLOR": "", "COLORTERM": "truecolor"}
 DIMENSIONS = "16 × 12"
-QUICK_TITLE = "┌ Quick view "
-CREATE_TITLE = "┌Create ZIP"
+QUICK_TITLE = " Quick view "
+NAME_FIELD = "New name"
 HELPERS = ("ffmpeg", "ffprobe", "pdfinfo", "pdftoppm", "pdftotext")
 
 
@@ -199,7 +199,7 @@ def previews(binary, root):
         term.wait_for("ODT second paragraph", absent="Video preview")
         term.send(CTRL_Q)
         term.wait_for("passive-marker", absent=QUICK_TITLE)
-        term.send(b"q")
+        term.send(b"\x1b[21~")
 
     unavailable = {f"FARMA_{name.upper()}": "" for name in HELPERS}
     with launch(binary, left, right, env={**unavailable, "NO_COLOR": "1", "PATH": ""}) as term:
@@ -213,7 +213,7 @@ def previews(binary, root):
         term.wait_for("pdfinfo not installed", absent="▀")
         term.send(HOME + DOWN * 6)
         term.wait_for("ffprobe not installed", absent="▀")
-        term.send(b"q")
+        term.send(b"\x1b[21~")
 
     with launch(binary, left, right, env={**environment, "FARMA_PDFTOPPM": "", "FARMA_FFMPEG": ""}) as term:
         term.wait_for("passive-marker")
@@ -223,7 +223,7 @@ def previews(binary, root):
         term.send(HOME + DOWN * 6)
         term.wait_for("Codec: h264", absent="PDF first page marker")
         term.wait_for("ffmpeg not installed", absent="▀")
-        term.send(b"q")
+        term.send(b"\x1b[21~")
 
 
 def contents(path):
@@ -253,18 +253,18 @@ def zip_writes(binary, root):
 
     with launch(binary, left, right, env=TOOL_ENV) as term:
         term.wait_for("beta.txt")
-        term.send(HOME + DOWN + INSERT + INSERT + b"z")
-        term.wait_for(CREATE_TITLE)
+        term.send(HOME + DOWN + INSERT + INSERT + b"\x1b[15;2~")
+        term.wait_for(NAME_FIELD)
         term.send(b"snapshot.zip" + ENTER)
-        term.wait_for("ZIP finished", absent=CREATE_TITLE)
+        term.wait_for("ZIP finished", absent=NAME_FIELD)
         assert contents(archive) == built
         original = archive.read_bytes()
-        term.send(b"z")
-        term.wait_for(CREATE_TITLE)
+        term.send(b"\x1b[15;2~")
+        term.wait_for(NAME_FIELD)
         term.send(b"snapshot.zip" + ENTER)
-        term.wait_for("ZIP already exists", absent=CREATE_TITLE)
+        term.wait_for("ZIP already exists", absent=NAME_FIELD)
         assert archive.read_bytes() == original
-        term.send(b"q")
+        term.send(b"\x1b[21~")
 
     original_metadata = entry_metadata(archive, "folder/inside.png")
     with launch(binary, left, right, env=TOOL_ENV) as term:
@@ -303,7 +303,7 @@ def zip_writes(binary, root):
         term.send(BACKSPACE + F8)
         term.wait_for("Delete from ZIP")
         term.send(ESC)
-        term.wait_for("folder/", absent="Delete from ZIP")
+        term.wait_for("folder", absent="Delete from ZIP")
         assert contents(archive) == built
         term.send(F8)
         term.wait_for("Delete from ZIP")
@@ -311,7 +311,7 @@ def zip_writes(binary, root):
         term.wait_for("ZIP finished", absent="Delete from ZIP")
         del built["folder/inside.png"]
         assert contents(archive) == built
-        term.send(b"q")
+        term.send(b"\x1b[21~")
 
 
 def tar_remains_read_only(binary, root):
@@ -330,7 +330,7 @@ def tar_remains_read_only(binary, root):
         term.send(DOWN + F8)
         term.wait_for("The archive is read-only.")
         assert path.read_bytes() == before
-        term.send(b"q")
+        term.send(b"\x1b[21~")
 
 
 if __name__ == "__main__":

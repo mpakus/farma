@@ -106,7 +106,7 @@ impl Viewer {
         true
     }
 
-    pub(crate) fn draw(&mut self, frame: &mut Frame<'_>, keys: &str) {
+    pub(crate) fn draw(&mut self, frame: &mut Frame<'_>, keys: &crate::classic::KeyBar) {
         let [body, status, help] = Layout::vertical([
             Constraint::Min(1),
             Constraint::Length(1),
@@ -117,7 +117,10 @@ impl Viewer {
             Mode::Text => "Text",
             Mode::Hex => "Hex",
         };
-        let block = Block::bordered().title(format!(" {mode} viewer  {} ", self.title));
+        let block = Block::bordered()
+            .border_type(ratatui::widgets::BorderType::Double)
+            .style(crate::classic::PANEL)
+            .title(format!(" {mode} viewer  {} ", self.title));
         self.rows = usize::from(block.inner(body).height).clamp(1, MAX_ROWS);
 
         let page = self.page();
@@ -136,8 +139,11 @@ impl Viewer {
             || format!("Byte {} of {}", self.offset, self.length),
             |error| format!("Read failed: {}", safe_text(error)),
         );
-        frame.render_widget(Paragraph::new(status_text), status);
-        frame.render_widget(Paragraph::new(keys), help);
+        frame.render_widget(
+            Paragraph::new(status_text).style(crate::classic::SELECT),
+            status,
+        );
+        keys.draw(frame, help);
     }
 
     fn toggle(&mut self) -> io::Result<()> {

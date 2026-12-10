@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 const MAX_PROFILE_BYTES: u64 = 64 * 1024;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Context {
     Panels,
     Editor,
@@ -33,18 +33,22 @@ const PANELS: &[Action] = &[
     ("parent", "Parent directory", &["Backspace"]),
     ("mark", "Mark", &["Space"]),
     ("mark_advance", "Mark and advance", &["Insert"]),
+    ("user_menu", "User menu", &["F2"]),
+    ("menu", "Menu bar", &["F9"]),
+    ("console", "Show or hide panels", &["Ctrl+O"]),
+    ("history", "Command history", &["Alt+F8"]),
     ("view", "View", &["F3"]),
     ("edit", "Edit", &["F4"]),
     ("copy", "Copy", &["F5"]),
     ("move", "Move", &["F6"]),
-    ("rename", "Rename", &["Shift+F6", "R", "Shift+R"]),
+    ("rename", "Rename", &["Shift+F6"]),
     ("mkdir", "Mkdir", &["F7"]),
     ("delete", "Delete", &["F8"]),
-    ("create_zip", "Create ZIP", &["Shift+F5", "Z", "Shift+Z"]),
-    ("preview", "Quick view", &["Ctrl+Q", "V", "Shift+V"]),
+    ("create_zip", "Create ZIP", &["Shift+F5"]),
+    ("preview", "Quick view", &["Ctrl+Q"]),
     ("previous_page", "Previous PDF page", &["["]),
     ("next_page", "Next PDF page", &["]"]),
-    ("quit", "Quit", &["F10", "Q"]),
+    ("quit", "Quit", &["F10"]),
     ("cancel", "Cancel operation", &["Esc"]),
 ];
 
@@ -330,6 +334,7 @@ type Bindings = BTreeMap<String, KeyNames>;
 struct RawSettings {
     remember_panels: bool,
     quick_view: bool,
+    user_menu: BTreeMap<String, String>,
     panels: Bindings,
     editor: Bindings,
     viewer: Bindings,
@@ -340,6 +345,11 @@ impl Default for RawSettings {
         Self {
             remember_panels: true,
             quick_view: false,
+            user_menu: BTreeMap::from([
+                ("Current directory".to_owned(), "pwd".to_owned()),
+                ("Disk space".to_owned(), "df -h .".to_owned()),
+                ("List all files".to_owned(), "ls -la".to_owned()),
+            ]),
             panels: Bindings::new(),
             editor: Bindings::new(),
             viewer: Bindings::new(),
@@ -351,6 +361,7 @@ pub(crate) struct Settings {
     pub(crate) remember_panels: bool,
     pub(crate) quick_view: bool,
     pub(crate) keymap: Keymap,
+    pub(crate) user_menu: BTreeMap<String, String>,
 }
 
 impl Settings {
@@ -359,6 +370,7 @@ impl Settings {
             remember_panels: raw.remember_panels,
             quick_view: raw.quick_view,
             keymap: Keymap::compile(raw)?,
+            user_menu: raw.user_menu.clone(),
         })
     }
 

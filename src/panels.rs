@@ -1,19 +1,23 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
-use std::os::unix::fs::DirEntryExt;
+use std::os::unix::fs::{DirEntryExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier, Style};
-use ratatui::text::Line;
-use ratatui::widgets::{Block, List, ListItem};
+use ratatui::style::Style;
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, BorderType};
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
 use crate::archive::{self, Archive};
+use crate::classic::{EXEC, FILE, FOLDER, FRAME, HEADER, MARK, PANEL, SELECT, local_time};
 
 struct Entry {
     name: OsString,
@@ -37,6 +41,8 @@ pub(crate) struct Panel {
     cursor: usize,
     top: usize,
     page_size: usize,
+    names_only: bool,
+    visible_details: HashMap<usize, Details>,
 }
 
 struct Mount {
@@ -60,6 +66,8 @@ impl Panel {
             cursor: 0,
             top: 0,
             page_size: 1,
+            names_only: false,
+            visible_details: HashMap::new(),
         }
     }
 
@@ -95,7 +103,9 @@ impl Panel {
     pub(crate) fn mount(&mut self, archive: Archive) {
         let archive = Arc::new(archive);
         let entries = archive_entries(&archive, Path::new(""));
-        let previous = std::mem::replace(self, Self::at(PathBuf::new(), entries));
+        let mut mounted = Self::at(PathBuf::new(), entries);
+        mounted.names_only = self.names_only;
+        let previous = std::mem::replace(self, mounted);
         self.mount = Some(Mount {
             archive,
             previous: Box::new(previous),
@@ -118,6 +128,7 @@ impl Panel {
             .iter()
             .position(|entry| Some(&entry.name) == cursor_name)
             .unwrap_or_else(|| self.cursor.min(entries.len().saturating_sub(1)));
+        self.visible_details.clear();
         self.entries = entries;
         self.marks.clear();
         mount.archive = Arc::clone(archive);
@@ -146,7 +157,9 @@ impl Panel {
         if self.path.as_os_str().is_empty()
             && let Some(mount) = self.mount.take()
         {
+            let names_only = self.names_only;
             *self = *mount.previous;
+            self.names_only = names_only;
             return self.refresh();
         }
         let Some(parent) = self.path.parent() else {
@@ -171,6 +184,7 @@ impl Panel {
             read_directory(&path)?
         };
         self.path = path;
+        self.visible_details.clear();
         self.entries = entries;
         self.cursor = 0;
         self.top = 0;
@@ -196,6 +210,7 @@ impl Panel {
                 .map(|entry| (entry.name.clone(), entry.inode))
                 .collect();
         }
+        self.visible_details.clear();
         self.entries = entries;
         Ok(())
     }
@@ -257,15 +272,27 @@ impl Panel {
             .collect()
     }
 
-    pub(crate) fn draw(&mut self, frame: &mut Frame<'_>, area: Rect, active: bool) {
-        let title_style = if active {
-            Style::default().fg(Color::Cyan)
-        } else {
-            Style::default().fg(Color::Gray)
-        };
-        let title = if let Some(mount) = &self.mount {
+    pub(crate) fn set_full(&mut self, full: bool) {
+        self.names_only = !full;
+    }
+
+    pub(crate) fn select_at(&mut self, area: Rect, y: u16) -> bool {
+        let rows = listing_rows(area);
+        if area.width < 3 || !rows.contains(&y) {
+            return false;
+        }
+        let index = self.top + usize::from(y - rows.start);
+        if index >= self.entries.len() {
+            return false;
+        }
+        self.cursor = index;
+        true
+    }
+
+    fn title(&self) -> String {
+        if let Some(mount) = &self.mount {
             format!(
-                " {}!/{path} [{mode}] ",
+                "{}!/{path} [{mode}]",
                 display_path(mount.archive.path()),
                 path = display_path(&self.path),
                 mode = if mount.archive.is_zip() {
@@ -275,17 +302,23 @@ impl Panel {
                 }
             )
         } else {
-            format!(" {} ", display_path(&self.path))
-        };
-        // Plain borders avoid switching the terminal foreground color on every row.
-        let block = Block::bordered().title(Line::styled(title, title_style));
+            display_path(&self.path)
+        }
+    }
+
+    pub(crate) fn draw(&mut self, frame: &mut Frame<'_>, area: Rect, active: bool) {
+        let block = Block::bordered()
+            .border_type(BorderType::Double)
+            .style(PANEL)
+            .border_style(FRAME);
         let inner = block.inner(area);
         frame.render_widget(block, area);
         if inner.is_empty() {
             return;
         }
-
-        self.page_size = usize::from(inner.height);
+        let columns = columns(inner.width, self.names_only);
+        let rows = listing_rows(area);
+        self.page_size = usize::from(rows.end.saturating_sub(rows.start)).max(1);
         self.top = self
             .top
             .min(self.entries.len().saturating_sub(self.page_size));
@@ -295,43 +328,230 @@ impl Panel {
             self.top = self.cursor + 1 - self.page_size;
         }
 
-        let items = self
-            .entries
-            .iter()
-            .enumerate()
-            .skip(self.top)
-            .take(self.page_size)
-            .map(|(index, entry)| self.row(index, entry, active));
-        frame.render_widget(List::new(items), inner);
+        self.draw_header(frame, area, inner, columns, rows.end, active);
+
+        // Only stat the visible window. A directory with millions of entries costs no extra stats.
+        let visible = self.top..self.top + self.page_size;
+        self.visible_details
+            .retain(|index, _| visible.contains(index));
+        for (y, index) in rows.clone().zip(self.top..self.entries.len()) {
+            let entry = &self.entries[index];
+            let marked = self.is_marked(entry);
+            let details = self.visible_details.entry(index).or_insert_with(|| {
+                let metadata = self
+                    .mount
+                    .is_none()
+                    .then(|| fs::symlink_metadata(self.path.join(&entry.name)).ok())
+                    .flatten();
+                Details::new(entry.kind, metadata.as_ref())
+            });
+            let selected = active && index == self.cursor;
+            let style = match (selected, marked) {
+                (true, true) => Style {
+                    fg: MARK.fg,
+                    ..SELECT
+                },
+                (true, false) => SELECT,
+                (false, true) => MARK,
+                (false, false) => details.style,
+            };
+            let name = display_name(&entry.name);
+            let clipped = name.width() > usize::from(columns[0]);
+            let values = [name.as_str(), &details.size, &details.date, &details.time];
+            frame
+                .buffer_mut()
+                .set_style(Rect::new(inner.x, y, inner.width, 1), style);
+            let mut x = inner.x;
+            for (col, (&width, text)) in columns.iter().zip(values).enumerate() {
+                if width == 0 {
+                    continue;
+                }
+                if col > 0 {
+                    frame.buffer_mut()[(x, y)].set_style(if selected { SELECT } else { FRAME });
+                    x += 1;
+                }
+                let text = Line::styled(text, style);
+                let text = match col {
+                    0 => text,
+                    1 if matches!(entry.kind, EntryKind::Directory | EntryKind::Parent) => {
+                        text.centered()
+                    }
+                    _ => text.right_aligned(),
+                };
+                frame.render_widget(text, Rect::new(x, y, width, 1));
+                x += width;
+            }
+            if clipped {
+                frame.buffer_mut()[(inner.x + columns[0], y)]
+                    .set_symbol("}")
+                    .set_style(if selected { SELECT } else { FRAME });
+            }
+        }
+        if area.height >= 6 {
+            self.draw_status(frame, area, columns);
+        }
     }
 
-    fn row(&self, index: usize, entry: &Entry, active: bool) -> ListItem<'static> {
-        let marked = self.is_marked(entry);
-        let color = match entry.kind {
-            _ if marked => Color::Yellow,
-            EntryKind::Directory | EntryKind::Parent => Color::Cyan,
-            EntryKind::Symlink => Color::LightMagenta,
-            EntryKind::Other => Color::Reset,
-        };
-        let mut style = Style::default().fg(color);
-        let on_cursor = index == self.cursor;
-        if on_cursor {
-            style = style.add_modifier(if active {
-                Modifier::REVERSED
-            } else {
-                Modifier::UNDERLINED
-            });
+    fn draw_header(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        inner: Rect,
+        columns: [u16; 4],
+        rows_end: u16,
+        active: bool,
+    ) {
+        let mut x = inner.x;
+        for (width, label) in columns
+            .iter()
+            .copied()
+            .zip(["Name", "Size", "Date", "Time"])
+        {
+            if width == 0 {
+                continue;
+            }
+            if x > inner.x {
+                let buf = frame.buffer_mut();
+                buf[(x, area.y)].set_symbol("╤").set_style(FRAME);
+                for y in inner.y..rows_end {
+                    buf[(x, y)].set_symbol("│").set_style(FRAME);
+                }
+                x += 1;
+            }
+            frame.render_widget(
+                Line::styled(label, HEADER).centered(),
+                Rect::new(x, inner.y, width, 1),
+            );
+            x += width;
         }
-        let cursor = if on_cursor && active { '>' } else { ' ' };
-        let mark = if marked { '*' } else { ' ' };
-        let suffix = if entry.kind == EntryKind::Directory {
-            "/"
-        } else {
-            ""
-        };
-        let name = display_name(&entry.name);
-        ListItem::new(format!("{cursor}{mark} {name}{suffix}")).style(style)
+        let title = self.title();
+        let title = tail(&title, usize::from(inner.width.saturating_sub(2)));
+        frame.render_widget(
+            Line::from(Span::styled(
+                format!(" {title} "),
+                if active { SELECT } else { FRAME },
+            ))
+            .centered(),
+            Rect::new(inner.x, area.y, inner.width, 1),
+        );
     }
+
+    fn draw_status(&self, frame: &mut Frame<'_>, area: Rect, columns: [u16; 4]) {
+        let y = area.bottom() - 3;
+        let buf = frame.buffer_mut();
+        for x in area.x..area.right() {
+            let symbol = if x == area.x {
+                "╟"
+            } else if x == area.right() - 1 {
+                "╢"
+            } else {
+                "─"
+            };
+            buf[(x, y)].set_symbol(symbol).set_style(FRAME);
+        }
+        let mut x = area.x + 1;
+        for &width in columns.iter().take_while(|&&width| width > 0) {
+            if x != area.x + 1 {
+                buf[(x, y)].set_symbol("┴");
+                x += 1;
+            }
+            x += width;
+        }
+        let row = Rect::new(area.x + 1, y, area.width - 2, 1);
+        if !self.marks.is_empty() {
+            let summary = format!(" {} selected ", self.marks.len());
+            frame.render_widget(Line::from(Span::styled(summary, MARK)).centered(), row);
+        }
+        if let Some(entry) = self.entries.get(self.cursor) {
+            let name = display_name(&entry.name);
+            frame.render_widget(
+                Line::styled(name, FILE),
+                Rect::new(row.x, y + 1, row.width, 1),
+            );
+        }
+    }
+}
+
+fn listing_rows(area: Rect) -> std::ops::Range<u16> {
+    let bottom = if area.height >= 6 { 3 } else { 1 };
+    area.y.saturating_add(2)..area.bottom().saturating_sub(bottom)
+}
+
+fn columns(width: u16, names_only: bool) -> [u16; 4] {
+    match width {
+        _ if names_only => [width, 0, 0, 0],
+        32.. => [width - 22, 6, 8, 5],
+        24.. => [width - 16, 6, 8, 0],
+        15.. => [width - 7, 6, 0, 0],
+        _ => [width, 0, 0, 0],
+    }
+}
+
+// Keep the directory at the end of long titles visible, including wide and combined characters.
+fn tail(text: &str, width: usize) -> Cow<'_, str> {
+    if text.width() <= width {
+        return Cow::Borrowed(text);
+    }
+    if width == 0 {
+        return Cow::Borrowed("");
+    }
+    let mut start = text.len();
+    let mut remaining = width - 1;
+    for (at, grapheme) in text.grapheme_indices(true).rev() {
+        let Some(left) = remaining.checked_sub(grapheme.width()) else {
+            break;
+        };
+        remaining = left;
+        start = at;
+    }
+    Cow::Owned(format!("…{}", &text[start..]))
+}
+
+struct Details {
+    style: Style,
+    size: String,
+    date: String,
+    time: String,
+}
+
+impl Details {
+    fn new(kind: EntryKind, metadata: Option<&fs::Metadata>) -> Self {
+        let executable =
+            metadata.is_some_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+        let style = match kind {
+            EntryKind::Directory | EntryKind::Parent => FOLDER,
+            EntryKind::Other if executable => EXEC,
+            _ => FILE,
+        };
+        let size = match kind {
+            EntryKind::Parent => "Up".into(),
+            EntryKind::Directory => "Folder".into(),
+            _ => metadata.map_or_else(String::new, |m| panel_size(m.len())),
+        };
+        let (date, time) = metadata
+            .and_then(|m| m.modified().ok())
+            .and_then(local_time)
+            .unwrap_or_default();
+        Self {
+            style,
+            size,
+            date,
+            time,
+        }
+    }
+}
+
+fn panel_size(mut bytes: u64) -> String {
+    if bytes <= 999_999 {
+        return bytes.to_string();
+    }
+    for unit in ["K", "M", "G", "T", "P", "E"] {
+        bytes /= 1024;
+        if bytes <= 9999 {
+            return format!("{bytes} {unit}");
+        }
+    }
+    unreachable!("a u64 fits in exabytes")
 }
 
 fn read_directory(path: &Path) -> io::Result<Vec<Entry>> {
@@ -432,6 +652,61 @@ fn display_name(name: &OsStr) -> String {
 mod tests {
     use super::*;
     use std::os::unix::ffi::OsStringExt;
+
+    #[test]
+    fn full_panel_matches_classic_geometry_and_only_stats_visible_entries() {
+        use ratatui::{Terminal, backend::TestBackend};
+        let directory = tempfile::tempdir().unwrap();
+        for i in 0..25 {
+            fs::write(directory.path().join(format!("file-{i:02}")), b"hello").unwrap();
+        }
+        let mut panel = Panel::new(directory.path().into()).unwrap();
+        let mut term = Terminal::new(TestBackend::new(40, 22)).unwrap();
+        let area = Rect::new(0, 0, 40, 22);
+        term.draw(|f| panel.draw(f, area, true)).unwrap();
+        let buf = term.backend().buffer();
+        assert_eq!(buf[(0, 0)].symbol(), "╔");
+        for x in [17, 24, 33] {
+            assert_eq!(buf[(x, 1)].symbol(), "│");
+            assert_eq!(Some(buf[(x, 2)].bg), SELECT.bg);
+            assert_eq!(buf[(x, 19)].symbol(), "┴");
+        }
+        assert_eq!(buf[(1, 20)].symbol(), ".");
+        assert_eq!(buf[(23, 3)].symbol(), "5");
+        assert_eq!(panel.visible_details.len(), 17);
+        assert!(!panel.select_at(area, 1));
+        assert!(panel.select_at(area, 3));
+        assert_eq!(
+            panel.sources(),
+            [directory.path().canonicalize().unwrap().join("file-00")]
+        );
+        panel.end();
+        term.draw(|f| panel.draw(f, area, true)).unwrap();
+        assert_eq!(panel.visible_details.len(), 17);
+        assert!(!panel.visible_details.contains_key(&0));
+        panel.set_full(false);
+        term.draw(|f| panel.draw(f, area, false)).unwrap();
+        assert_eq!(term.backend().buffer()[(17, 1)].symbol(), " ");
+        panel.refresh().unwrap();
+        assert!(panel.visible_details.is_empty());
+    }
+
+    #[test]
+    fn sizes_and_titles_fit_their_cells() {
+        for width in 1..150 {
+            let cols = columns(width, false);
+            let used = cols.iter().copied().filter(|n| *n > 0).collect::<Vec<_>>();
+            assert_eq!(
+                usize::from(used.iter().sum::<u16>()) + used.len() - 1,
+                usize::from(width)
+            );
+        }
+        assert_eq!(panel_size(999_999), "999999");
+        assert_eq!(panel_size(1_048_576), "1024 K");
+        assert!(panel_size(u64::MAX).len() <= 6);
+        assert_eq!(tail("/some/long/測試", 6), "…/測試");
+        assert_eq!(tail("wide", 0), "");
+    }
 
     #[test]
     fn marked_entries_override_the_cursor_and_survive_refresh() {

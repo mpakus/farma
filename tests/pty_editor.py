@@ -67,8 +67,8 @@ def files(binary, root):
             b"value = al\r\n", b"value = renamed\r\n"
         )
         term.send(ESC)
-        term.wait_for("F8 Delete", absent="Editor")
-        term.send(b"q")
+        term.wait_panels(absent="Editor")
+        term.send(b"\x1b[21~")
 
     with launch(binary, left, right, env=clean_env) as term:
         open_editor(term, path.name)
@@ -87,8 +87,8 @@ def files(binary, root):
         term.send(F10)
         term.wait_for("Unsaved changes")
         term.send(b"n")
-        term.wait_for("F8 Delete", absent="Editor")
-        term.send(b"q")
+        term.wait_panels(absent="Editor")
+        term.send(b"\x1b[21~")
 
 
 def highlighter(binary, root):
@@ -110,8 +110,8 @@ def highlighter(binary, root):
         term.wait_for("External highlighter")
         assert marker.read_text() == "highlight response sent"
         term.send(ESC)
-        term.wait_for("F8 Delete", absent="Editor")
-        term.send(b"q")
+        term.wait_panels(absent="Editor")
+        term.send(b"\x1b[21~")
 
 
 def failed_plugin(binary, root):
@@ -134,8 +134,8 @@ def failed_plugin(binary, root):
         term.wait_for("Saved")
         assert source.read_text() == "let candle = 1;\nlet value = candle\n"
         term.send(ESC)
-        term.wait_for("F8 Delete", absent="Editor")
-        term.send(b"q")
+        term.wait_panels(absent="Editor")
+        term.send(b"\x1b[21~")
 
 
 def language_server(binary, root, server):
@@ -162,8 +162,8 @@ def language_server(binary, root, server):
             "item.unique_language_f", "item.unique_language_field"
         )
         term.send(ESC)
-        term.wait_for("F8 Delete", absent="Editor")
-        term.send(b"q")
+        term.wait_panels(absent="Editor")
+        term.send(b"\x1b[21~")
 
 
 if __name__ == "__main__":

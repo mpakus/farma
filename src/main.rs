@@ -1,5 +1,8 @@
 mod archive;
+mod classic;
+mod console;
 mod copy;
+mod dialog_ui;
 mod document;
 mod editor;
 mod editor_plugins;
@@ -22,14 +25,15 @@ use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel};
 use std::time::Duration;
 
 use crossterm::event::{
-    DisableBracketedPaste, EnableBracketedPaste, Event, EventStream, KeyCode, KeyEvent,
-    KeyEventKind, KeyModifiers,
+    DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event,
+    EventStream, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent,
+    MouseEventKind,
 };
 use crossterm::execute;
 use futures_util::StreamExt;
-use ratatui::layout::{Constraint, Layout};
+use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::prelude::Frame;
-use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
+use ratatui::widgets::Paragraph;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::task::{JoinHandle, spawn_blocking};
 use tokio::time::{Instant, sleep_until};
@@ -102,6 +106,7 @@ enum Dialog {
         archive: Option<Arc<Archive>>,
         sources: Vec<PathBuf>,
         destination: PathBuf,
+        draft: Option<String>,
     },
     Name {
         action: NamedAction,
@@ -133,13 +138,17 @@ struct BracketedPaste;
 
 impl Drop for BracketedPaste {
     fn drop(&mut self) {
-        let _ = execute!(io::stdout(), DisableBracketedPaste);
+        let _ = execute!(io::stdout(), DisableBracketedPaste, DisableMouseCapture);
     }
 }
 
 struct App {
     profile: Profile,
     footers: Footers,
+    menu: Option<classic::Menu>,
+    console: console::Console,
+    console_panel: usize,
+    dialog_state: dialog_ui::State,
     help: Option<Help>,
     panels: [Panel; 2],
     active: usize,
@@ -154,49 +163,34 @@ struct App {
 }
 
 struct Footers {
-    panels: String,
-    preview: String,
-    editor: String,
-    viewer: String,
+    panels: classic::KeyBar,
+    editor: classic::KeyBar,
+    viewer: classic::KeyBar,
 }
 
 impl Footers {
-    fn new(keymap: &Keymap) -> Self {
+    fn new(map: &Keymap) -> Self {
         Self {
-            panels: help::footer(
-                keymap,
-                Context::Panels,
-                &[
-                    "view",
-                    "edit",
-                    "copy",
-                    "move",
-                    "mkdir",
-                    "delete",
-                    "quit",
-                    "preview",
-                    "create_zip",
-                ],
-            ),
-            preview: help::footer(
-                keymap,
-                Context::Panels,
-                &["preview", "previous_page", "next_page", "view", "copy"],
-            ),
-            editor: help::footer(
-                keymap,
-                Context::Editor,
-                &[
-                    "save", "save_as", "undo", "redo", "find", "replace", "complete", "close",
-                ],
-            ),
-            viewer: help::footer(
-                keymap,
-                Context::Viewer,
-                &["up", "down", "page_up", "page_down", "toggle_mode", "close"],
-            ),
+            panels: classic::KeyBar::new(Context::Panels, map),
+            editor: classic::KeyBar::new(Context::Editor, map),
+            viewer: classic::KeyBar::new(Context::Viewer, map),
         }
     }
+}
+
+fn panel_layout(area: Rect, status: u16) -> [Rect; 5] {
+    Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Min(0),
+        Constraint::Length(status),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .areas(area)
+}
+
+fn split_panels(body: Rect) -> [Rect; 2] {
+    Layout::horizontal([Constraint::Ratio(1, 2), Constraint::Ratio(1, 2)]).areas(body)
 }
 
 impl App {
@@ -214,19 +208,18 @@ impl App {
     }
 
     fn draw_panels(&mut self, frame: &mut Frame) {
-        let [body, status, keys] = Layout::vertical([
-            Constraint::Min(1),
-            Constraint::Length(2),
-            Constraint::Length(1),
-        ])
-        .areas(frame.area());
-        let panels: [_; 2] =
-            Layout::horizontal([Constraint::Ratio(1, 2), Constraint::Ratio(1, 2)]).areas(body);
-        for (index, (panel, area)) in self.panels.iter_mut().zip(panels).enumerate() {
-            if self.quick_view.enabled && index != self.active {
-                self.quick_view.draw(frame, area);
-            } else {
-                panel.draw(frame, area, index == self.active);
+        let [top, body, status, prompt, keys] = panel_layout(frame.area(), self.status_height());
+        classic::top(frame, top, self.menu.as_ref().map(|m| m.group));
+        if self.console.visible {
+            self.console.draw_output(frame, body);
+        } else {
+            for (index, (panel, area)) in self.panels.iter_mut().zip(split_panels(body)).enumerate()
+            {
+                if self.quick_view.enabled && index != self.active {
+                    self.quick_view.draw(frame, area);
+                } else {
+                    panel.draw(frame, area, index == self.active);
+                }
             }
         }
         let status_text = self.job.as_ref().map_or_else(
@@ -245,122 +238,58 @@ impl App {
                 }
             },
         );
-        frame.render_widget(
-            Paragraph::new(status_text).wrap(Wrap { trim: false }),
-            status,
+        frame.render_widget(Paragraph::new(status_text).style(classic::COMMAND), status);
+        let history_button = Rect::new(
+            prompt.right().saturating_sub(1),
+            prompt.y,
+            prompt.width.min(1),
+            prompt.height,
         );
-        let help = if self.quick_view.enabled {
-            &self.footers.preview
-        } else {
-            &self.footers.panels
-        };
-        frame.render_widget(Paragraph::new(help.as_str()), keys);
+        frame.render_widget(Paragraph::new("↑").style(classic::COMMAND), history_button);
+        self.console.draw_prompt(
+            frame,
+            Rect::new(
+                prompt.x,
+                prompt.y,
+                prompt.width.saturating_sub(1),
+                prompt.height,
+            ),
+            self.panels[self.active].last_local_directory(),
+            self.dialog.is_none() && self.menu.is_none() && self.help.is_none(),
+        );
+        self.footers.panels.draw(frame, keys);
+        if let Some(menu) = &self.menu {
+            menu.draw(frame);
+        }
         self.draw_dialog(frame);
     }
 
-    fn draw_dialog(&self, frame: &mut Frame) {
-        let (title, text) = match &self.dialog {
-            Some(Dialog::Transfer {
-                operation,
-                sources,
-                destination,
-                ..
-            }) => (
-                if matches!(operation, Operation::Move) {
-                    "Move selection"
-                } else {
-                    "Copy selection"
-                },
-                format!(
-                    "{action} {} item(s) to {}\n\nEnter {action}   Esc Back{}",
-                    sources.len(),
-                    display_path(destination),
-                    if matches!(operation, Operation::Move) && sources.len() == 1 {
-                        "   R Rename in place"
-                    } else {
-                        ""
-                    },
-                    action = operation.label()
-                ),
-            ),
-            Some(Dialog::Name { action, input }) => (
-                match action {
-                    NamedAction::Rename { .. } => "Rename selection",
-                    NamedAction::Directory(_) => "Create directory",
-                    NamedAction::CreateZip { .. } => "Create ZIP",
-                },
-                format!(
-                    "New name\n{}_\n\nEnter Confirm   Esc Back",
-                    display_path(input.as_ref())
-                ),
-            ),
-            Some(Dialog::Delete(sources)) => (
-                "Permanently delete",
-                format!(
-                    "Delete {} item(s), including directory contents?\n{}\n\nY Delete   Esc Back",
-                    sources.len(),
-                    display_path(&sources[0])
-                ),
-            ),
-            Some(Dialog::Zip { archive, change }) => match change {
-                Change::Add {
-                    sources, directory, ..
-                } => (
-                    "Update ZIP",
-                    format!(
-                        "Add {} item(s) to {}!/{}\nMatching files will be replaced.\n\nEnter Update   Esc Back",
-                        sources.len(),
-                        display_path(archive.path()),
-                        display_path(directory)
-                    ),
-                ),
-                Change::Delete { members, .. } => (
-                    "Delete from ZIP",
-                    format!(
-                        "Permanently remove {} item(s) from {}?\n\nY Delete   Esc Back",
-                        members.len(),
-                        display_path(archive.path())
-                    ),
-                ),
-                Change::Create { .. } => return,
-            },
-            Some(Dialog::Collision { target, .. }) => (
-                "Destination exists",
-                format!(
-                    "{}\n\nO {}   S Skip   Esc Cancel",
-                    display_path(target),
-                    if matches!(self.job, Some((Operation::Move, _))) {
-                        "Replace"
-                    } else {
-                        "Replace/merge"
-                    }
-                ),
-            ),
-            None => return,
-        };
-        let [_, row, _] = Layout::vertical([
-            Constraint::Fill(1),
-            Constraint::Length(8),
-            Constraint::Fill(1),
-        ])
-        .areas(frame.area());
-        let [_, area, _] = Layout::horizontal([
-            Constraint::Fill(1),
-            Constraint::Length(70),
-            Constraint::Fill(1),
-        ])
-        .areas(row);
-        frame.render_widget(Clear, area);
-        frame.render_widget(
-            Paragraph::new(text)
-                .wrap(Wrap { trim: false })
-                .block(Block::bordered().title(title)),
-            area,
-        );
+    fn status_height(&self) -> u16 {
+        if self.job.is_some() {
+            1
+        } else {
+            u16::try_from(self.status.lines().take(2).count()).expect("two status rows")
+        }
+    }
+
+    fn draw_dialog(&mut self, frame: &mut Frame) {
+        if let Some(dialog) = &self.dialog {
+            dialog.draw(frame, &mut self.dialog_state);
+        }
     }
 
     fn key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
+            return true;
+        }
+        if control_c(key)
+            && self.context() == Context::Panels
+            && self.dialog.is_none()
+            && (self.console.running() || self.console.visible || self.console.editing())
+            && self
+                .console
+                .key(key, self.panels[self.active].last_local_directory())
+        {
             return true;
         }
         if control_c(key) {
@@ -386,7 +315,31 @@ impl App {
                 .as_ref()
                 .is_some_and(|editor| editor.has_prompt());
         if fixed_keys {
+            let key = if key.code == KeyCode::F(10) {
+                KeyCode::Esc.into()
+            } else {
+                key
+            };
             return self.dispatch(key);
+        }
+        if context == Context::Panels
+            && key.modifiers == KeyModifiers::ALT
+            && let KeyCode::Char(ch) = key.code
+            && let Some(group) = classic::GROUPS
+                .iter()
+                .position(|label| label.starts_with(ch.to_ascii_uppercase()))
+        {
+            self.open_menu(group);
+            return true;
+        }
+        if self.menu.is_some() {
+            return self.menu_key(key);
+        }
+        if context == Context::Panels
+            && (self.console.visible || self.console.editing())
+            && self.console_key(key)
+        {
+            return true;
         }
         if help::shortcut(key, context) {
             self.help = Some(Help::new(context, &self.profile.settings.keymap));
@@ -431,9 +384,6 @@ impl App {
             }
             return true;
         }
-        if key.code == KeyCode::Char('q') && key.modifiers.is_empty() && self.dialog.is_none() {
-            return false;
-        }
         if let Some(opening) = &self.opening {
             if key.code == KeyCode::Esc {
                 opening.cancel.store(true, Relaxed);
@@ -445,8 +395,48 @@ impl App {
             self.dialog_key(key);
             return true;
         }
+        self.dispatch_panel(key);
+        true
+    }
+
+    fn dispatch_panel(&mut self, key: KeyEvent) {
+        match (key.code, key.modifiers) {
+            (KeyCode::F(9), _) => {
+                self.open_menu(if self.active == 0 { 0 } else { 4 });
+                return;
+            }
+            (KeyCode::F(8), KeyModifiers::ALT) => {
+                self.menu = Some(classic::Menu::history(self.console.commands()));
+                return;
+            }
+            (KeyCode::F(2), _) => {
+                self.open_menu(classic::USER);
+                return;
+            }
+            (KeyCode::Char('o'), KeyModifiers::CONTROL) => {
+                self.console.visible = !self.console.visible;
+                return;
+            }
+            (KeyCode::F(3..=8), _) | (KeyCode::Char('q'), KeyModifiers::CONTROL) => {
+                self.console.visible = false;
+            }
+            _ if self.console.visible => return,
+            _ => {}
+        }
+        if matches!(
+            key.code,
+            KeyCode::Up
+                | KeyCode::Down
+                | KeyCode::Tab
+                | KeyCode::Home
+                | KeyCode::End
+                | KeyCode::Enter
+                | KeyCode::Backspace
+        ) {
+            self.status.clear();
+        }
         if self.preview_key(key) {
-            return true;
+            return;
         }
 
         match key.code {
@@ -487,12 +477,195 @@ impl App {
                 self.rename();
             }
             KeyCode::F(6) if self.job.is_none() => self.transfer(Operation::Move),
-            KeyCode::Char('r' | 'R') if self.job.is_none() => self.rename(),
-            KeyCode::Char('z' | 'Z') if self.job.is_none() => self.create_zip(),
             KeyCode::F(7) if self.job.is_none() => self.make_directory(),
             KeyCode::F(8) if self.job.is_none() => self.delete(),
-            KeyCode::Esc => self.cancel_job(),
+            KeyCode::Esc => {
+                self.cancel_job();
+                if self.job.is_none() {
+                    self.status.clear();
+                }
+            }
+            _ => {
+                self.console_key(key);
+            }
+        }
+    }
+
+    fn console_key(&mut self, key: KeyEvent) -> bool {
+        let running = self.console.running();
+        let consumed = self
+            .console
+            .key(key, self.panels[self.active].last_local_directory());
+        if consumed {
+            self.status.clear();
+        }
+        if !running && self.console.running() {
+            self.console_panel = self.active;
+        }
+        consumed
+    }
+
+    fn open_menu(&mut self, group: usize) {
+        self.menu = Some(classic::Menu::new(
+            group,
+            &self.profile.settings.keymap,
+            self.profile.settings.user_menu.keys().cloned(),
+        ));
+    }
+
+    fn menu_key(&mut self, key: KeyEvent) -> bool {
+        let menu = self.menu.as_mut().expect("open menu");
+        let group = menu.group;
+        match key.code {
+            KeyCode::Esc | KeyCode::F(9 | 10) => self.menu = None,
+            KeyCode::Left | KeyCode::Right if group < classic::USER => {
+                let delta = if key.code == KeyCode::Left { 4 } else { 1 };
+                self.open_menu((group + delta) % 5);
+            }
+            KeyCode::Up | KeyCode::Down => menu.step(key.code == KeyCode::Down),
+            KeyCode::Home => menu.row = 0,
+            KeyCode::End => menu.last(),
+            KeyCode::Char(ch) if key.modifiers.is_empty() => menu.jump(ch),
+            KeyCode::Enter => return self.choose_menu(),
             _ => {}
+        }
+        true
+    }
+
+    fn choose_menu(&mut self) -> bool {
+        use classic::Command;
+        let Some(menu) = self.menu.take() else {
+            return true;
+        };
+        let side = usize::from(menu.group == 4);
+        match menu.command() {
+            Some(Command::Binding(id)) => {
+                let event = self
+                    .profile
+                    .settings
+                    .keymap
+                    .actions(Context::Panels)
+                    .find(|b| b.id == id)
+                    .map(|b| b.event);
+                if let Some(key) = event {
+                    return self.dispatch(key);
+                }
+            }
+            Some(Command::Help) => {
+                self.help = Some(Help::new(Context::Panels, &self.profile.settings.keymap));
+            }
+            Some(Command::Panel(full)) => {
+                self.console.visible = false;
+                self.quick_view.enabled = false;
+                self.active = side;
+                self.panels[side].set_full(full);
+            }
+            Some(Command::QuickView) => {
+                self.console.visible = false;
+                self.active = side ^ 1;
+                self.quick_view.enabled = true;
+            }
+            Some(Command::Refresh) => {
+                if menu.group == 0 || menu.group == 4 {
+                    let result = self.panels[side].refresh();
+                    self.navigation_result(result);
+                } else if let Some(error) = self.refresh_panels() {
+                    self.navigation_result(Err(error));
+                }
+                self.quick_view.invalidate();
+            }
+            Some(Command::Shell) => self
+                .console
+                .request_foreground_shell(self.panels[self.active].last_local_directory()),
+            Some(Command::RunLine) => self
+                .console
+                .request_foreground_command(self.panels[self.active].last_local_directory()),
+            Some(Command::Swap) => {
+                self.panels.swap(0, 1);
+                self.active ^= 1;
+                self.console_panel ^= 1;
+            }
+            Some(Command::Recall(index)) => self.console.recall(index),
+            Some(Command::User(index)) => {
+                if !self.console.running()
+                    && let Some(command) = self.profile.settings.user_menu.values().nth(index)
+                {
+                    self.console_panel = self.active;
+                    self.console.submit(
+                        command.clone(),
+                        self.panels[self.active].last_local_directory(),
+                    );
+                }
+            }
+            None => {}
+        }
+        true
+    }
+
+    fn mouse(&mut self, event: MouseEvent, screen: Rect) -> bool {
+        let MouseEventKind::Down(MouseButton::Left) = event.kind else {
+            return true;
+        };
+        let point = (event.column, event.row).into();
+        if let Some(help) = &mut self.help {
+            if let MenuAction::Run(key) = help.click(point) {
+                self.help = None;
+                return self.dispatch(key);
+            }
+            return true;
+        }
+        if let Some(dialog) = &self.dialog {
+            if self.dialog_state.click(point, dialog.field()) {
+                self.dialog_key(KeyCode::Enter.into());
+            }
+            return true;
+        }
+        if let Some(editor) = &mut self.editor
+            && editor.has_prompt()
+        {
+            if !editor.click_prompt(point) {
+                self.close_editor();
+            }
+            return true;
+        }
+        if self.opening.is_some() {
+            return true;
+        }
+        let [top, body, _, prompt, keys] = panel_layout(screen, self.status_height());
+        if self.context() == Context::Panels && event.row == top.y {
+            if let Some(group) = classic::group_at(top, event.column) {
+                self.open_menu(group);
+            }
+        } else if let Some(menu) = &mut self.menu {
+            if menu.point(screen, event.column, event.row) {
+                return self.choose_menu();
+            }
+            self.menu = None;
+        } else if self.context() == Context::Panels
+            && event.row == prompt.y
+            && event.column + 1 == prompt.right()
+        {
+            self.menu = Some(classic::Menu::history(self.console.commands()));
+        } else if event.row == keys.y {
+            if let Some(i) = classic::key_cells(keys)
+                .position(|r| event.column >= r.x && event.column < r.right())
+            {
+                return self.key(KeyEvent::new(
+                    KeyCode::F(u8::try_from(i + 1).expect("ten keys")),
+                    KeyModifiers::NONE,
+                ));
+            }
+        } else if self.context() == Context::Panels
+            && !self.console.visible
+            && event.row >= body.y
+            && event.row < body.bottom()
+        {
+            let panels = split_panels(body);
+            let side = usize::from(event.column >= panels[1].x);
+            if !self.quick_view.enabled || side == self.active {
+                self.active = side;
+                self.panels[side].select_at(panels[side], event.row);
+            }
         }
         true
     }
@@ -500,13 +673,6 @@ impl App {
     fn preview_key(&mut self, key: KeyEvent) -> bool {
         match key.code {
             KeyCode::Char('q' | 'Q') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.quick_view.toggle();
-            }
-            KeyCode::Char('v' | 'V')
-                if !key
-                    .modifiers
-                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
-            {
                 self.quick_view.toggle();
             }
             KeyCode::Char('[' | ']') if self.quick_view.enabled => {
@@ -647,6 +813,7 @@ impl App {
             archive,
             sources,
             destination: destination.to_path_buf(),
+            draft: None,
         });
     }
 
@@ -738,9 +905,25 @@ impl App {
     }
 
     fn dialog_key(&mut self, key: KeyEvent) {
-        let Some(dialog) = self.dialog.take() else {
+        let Some(mut dialog) = self.dialog.take() else {
             return;
         };
+        let mut state = std::mem::take(&mut self.dialog_state);
+        let controls = dialog.controls();
+        let Some(key) = state.key(controls, key) else {
+            self.dialog_state = state;
+            self.dialog = Some(dialog);
+            return;
+        };
+        if controls.field
+            && state.focus(controls) == 0
+            && !matches!(key.code, KeyCode::Enter | KeyCode::Esc)
+        {
+            dialog.edit(&mut state, key);
+            self.dialog_state = state;
+            self.dialog = Some(dialog);
+            return;
+        }
         match dialog {
             Dialog::Transfer {
                 operation: Operation::Move,
@@ -754,7 +937,16 @@ impl App {
                 archive,
                 sources,
                 destination,
+                draft,
             } if matches!(key.code, KeyCode::Enter | KeyCode::Char('y' | 'Y')) => {
+                let destination = match draft {
+                    Some(input) if input.is_empty() => {
+                        self.status = "Enter a destination directory.".into();
+                        return;
+                    }
+                    Some(input) => self.panels[self.active].last_local_directory().join(input),
+                    None => destination,
+                };
                 let job = match (operation, archive) {
                     (Operation::Move, _) => copy::start_move(sources, destination, None),
                     (_, Some(archive)) => copy::start_prepared(destination, move |cancel| {
@@ -797,31 +989,15 @@ impl App {
                 let _ = respond.send(Decision::Cancel);
             }
             _ if key.code == KeyCode::Esc => {}
-            Dialog::Name { action, mut input } => {
-                if key.code == KeyCode::Enter {
-                    self.apply_name(action, input);
-                } else {
-                    match key.code {
-                        KeyCode::Backspace => {
-                            input.pop();
-                        }
-                        KeyCode::Char(ch)
-                            if input.len() < 1024
-                                && !ch.is_control()
-                                && !key
-                                    .modifiers
-                                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
-                        {
-                            input.push(ch);
-                        }
-                        _ => {}
-                    }
-                    self.dialog = Some(Dialog::Name { action, input });
-                }
+            Dialog::Name { action, input } if key.code == KeyCode::Enter => {
+                self.apply_name(action, input);
             }
             Dialog::Transfer { .. } | Dialog::Delete(_) | Dialog::Zip { .. }
                 if matches!(key.code, KeyCode::Char('n' | 'N')) => {}
-            other => self.dialog = Some(other),
+            other => {
+                self.dialog_state = state;
+                self.dialog = Some(other);
+            }
         }
     }
 
@@ -928,6 +1104,7 @@ impl App {
     }
 
     fn finish_job(&mut self, report: Option<Report>) {
+        self.dialog_state = dialog_ui::State::default();
         self.dialog = None;
         let Some((operation, job)) = self.job.take() else {
             return;
@@ -1027,7 +1204,24 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
     let mut interrupt = signal(SignalKind::interrupt())?;
     let mut next_progress = Instant::now() + JOB_REFRESH;
     loop {
+        if let Some(launch) = app.console.foreground.take() {
+            drop(input);
+            let result = launch.run(terminal).await;
+            input = EventStream::new();
+            match result {
+                Err(error) => {
+                    app.status = format!("Terminal shell: {}", status_line(&error.to_string()));
+                }
+                Ok(status) if !status.success() => app.status = format!("Shell {status}"),
+                Ok(_) => app.status.clear(),
+            }
+            if let Some(error) = app.refresh_panels() {
+                app.navigation_result(Err(error));
+            }
+            app.quick_view.invalidate();
+        }
         if app.quick_view.enabled
+            && !app.console.visible
             && app.editor.is_none()
             && app.viewer.is_none()
             && app.opening.is_none()
@@ -1038,28 +1232,51 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
         }
         app.quick_view.tick();
         terminal.draw(|frame| app.draw(frame))?;
+        let elapsed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis();
+        let clock_wait = Duration::from_millis(60_000 - (elapsed % 60_000) as u64);
         tokio::select! {
+            () = tokio::time::sleep(clock_wait) => {},
             event = input.next() => match event.transpose()? {
                 Some(Event::Key(key)) => {
                     if !app.key(key) {
                         return Ok(());
                     }
                 },
+                Some(Event::Mouse(mouse)) => {
+                    if !app.mouse(mouse, terminal.get_frame().area()) {return Ok(());}
+                }
                 Some(Event::Paste(text)) => {
                     if app.help.is_none() && let Some(editor) = &mut app.editor {
                         editor.paste(&text);
+                    } else if app.context() == Context::Panels && app.help.is_none() && app.menu.is_none() && app.opening.is_none() {
+                        if let Some(dialog) = &mut app.dialog {
+                            dialog.paste(&mut app.dialog_state, &text);
+                        } else {
+                            app.console.paste(&text);
+                        }
                     }
                 },
                 Some(_) => {},
                 None => return Ok(()),
             },
             () = sleep_until(next_progress),
-                if app.job.is_some() || app.quick_view.pending() || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) =>
+                if app.console.running() || app.job.is_some() || app.quick_view.pending() || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) =>
             {
                 if let Some(editor) = &mut app.editor {
                     editor.poll();
                 } else {
                     app.poll_job();
+                }
+                if let Some((origin, new_dir)) = app.console.poll() {
+                    let pane = &mut app.panels[app.console_panel];
+                    if pane.local_directory() == Some(origin.as_path()) && let Some(dir) = new_dir {
+                        match Panel::new(dir) {Ok(panel) => *pane = panel, Err(e) => app.navigation_result(Err(e))}
+                    }
+                    if let Some(error) = app.refresh_panels() {app.navigation_result(Err(error));}
+                    app.quick_view.invalidate();
                 }
                 next_progress = Instant::now() + JOB_REFRESH;
             },
@@ -1118,15 +1335,20 @@ async fn main() -> io::Result<()> {
         starting_panel(right, remembered_right.as_ref())?,
     ];
     let footers = Footers::new(&profile.settings.keymap);
-    let status = profile.warning.as_deref().map_or_else(
-        || "↑/↓ Navigate · Enter Open · Backspace Parent".into(),
-        status_line,
-    );
+    let status = profile
+        .warning
+        .as_deref()
+        .map(status_line)
+        .unwrap_or_default();
     let mut quick_view = QuickView::new();
     quick_view.enabled = profile.settings.quick_view;
     let mut app = App {
         profile,
         footers,
+        menu: None,
+        console: console::Console::default(),
+        console_panel: 0,
+        dialog_state: dialog_ui::State::default(),
         help: None,
         panels,
         active: 0,
@@ -1143,7 +1365,7 @@ async fn main() -> io::Result<()> {
         let _ = ratatui::try_restore();
     })?;
     let paste = BracketedPaste;
-    if let Err(error) = execute!(io::stdout(), EnableBracketedPaste) {
+    if let Err(error) = execute!(io::stdout(), EnableBracketedPaste, EnableMouseCapture) {
         drop(paste);
         let _ = ratatui::try_restore();
         return Err(error);

@@ -153,7 +153,11 @@ impl QuickView {
     }
 
     pub(crate) fn draw(&self, frame: &mut Frame, area: Rect) {
-        let block = Block::bordered().title(" Quick view ");
+        let block = Block::bordered()
+            .border_type(ratatui::widgets::BorderType::Double)
+            .style(crate::classic::PANEL)
+            .title_alignment(ratatui::layout::Alignment::Center)
+            .title(" Quick view ");
         let inner = block.inner(area);
         frame.render_widget(block, area);
         let Some(source) = &self.source else {

@@ -57,11 +57,15 @@ class Terminal:
         os.write(self.master, keys)
 
     def wait_for(self, message, *, absent=None, timeout=10):
+        return self.wait_screen(message, lambda screen: message in screen and (
+            absent is None or absent not in screen), timeout)
+
+    def wait_screen(self, message, predicate, timeout=10):
         deadline = time.monotonic() + timeout
         while True:
             screen = render_screen(self.output)
-            if message in screen and (absent is None or absent not in screen):
-                return
+            if predicate(screen):
+                return screen
             remaining = deadline - time.monotonic()
             if remaining <= 0 or not select.select([self.master], [], [], remaining)[0]:
                 break
@@ -75,6 +79,18 @@ class Terminal:
                 break
             self.output.extend(output)
         raise AssertionError(f"Expected {message!r} in terminal. Last screen:\n{screen}")
+
+    def wait_panels(self, *, absent=None):
+        # Clean-install checks also run against the published v0.1.0 interface.
+        return self.wait_screen("panel key bar", lambda screen: (
+            "8Delete" in screen or "F8 Delete" in screen
+        ) and (absent is None or absent not in screen))
+
+    def wait_selected(self, name):
+        def selected(screen):
+            return any((line.startswith("║" + name) and "│" not in line)
+                       or line.startswith("│>  " + name) for line in screen.splitlines())
+        return self.wait_screen(f"current entry {name}", selected)
 
     def wait_exit(self, timeout=5):
         # The child can still be writing a redraw or terminal restoration.
@@ -153,7 +169,7 @@ def main(binary):
             term.wait_for("Copy finished · 1 copied · 0 skipped · 0 errors")
             assert copied.read_bytes() == b"new contents\n"
             assert not (right / "b-unmarked.txt").exists(), "Copied the unmarked cursor item"
-            term.send(b"q")
+            term.send(b"\x1b[21~")
 
         original = b"original contents\n"
         for decision, status, expected in [
@@ -173,7 +189,7 @@ def main(binary):
                 assert {entry.name for entry in right.iterdir()} == {
                     "a-marked.txt", "child", "right-root.txt",
                 }, "Copy left an extra destination entry"
-                term.send(b"q")
+                term.send(b"\x1b[21~")
 
     print("Two-panel navigation, marked copy, collision decisions and terminal restoration passed.")
 

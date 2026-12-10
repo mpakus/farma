@@ -1,0 +1,382 @@
+//! Character-cell layout and colours of the classic Far console.
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::Frame;
+use ratatui::layout::{Alignment, Rect};
+use ratatui::style::{Color, Style};
+use ratatui::widgets::{Block, BorderType, Clear, Paragraph};
+
+use crate::settings::{Context, Keymap};
+
+const BLACK: Color = Color::Rgb(0, 0, 0);
+const BLUE: Color = Color::Rgb(0, 0, 128);
+const TEAL: Color = Color::Rgb(0, 128, 128);
+const CYAN: Color = Color::Rgb(0, 255, 255);
+const WHITE: Color = Color::Rgb(255, 255, 255);
+const YELLOW: Color = Color::Rgb(255, 255, 0);
+pub(crate) const PANEL: Style = Style::new().fg(CYAN).bg(BLUE);
+pub(crate) const FRAME: Style = PANEL;
+pub(crate) const FILE: Style = PANEL;
+pub(crate) const FOLDER: Style = PANEL.fg(WHITE);
+pub(crate) const EXEC: Style = PANEL.fg(Color::Rgb(0, 255, 0));
+pub(crate) const HEADER: Style = PANEL.fg(YELLOW);
+pub(crate) const MARK: Style = HEADER;
+pub(crate) const SELECT: Style = Style::new().fg(BLACK).bg(TEAL);
+pub(crate) const COMMAND: Style = Style::new().fg(Color::Rgb(192, 192, 192)).bg(BLACK);
+const MENU: Style = SELECT.fg(WHITE);
+const FOCUS: Style = COMMAND.fg(WHITE);
+
+pub(crate) fn local_time(time: SystemTime) -> Option<(String, String)> {
+    let secs = match time.duration_since(UNIX_EPOCH) {
+        Ok(duration) => i64::try_from(duration.as_secs()).ok()?,
+        Err(error) => {
+            let d = error.duration();
+            -i64::try_from(d.as_secs()).ok()? - i64::from(d.subsec_nanos() != 0)
+        }
+    };
+    let mut result = std::mem::MaybeUninit::<libc::tm>::uninit();
+    // Both target platforms use 64-bit time_t. localtime_r writes the supplied tm on success.
+    #[allow(unsafe_code)]
+    let date = unsafe {
+        if libc::localtime_r(&raw const secs, result.as_mut_ptr()).is_null() {
+            return None;
+        }
+        result.assume_init()
+    };
+    Some((
+        format!(
+            "{:02}.{:02}.{:02}",
+            date.tm_mday,
+            date.tm_mon + 1,
+            (date.tm_year + 1900).rem_euclid(100)
+        ),
+        format!("{:02}:{:02}", date.tm_hour, date.tm_min),
+    ))
+}
+
+pub(crate) const GROUPS: [&str; 5] = ["Left", "Files", "Commands", "Options", "Right"];
+pub(crate) const USER: usize = GROUPS.len();
+const HISTORY: usize = USER + 1;
+
+fn group_cells(area: Rect) -> impl Iterator<Item = Rect> {
+    let indent = if area.width >= 60 { 2 } else { 0 };
+    let padding = if area.width >= 60 { 4 } else { 2 };
+    let mut x = area.x + indent;
+    GROUPS.iter().map(move |label| {
+        let width = (u16::try_from(label.len()).expect("fixed menu label") + padding)
+            .min(area.right().saturating_sub(x));
+        let rect = Rect::new(x, area.y, width, area.height.min(1));
+        x += width;
+        rect
+    })
+}
+
+pub(crate) fn group_at(area: Rect, x: u16) -> Option<usize> {
+    group_cells(area).position(|rect| (rect.x..rect.right()).contains(&x))
+}
+
+pub(crate) fn top(frame: &mut Frame, area: Rect, selected: Option<usize>) {
+    frame.render_widget(Block::new().style(SELECT), area);
+    for (i, (label, rect)) in GROUPS.iter().zip(group_cells(area)).enumerate() {
+        let style = if selected == Some(i) { FOCUS } else { SELECT };
+        frame.render_widget(Paragraph::new(*label).centered().style(style), rect);
+    }
+    if area.width >= 48
+        && let Some((_, clock)) = local_time(SystemTime::now())
+    {
+        frame.render_widget(
+            Paragraph::new(clock).right_aligned().style(SELECT),
+            Rect::new(area.right() - 5, area.y, 5, area.height),
+        );
+    }
+}
+
+pub(crate) fn key_cells(area: Rect) -> impl Iterator<Item = Rect> {
+    (0..10_u16).map(move |i| {
+        let edge =
+            |n: u16| u16::try_from(u32::from(area.width) * u32::from(n) / 10).unwrap_or(area.width);
+        Rect::new(area.x + edge(i), area.y, edge(i + 1) - edge(i), area.height)
+    })
+}
+
+pub(crate) struct KeyBar([String; 10]);
+
+impl KeyBar {
+    pub(crate) fn new(context: Context, map: &Keymap) -> Self {
+        Self(std::array::from_fn(|index| {
+            if index == 0 {
+                return "Help".to_owned();
+            }
+            let event = KeyEvent::new(
+                KeyCode::F(u8::try_from(index + 1).unwrap()),
+                KeyModifiers::NONE,
+            );
+            let Some(key) = map.resolve(context, event) else {
+                return String::new();
+            };
+            let Some(action) = map.actions(context).find(|b| b.event == key) else {
+                return String::new();
+            };
+            match action.id {
+                "menu" => "ConfMn",
+                "user_menu" => "UserMn",
+                "move" => "RenMov",
+                "mkdir" => "MkFold",
+                "find_next" => "Next",
+                "toggle_mode" => "Hex",
+                _ => action.label,
+            }
+            .to_owned()
+        }))
+    }
+    pub(crate) fn draw(&self, frame: &mut Frame, area: Rect) {
+        frame.render_widget(Block::new().style(COMMAND), area);
+        for (i, rect) in key_cells(area).enumerate() {
+            let number = (i + 1).to_string();
+            let width = rect
+                .width
+                .min(u16::try_from(number.len()).expect("F1 to F10"));
+            frame.render_widget(
+                Paragraph::new(number).style(COMMAND),
+                Rect::new(rect.x, rect.y, width, rect.height),
+            );
+            frame.render_widget(
+                Paragraph::new(self.0[i].as_str()).style(SELECT),
+                Rect::new(rect.x + width, rect.y, rect.width - width, rect.height),
+            );
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Command {
+    Binding(&'static str),
+    Help,
+    Panel(bool), // Full details or names only.
+    QuickView,
+    Refresh,
+    Shell,
+    RunLine,
+    Swap,
+    User(usize),
+    Recall(usize),
+}
+
+pub(crate) struct Menu {
+    pub group: usize,
+    pub row: usize,
+    items: Vec<(String, String, Command)>,
+}
+
+impl Menu {
+    pub(crate) fn new(group: usize, keys: &Keymap, users: impl Iterator<Item = String>) -> Self {
+        use Command::{Binding, Help, Panel, QuickView, Refresh, RunLine, Shell, Swap, User};
+        let entries: &[(&str, Command)] = match group {
+            0 | 4 => &[
+                ("Full", Panel(true)),
+                ("Names only", Panel(false)),
+                ("Quick view", QuickView),
+                ("Reread", Refresh),
+            ],
+            1 => &[
+                ("View", Binding("view")),
+                ("Edit", Binding("edit")),
+                ("Copy", Binding("copy")),
+                ("Rename or move", Binding("move")),
+                ("Rename in place", Binding("rename")),
+                ("Make folder", Binding("mkdir")),
+                ("Delete", Binding("delete")),
+                ("Create ZIP", Binding("create_zip")),
+                ("Quit", Binding("quit")),
+            ],
+            2 => &[
+                ("User menu", Binding("user_menu")),
+                ("Swap panels", Swap),
+                ("Show or hide panels", Binding("console")),
+                ("Reread panels", Refresh),
+                ("Terminal shell", Shell),
+                ("Run line in terminal", RunLine),
+                ("Command history", Binding("history")),
+            ],
+            3 => &[
+                ("Panel key bindings", Help),
+                ("User menu", Binding("user_menu")),
+            ],
+            _ => &[],
+        };
+        let mut items: Vec<_> = entries
+            .iter()
+            .map(|&(label, command)| {
+                let key = match command {
+                    Binding(id) => keys
+                        .actions(Context::Panels)
+                        .find(|b| b.id == id)
+                        .and_then(|b| b.keys.split(" / ").next())
+                        .unwrap_or(""),
+                    Help => "F1",
+                    QuickView => keys
+                        .actions(Context::Panels)
+                        .find(|b| b.id == "preview")
+                        .and_then(|b| b.keys.split(" / ").next())
+                        .unwrap_or(""),
+                    _ => "",
+                };
+                (label.to_owned(), key.to_owned(), command)
+            })
+            .collect();
+        if group == USER {
+            items.extend(
+                users
+                    .enumerate()
+                    .map(|(i, label)| (super::status_line(&label), String::new(), User(i))),
+            );
+        }
+        Self {
+            group,
+            row: 0,
+            items,
+        }
+    }
+
+    pub(crate) fn history<'a>(commands: impl Iterator<Item = &'a String>) -> Self {
+        Self {
+            group: HISTORY,
+            row: 0,
+            items: commands
+                .enumerate()
+                .map(|(i, text)| (super::status_line(text), String::new(), Command::Recall(i)))
+                .collect(),
+        }
+    }
+
+    pub(crate) fn command(&self) -> Option<Command> {
+        self.items.get(self.row).map(|i| i.2)
+    }
+    pub(crate) fn last(&mut self) {
+        self.row = self.items.len().saturating_sub(1);
+    }
+
+    pub(crate) fn jump(&mut self, ch: char) {
+        let len = self.items.len();
+        if let Some(i) = (1..=len).map(|n| (self.row + n) % len).find(|&i| {
+            self.items[i]
+                .0
+                .chars()
+                .next()
+                .is_some_and(|first| first.eq_ignore_ascii_case(&ch))
+        }) {
+            self.row = i;
+        }
+    }
+
+    pub(crate) fn step(&mut self, forward: bool) {
+        let n = self.items.len();
+        if n > 0 {
+            self.row = if forward {
+                (self.row + 1) % n
+            } else {
+                (self.row + n - 1) % n
+            };
+        }
+    }
+
+    fn rect(&self, area: Rect) -> Rect {
+        use unicode_width::UnicodeWidthStr;
+        let preferred = self
+            .items
+            .iter()
+            .map(|(name, key, _)| name.width() + key.width() + 6)
+            .max()
+            .unwrap_or(20)
+            .max(20);
+        let width = area.width.min(u16::try_from(preferred).unwrap_or(u16::MAX));
+        let height = area
+            .height
+            .saturating_sub(1)
+            .min(u16::try_from(self.items.len().max(1) + 2).unwrap_or(u16::MAX));
+        let x = group_cells(area)
+            .nth(self.group)
+            .map_or(area.x + (area.width - width) / 2, |r| {
+                r.x.min(area.right() - width)
+            });
+        let y = if self.group >= USER {
+            area.y + (area.height - height) / 2
+        } else {
+            area.y + area.height.min(1)
+        };
+        Rect::new(x, y, width, height)
+    }
+
+    fn first(&self, rect: Rect) -> usize {
+        (self.row + 1).saturating_sub(usize::from(rect.height.saturating_sub(2)))
+    }
+
+    pub(crate) fn point(&mut self, area: Rect, x: u16, y: u16) -> bool {
+        let rect = self.rect(area);
+        if x <= rect.x
+            || x >= rect.right().saturating_sub(1)
+            || y <= rect.y
+            || y >= rect.bottom().saturating_sub(1)
+        {
+            return false;
+        }
+        let index = self.first(rect) + usize::from(y - rect.y - 1);
+        if index >= self.items.len() {
+            return false;
+        }
+        self.row = index;
+        true
+    }
+
+    pub(crate) fn draw(&self, frame: &mut Frame) {
+        let rect = self.rect(frame.area());
+        let mut block = Block::bordered()
+            .border_type(BorderType::Double)
+            .style(MENU);
+        if self.group >= USER {
+            block = block
+                .title(if self.group == USER {
+                    " User menu "
+                } else {
+                    " Command history "
+                })
+                .title_alignment(Alignment::Center);
+        }
+        let inner = block.inner(rect);
+        frame.render_widget(Clear, rect);
+        frame.render_widget(block, rect);
+        if self.items.is_empty() {
+            frame.render_widget(Paragraph::new(" (empty)").style(MENU), inner);
+            return;
+        }
+        for (y, (label, key, _)) in self
+            .items
+            .iter()
+            .skip(self.first(rect))
+            .take(inner.height.into())
+            .enumerate()
+        {
+            let style = if self.row == self.first(rect) + y {
+                FOCUS
+            } else {
+                MENU
+            };
+            let row = Rect::new(
+                inner.x,
+                inner.y + u16::try_from(y).expect("visible menu row"),
+                inner.width,
+                1,
+            );
+            frame.render_widget(Paragraph::new(format!(" {label}")).style(style), row);
+            let width = (u16::try_from(key.len())
+                .unwrap_or(u16::MAX)
+                .saturating_add(1))
+            .min(row.width);
+            frame.render_widget(
+                Paragraph::new(key.as_str()).style(style),
+                Rect::new(row.right() - width, row.y, width, 1),
+            );
+        }
+    }
+}

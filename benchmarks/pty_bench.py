@@ -272,11 +272,14 @@ class PeakTrace:
         self.samples.append([monotonic_ms(self.term.started), rss_kib(self.term.child.pid)])
 
 
+def listing_rows(app):
+    # Farma has an always-visible menu above its panels. Both builds show a status line.
+    return range(3 if app == "farma" else 2, HEIGHT - 5)
+
+
 def panel_names(term, app):
-    # Skip the far2l column heading and selected-entry status duplicate.
-    low, high = (1, 36) if app == "farma" else (2, 35)
     result = []
-    for row in range(low, high):
+    for row in listing_rows(app):
         cells = term.screen.buffer[row]
         text = "".join(cells[column].data for column in range(1, 32))
         if match := re.search(r"left-\d{6}[aAbBcCdD]{6}\.txt", text):
@@ -287,7 +290,7 @@ def panel_names(term, app):
 def verify_order(term, app, expected):
     """Page through the actual left viewport and check all names in order."""
     term.send(HOME)
-    capacity = 35 if app == "farma" else 33
+    capacity = len(listing_rows(app))
     end = -1
     viewports = 0
     while end + 1 < len(expected):
@@ -314,7 +317,7 @@ def verify_order(term, app, expected):
 
 def verify_sparse_offsets(term):
     def has_offset(offset):
-        row_start = re.compile(rf"^[ │]*0*{offset:X}(?::|  )")
+        row_start = re.compile(rf"^[ ║│]*0*{offset:X}(?::|  )")
         return any(row_start.match(row) for row in term.screen.display)
 
     final_row = SPARSE_SIZE - 16

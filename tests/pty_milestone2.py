@@ -39,7 +39,7 @@ def files(binary, root):
         term.wait_for("Hex viewer")
         term.wait_for("46 61 72 6D 61")
         term.send(F3)
-        term.wait_for("F8 Delete")
+        term.wait_panels()
         term.send(F6)
         term.wait_for("Move selection")
         term.send(ENTER)
@@ -77,14 +77,14 @@ def files(binary, root):
         term.send(HOME + DOWN + F8)
         term.wait_for("Permanently delete")
         term.send(ESC)
-        term.wait_for("F8 Delete", absent="Permanently delete")
+        term.wait_panels(absent="Permanently delete")
         assert subfolder.is_dir()
         term.send(F8)
         term.wait_for("Permanently delete")
         term.send(b"y")
         term.wait_for("Delete finished")
         assert not subfolder.exists() and renamed.is_file()
-        term.send(b"q")
+        term.send(b"\x1b[21~")
 
 
 def archives(binary, root):
@@ -110,7 +110,7 @@ def archives(binary, root):
             term.wait_for(name)
             term.send(HOME + DOWN + ENTER)
             term.wait_for("ZIP archive" if is_zip else "Read-only archive")
-            term.wait_for("folder/")
+            term.wait_for("folder")
             term.send(DOWN + ENTER)
             term.wait_for("member.txt")
             term.send(DOWN + F4)
@@ -118,7 +118,7 @@ def archives(binary, root):
             term.send(F3)
             term.wait_for(data.decode().strip())
             term.send(F3)
-            term.wait_for("F8 Delete")
+            term.wait_panels()
             term.send(F6)
             term.wait_for("Use F5 to extract.")
             term.send(F8)
@@ -132,14 +132,14 @@ def archives(binary, root):
             term.wait_for("Copy finished · 1 copied · 0 skipped · 0 errors")
             assert (right / "member.txt").read_bytes() == data
             term.send(PARENT)
-            term.wait_for(">  folder/")
+            term.wait_selected("folder")
             confirm_copy(term)
             term.wait_for("Copy finished · 2 copied · 0 skipped · 0 errors")
             assert (right / member).read_bytes() == data
             term.send(PARENT)
-            term.wait_for(f">  {name}")
+            term.wait_selected(name)
             assert source.read_bytes() == before
-            term.send(b"q")
+            term.send(b"\x1b[21~")
 
 
 def cross_device_move(binary, root, other_root):
@@ -158,7 +158,7 @@ def cross_device_move(binary, root, other_root):
             term.wait_for("Move finished · 1 moved · 0 skipped · 0 errors")
             assert not source.exists()
             assert (right / "contents").read_bytes() == b"moved between filesystems\n"
-            term.send(b"q")
+            term.send(b"\x1b[21~")
 
 
 if __name__ == "__main__":

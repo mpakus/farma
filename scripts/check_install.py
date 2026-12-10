@@ -75,6 +75,8 @@ def verify_install(args):
                 subprocess.run(["codesign", "--verify", "--strict", binary], check=True)
 
             suites = ["pty_smoke.py", "pty_milestone2.py", "pty_editor.py", "pty_settings.py"]
+            if (prefix / "docs/classic-ui.md").is_file():
+                suites.extend(("pty_classic.py", "pty_foreground.py"))
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:

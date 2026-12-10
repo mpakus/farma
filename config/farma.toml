@@ -2,6 +2,10 @@
 remember_panels = true
 quick_view = false
 
+# Uncomment to supply the commands shown in the F2 menu.
+# [user_menu]
+# "Disk space" = "df -h ."
+
 [panels]
 # Each action accepts one key, a list of keys, or [] for no shortcut.
 # copy = ["F5", "Alt+C"]

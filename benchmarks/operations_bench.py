@@ -16,7 +16,7 @@ import time
 
 from pty_bench import (
     DOWN, FAR2L_PIN, HEIGHT, HOME, MIB, SEED, WIDTH, Terminal, command_output,
-    comparison, isolated_profile, monotonic_ms, quantile, sha256,
+    comparison, isolated_profile, listing_rows, monotonic_ms, quantile, sha256,
 )
 
 
@@ -128,7 +128,9 @@ def sync_destination(target, expected):
 
 def selected(term, app, name):
     if app == "farma":
-        return any(row[1:WIDTH // 2].startswith(f">  {name}") for row in term.screen.display[:HEIGHT - 4])
+        display = term.screen.display
+        return any(display[y][1:WIDTH // 2].startswith(name)
+                   and term.screen.buffer[y][1].bg == "008080" for y in listing_rows(app))
     return term.screen.display[HEIGHT - 4][1:WIDTH // 2].startswith(name)
 
 

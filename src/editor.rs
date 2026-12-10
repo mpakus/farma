@@ -7,13 +7,15 @@ use std::path::PathBuf;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
+use ratatui::widgets::Paragraph;
 use ropey::Rope;
 use unicode_segmentation::{GraphemeCursor, GraphemeIncomplete, UnicodeSegmentation};
 use unicode_width::UnicodeWidthStr;
 
+use crate::classic::{KeyBar, PANEL, SELECT};
+use crate::dialog_ui::{self, Button, CANCEL, Controls};
 use crate::document::{Document, MAX_TEXT_BYTES, Overwrite};
 use crate::editor_plugins::{Completion, EditorPlugins, Highlight, HighlightKind};
 use crate::panels::display_path;
@@ -46,6 +48,40 @@ enum Prompt {
     Unsaved,
 }
 
+impl Prompt {
+    fn controls(&self) -> Controls {
+        let (buttons, field, initial): (&'static [Button], _, _) = match self {
+            Self::Search { .. } => (&[("Find", KeyCode::Enter), CANCEL], true, 0),
+            Self::Replace { .. } => (&[("Replace", KeyCode::Enter), CANCEL], true, 0),
+            Self::SaveAs => (&[("Save", KeyCode::Enter), CANCEL], true, 0),
+            Self::Unsaved => (
+                &[
+                    ("Save", KeyCode::Char('y')),
+                    ("Discard", KeyCode::Char('n')),
+                    CANCEL,
+                ],
+                false,
+                0,
+            ),
+            Self::Overwrite(_) => (
+                &[
+                    ("Overwrite", KeyCode::Char('o')),
+                    ("Save As", KeyCode::Char('a')),
+                    ("Reload", KeyCode::Char('r')),
+                    CANCEL,
+                ],
+                false,
+                3,
+            ),
+        };
+        Controls {
+            buttons,
+            field,
+            initial,
+        }
+    }
+}
+
 pub(crate) struct Editor {
     document: Document,
     buffer: Rope,
@@ -63,6 +99,7 @@ pub(crate) struct Editor {
     state: u64,
     saved: u64,
     prompt: Option<Prompt>,
+    prompt_state: dialog_ui::State,
     input: String,
     search: String,
     status: String,
@@ -71,6 +108,7 @@ pub(crate) struct Editor {
     completion_request: Option<(u64, usize)>,
     completions: Vec<Completion>,
     choice: usize,
+    completion_area: Rect,
 }
 
 impl Editor {
@@ -95,6 +133,7 @@ impl Editor {
             state: 0,
             saved: 0,
             prompt: None,
+            prompt_state: dialog_ui::State::default(),
             input: String::new(),
             search: String::new(),
             status: String::new(),
@@ -103,6 +142,7 @@ impl Editor {
             completion_request: None,
             completions: Vec::new(),
             choice: 0,
+            completion_area: Rect::default(),
         })
     }
 
@@ -119,7 +159,7 @@ impl Editor {
         self.typing = false;
         self.cancel_completion();
         if self.dirty() {
-            self.prompt = Some(Prompt::Unsaved);
+            self.ask(Prompt::Unsaved);
             false
         } else {
             true
@@ -184,11 +224,8 @@ impl Editor {
     pub(crate) fn paste(&mut self, text: &str) {
         self.typing = false;
         if self.prompt.as_ref().is_some_and(prompt_takes_text) {
-            for ch in text.chars().filter(|ch| !ch.is_control()) {
-                if self.input.len() + ch.len_utf8() > INPUT_BYTES {
-                    break;
-                }
-                self.input.push(ch);
+            if self.prompt_state.field_focused() {
+                self.prompt_state.insert(&mut self.input, text, INPUT_BYTES);
             }
         } else if self.prompt.is_none() {
             self.edit(self.range(), text, false);
@@ -361,11 +398,16 @@ impl Editor {
     fn ask(&mut self, prompt: Prompt) {
         self.cancel_completion();
         self.input.clear();
+        self.prompt_state = dialog_ui::State::default();
         self.prompt = Some(prompt);
     }
 
     fn prompt_key(&mut self, key: KeyEvent) -> bool {
         let Some(prompt) = self.prompt.take() else {
+            return true;
+        };
+        let Some(key) = self.prompt_state.key(prompt.controls(), key) else {
+            self.prompt = Some(prompt);
             return true;
         };
         if key.code == KeyCode::Esc {
@@ -381,29 +423,13 @@ impl Editor {
             Prompt::Overwrite(approval) => self.overwrite_key(approval, key.code),
             prompt if key.code == KeyCode::Enter => self.submit(prompt),
             prompt => {
-                self.update_input(key);
+                if self.prompt_state.field_focused() {
+                    self.prompt_state.edit(&mut self.input, key, INPUT_BYTES);
+                }
                 self.prompt = Some(prompt);
             }
         }
         true
-    }
-
-    fn update_input(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Backspace => {
-                self.input.pop();
-            }
-            KeyCode::Char(ch)
-                if !ch.is_control()
-                    && !key.modifiers.intersects(
-                        KeyModifiers::CONTROL | KeyModifiers::ALT | KeyModifiers::SUPER,
-                    )
-                    && self.input.len() + ch.len_utf8() <= INPUT_BYTES =>
-            {
-                self.input.push(ch);
-            }
-            _ => {}
-        }
     }
 
     fn submit(&mut self, prompt: Prompt) {
@@ -620,19 +646,15 @@ impl Editor {
         true
     }
 
-    pub(crate) fn draw(&mut self, frame: &mut Frame<'_>, keys: &str) {
-        let [body, status, help] = Layout::vertical([
+    pub(crate) fn draw(&mut self, frame: &mut Frame<'_>, keys: &KeyBar) {
+        let [title, inside, status, help] = Layout::vertical([
+            Constraint::Length(1),
             Constraint::Min(1),
             Constraint::Length(1),
             Constraint::Length(1),
         ])
         .areas(frame.area());
         let marker = if self.dirty() { " *" } else { "" };
-        let block = Block::bordered().title(format!(
-            " Editor{marker}  {} ",
-            display_path(self.document.path())
-        ));
-        let inside = block.inner(body);
         let line = self.buffer.byte_to_line(self.cursor);
         self.scroll(inside, line);
         let bottom = (self.top + self.rows).min(self.buffer.len_lines());
@@ -647,17 +669,33 @@ impl Editor {
         let lines: Vec<_> = (self.top..bottom)
             .map(|row| self.render_row(row, usize::from(inside.width), &highlights))
             .collect();
-        frame.render_widget(Paragraph::new(lines).block(block), body);
+        frame.render_widget(Paragraph::new(lines).style(PANEL), inside);
         let col = self.buffer.byte_to_char(self.cursor) - self.buffer.line_to_char(line);
-        let status_text = format!(
-            "{}  {}  Ln {}, Col {}",
-            safe_text(&self.status),
-            safe_text(self.plugins.status()),
-            line + 1,
-            col + 1
+        let location = format!(" Ln {}, Col {} ", line + 1, col + 1);
+        let [filename, position] = Layout::horizontal([
+            Constraint::Min(0),
+            Constraint::Length(u16::try_from(location.len()).unwrap_or(24)),
+        ])
+        .areas(title);
+        frame.render_widget(
+            Paragraph::new(format!(
+                " Editor{marker}  {}",
+                display_path(self.document.path())
+            ))
+            .style(SELECT),
+            filename,
         );
-        frame.render_widget(Paragraph::new(status_text), status);
-        frame.render_widget(Paragraph::new(keys), help);
+        frame.render_widget(Paragraph::new(location).style(SELECT), position);
+        frame.render_widget(
+            Paragraph::new(format!(
+                " {}  {}",
+                safe_text(&self.status),
+                safe_text(self.plugins.status())
+            ))
+            .style(PANEL),
+            status,
+        );
+        keys.draw(frame, help);
         if self.prompt.is_some() || !self.completions.is_empty() {
             self.draw_popup(frame);
         } else if !inside.is_empty() {
@@ -726,7 +764,7 @@ impl Editor {
                 && byte + grapheme.len() > selection.start
                 && !selection.is_empty()
             {
-                style = style.add_modifier(Modifier::REVERSED);
+                style = SELECT;
             }
             if let Some(last) = spans.last_mut().filter(|last| last.style == style) {
                 last.content.to_mut().push_str(&terminal);
@@ -737,61 +775,77 @@ impl Editor {
         Line::from(spans)
     }
 
-    fn draw_popup(&self, frame: &mut Frame<'_>) {
-        let (title, body) = match &self.prompt {
-            Some(Prompt::Search { replace: false }) => {
-                ("Find text", format!("{}▏", safe_text(&self.input)))
+    pub(crate) fn click_prompt(&mut self, point: Position) -> bool {
+        if let Some(prompt) = &self.prompt {
+            if self
+                .prompt_state
+                .click(point, prompt.controls().field.then_some(&self.input))
+            {
+                return self.prompt_key(KeyCode::Enter.into());
             }
-            Some(Prompt::Search { replace: true }) => {
-                ("Replace text", format!("Find\n{}▏", safe_text(&self.input)))
+        } else if self.completion_area.contains(point) {
+            let index = usize::from(point.y - self.completion_area.y);
+            if index < self.completions.len() {
+                self.choice = index;
+                self.completion_key(KeyCode::Enter);
             }
-            Some(Prompt::Replace { .. }) => (
-                "Replacement",
-                format!("{}▏\n\nEnter Replace next", safe_text(&self.input)),
-            ),
-            Some(Prompt::SaveAs) => ("Save As", format!("New path\n{}▏", safe_text(&self.input))),
-            Some(Prompt::Overwrite(_)) => (
-                "Save conflict",
-                format!(
-                    "{}\nAn overwrite can detach this pathname from its hard links.\n\nO Overwrite   A Save As   R Reload and discard   Esc Keep editing",
-                    safe_text(&self.status)
+        }
+        true
+    }
+
+    fn draw_popup(&mut self, frame: &mut Frame<'_>) {
+        if let Some(prompt) = &self.prompt {
+            let (title, body) = match prompt {
+                Prompt::Search { replace: false } => ("Find text", "Search for".to_owned()),
+                Prompt::Search { replace: true } => ("Replace text", "Search for".to_owned()),
+                Prompt::Replace { .. } => ("Replacement", "Replace with".to_owned()),
+                Prompt::SaveAs => ("Save As", "New path".to_owned()),
+                Prompt::Overwrite(_) => (
+                    "Save conflict",
+                    format!(
+                        "{}\nAn overwrite can detach this pathname from its hard links.",
+                        safe_text(&self.status)
+                    ),
                 ),
-            ),
-            Some(Prompt::Unsaved) => (
-                "Unsaved changes",
-                "Y Save and close   N Discard   Esc Keep editing".into(),
-            ),
-            None => {
-                let mut items = String::new();
-                for (index, item) in self.completions.iter().enumerate() {
-                    items.push_str(if index == self.choice { "> " } else { "  " });
-                    items.push_str(&safe_text(&item.label));
-                    items.push('\n');
-                }
-                ("Completion", items)
-            }
-        };
-        let screen = frame.area();
-        let height = if self.prompt.is_some() {
-            8
+                Prompt::Unsaved => (
+                    "Unsaved changes",
+                    format!("Save changes to {}?", display_path(self.document.path())),
+                ),
+            };
+            let controls = prompt.controls();
+            dialog_ui::draw(
+                frame,
+                title,
+                &body,
+                controls.field.then_some(&self.input),
+                matches!(prompt, Prompt::Overwrite(_) | Prompt::Unsaved),
+                controls,
+                &mut self.prompt_state,
+            );
         } else {
-            u16::try_from(self.completions.len() + 2).unwrap_or(8)
-        };
-        let width = screen.width.min(72);
-        let height = screen.height.min(height);
-        let area = Rect::new(
-            screen.x + (screen.width - width) / 2,
-            screen.y + (screen.height - height) / 2,
-            width,
-            height,
-        );
-        frame.render_widget(Clear, area);
-        frame.render_widget(
-            Paragraph::new(body)
-                .wrap(Wrap { trim: false })
-                .block(Block::bordered().title(title)),
-            area,
-        );
+            let area = dialog_ui::surface(
+                frame,
+                "Completion",
+                60,
+                u16::try_from(self.completions.len() + 4).unwrap_or(16),
+                dialog_ui::NORMAL,
+            );
+            self.completion_area = area;
+            let items = self
+                .completions
+                .iter()
+                .enumerate()
+                .map(|(index, item)| {
+                    let style = if index == self.choice {
+                        dialog_ui::LIST_CURSOR
+                    } else {
+                        dialog_ui::NORMAL
+                    };
+                    Line::styled(format!(" {}", safe_text(&item.label)), style)
+                })
+                .collect::<Vec<_>>();
+            frame.render_widget(Paragraph::new(items), area);
+        }
     }
 }
 

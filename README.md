@@ -4,6 +4,8 @@ Farma is a Rust terminal file manager for macOS and Linux, built around Far Mana
 
 ![Farma’s two file panels with two marked files](docs/screenshots/panels.png)
 
+The screenshots show the classic interface in the current source checkout. Build it with `cargo run --locked`. The v0.1.0 downloads below use the earlier interface.
+
 ## Download v0.1.0
 
 | Platform | Archive | SHA-256 |
@@ -28,18 +30,33 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | Key | Action |
 | --- | --- |
 | F1 or Alt+H | Open help for the panels, editor or viewer. Select a command and press Enter to run it. In the panels, ? also opens help. |
+| F2 | Open the user menu. Choose a shell command to run in the active panel’s directory. |
+| F9 | Open the top menu. Left and Right switch menus, Up and Down select an item, Enter runs it, and Esc closes the menu. |
+| Ctrl+O | Switch between the panels and command output. |
 | F3 | View the current file. F4 or X toggles text and hex. Arrow keys, Page Up/Down, Home and End navigate the view. Esc or F3 returns to the panels. |
 | F4 | Edit the current local text file. F2 saves, F12 saves to a new path, and Esc returns to the panels. |
-| F6 | Move the marked entries or current item to the other panel. Shift+F6 or R renames a single selected item in place. |
+| F6 | Move the marked entries or current item to the other panel. Shift+F6 renames a single selected item in place. |
 | F7 | Create a directory in the active panel. |
 | F8 | Permanently delete selected entries and directory contents. Press Y at the confirmation to proceed. |
 | Enter on ZIP, TAR, TAR.GZ or TGZ | Browse an archive. Use F3 to view a member and F5 to extract selected entries to the other panel. Backspace at the archive root restores the original panel. |
-| Ctrl+Q or V | Show or hide Quick View in the passive panel. Use `[` and `]` to turn PDF pages. |
-| Shift+F5 or Z | Create a ZIP in the other local panel from the marked entries or current item. |
+| Ctrl+Q | Show or hide Quick View in the passive panel. Use `[` and `]` to turn PDF pages. |
+| Shift+F5 | Create a ZIP in the other local panel from the marked entries or current item. |
 | Esc | Back out of a dialog or cancel the active file operation. |
-| F10 or Q | Exit. |
+| F10 | Exit from the panels. |
 
 File jobs run one at a time in the background. A staged overwrite keeps the original file in place until the replacement is complete. Cancellation preserves entries already copied, moved or deleted. Same-filesystem moves use rename, while cross-filesystem moves support regular files and symlinks whose metadata can be preserved. A directory on a different filesystem stays in place with an error. Directory listings are synchronous.
+
+### Menus and command line
+
+Type a command at the path prompt and press Enter. Farma runs it with `/bin/sh` in the active local directory. A successful `cd` updates the active local panel. Ctrl+E and Ctrl+X recall earlier and later commands. Alt+F8 or the ↑ at the right of the prompt opens command history. Select an entry to edit it before execution. Ctrl+C interrupts a running command. For programs that read from the terminal, type the command and choose **Commands → Run line in terminal**, or use Shift+Enter if your terminal sends it. **Commands → Terminal shell** starts an interactive shell. Exit the shell to return to Farma.
+
+![Files menu open over the panels](docs/screenshots/files-menu.png)
+
+In an F5 or F6 dialog, Shift+Tab from the default button to edit the destination directory. Tab moves between the field and the buttons. Esc cancels. Clicking a button also activates it.
+
+![F5 Copy dialog with its destination field and confirmation buttons](docs/screenshots/copy-dialog.png)
+
+[Interface reference and port coverage](docs/classic-ui.md)
 
 ## Settings and keymaps
 
@@ -49,8 +66,11 @@ Copy [the sample configuration](config/farma.toml) as `config.toml` in your prof
 remember_panels = true
 quick_view = false
 
+[user_menu]
+"Disk space" = "df -h ."
+
 [panels]
-copy = ["F5", "c"]
+copy = ["F5", "Alt+C"]
 
 [editor]
 save = ["F2", "Ctrl+W"]
@@ -97,6 +117,8 @@ python3 tests/pty_milestone2.py
 python3 tests/pty_editor.py
 python3 tests/pty_rich.py
 python3 tests/pty_settings.py
+python3 tests/pty_classic.py
+python3 tests/pty_foreground.py target/debug/farma
 ```
 
 To include the real language-server check, pass `--rust-analyzer "$(rustup which rust-analyzer)"` to `tests/pty_editor.py`.

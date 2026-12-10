@@ -1,0 +1,544 @@
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::Frame;
+use ratatui::layout::{Position, Rect};
+use ratatui::style::{Color, Style};
+use ratatui::text::Line;
+use ratatui::widgets::{Block, BorderType, Clear, Paragraph, Wrap};
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
+
+const SILVER: Color = Color::Rgb(192, 192, 192);
+const BLACK: Color = Color::Rgb(0, 0, 0);
+const RED: Color = Color::Rgb(128, 0, 0);
+pub(crate) const NORMAL: Style = Style::new().fg(BLACK).bg(SILVER);
+pub(crate) const SELECTED: Style = crate::classic::SELECT;
+const WARNING: Style = Style::new().fg(Color::Rgb(255, 255, 255)).bg(RED);
+pub(crate) const LIST_CURSOR: Style = Style::new().fg(Color::Rgb(255, 255, 255)).bg(BLACK);
+
+pub(crate) type Button = (&'static str, KeyCode);
+pub(crate) const CANCEL: Button = ("Cancel", KeyCode::Esc);
+
+#[derive(Clone, Copy)]
+pub(crate) struct Controls {
+    pub buttons: &'static [Button],
+    pub field: bool,
+    pub initial: usize,
+}
+
+#[derive(Default)]
+pub(crate) struct State {
+    focus: Option<usize>,
+    cursor: Option<usize>,
+    field_rect: Option<(Rect, usize)>,
+    button_rects: Vec<Rect>,
+}
+
+impl State {
+    pub(crate) fn focus(&self, controls: Controls) -> usize {
+        self.focus.unwrap_or(controls.initial)
+    }
+
+    pub(crate) fn field_focused(&self) -> bool {
+        self.focus.unwrap_or(0) == 0
+    }
+
+    pub(crate) fn key(&mut self, controls: Controls, key: KeyEvent) -> Option<KeyEvent> {
+        let fields = usize::from(controls.field);
+        let count = fields + controls.buttons.len();
+        let at = self.focus(controls);
+        let on_field = controls.field && at == 0;
+        let backwards = match key.code {
+            KeyCode::BackTab => true,
+            KeyCode::Tab => key.modifiers.contains(KeyModifiers::SHIFT),
+            KeyCode::Left if !on_field => true,
+            KeyCode::Right if !on_field => false,
+            KeyCode::Enter => {
+                let choice = at.saturating_sub(fields);
+                return Some(KeyEvent::from(controls.buttons[choice].1));
+            }
+            KeyCode::Char(' ') if !on_field => {
+                return Some(KeyEvent::from(controls.buttons[at - fields].1));
+            }
+            _ => return Some(key),
+        };
+        self.focus = Some(if backwards {
+            (at + count - 1) % count
+        } else {
+            (at + 1) % count
+        });
+        None
+    }
+
+    pub(crate) fn click(&mut self, point: Position, input: Option<&str>) -> bool {
+        if let Some((area, start)) = self.field_rect
+            && let Some(input) = input
+            && area.contains(point)
+        {
+            let mut cells = usize::from(point.x - area.x);
+            let mut at = start;
+            for g in input[start..].graphemes(true) {
+                if cells < g.width() {
+                    break;
+                }
+                cells -= g.width();
+                at += g.len();
+            }
+            self.cursor = Some(at);
+            self.focus = Some(0);
+        } else if let Some(index) = self.button_rects.iter().position(|r| r.contains(point)) {
+            self.focus = Some(index + usize::from(input.is_some()));
+            return true;
+        }
+        false
+    }
+
+    fn at(&self, value: &str) -> usize {
+        self.cursor.unwrap_or(value.len()).min(value.len())
+    }
+
+    pub(crate) fn insert(&mut self, input: &mut String, text: &str, max: usize) {
+        let mut at = self.at(input);
+        for ch in text.chars().filter(|ch| !ch.is_control()) {
+            if input.len() + ch.len_utf8() > max {
+                break;
+            }
+            input.insert(at, ch);
+            at += ch.len_utf8();
+        }
+        self.cursor = Some(at);
+    }
+
+    pub(crate) fn edit(&mut self, input: &mut String, key: KeyEvent, max: usize) {
+        let at = self.at(input);
+        match key.code {
+            KeyCode::Left | KeyCode::Backspace => {
+                let prev = input[..at]
+                    .grapheme_indices(true)
+                    .next_back()
+                    .map_or(0, |(i, _)| i);
+                if key.code == KeyCode::Backspace {
+                    input.drain(prev..at);
+                }
+                self.cursor = Some(prev);
+            }
+            KeyCode::Right | KeyCode::Delete => {
+                let next = at + input[at..].graphemes(true).next().map_or(0, str::len);
+                if key.code == KeyCode::Delete {
+                    input.drain(at..next);
+                } else {
+                    self.cursor = Some(next);
+                }
+            }
+            KeyCode::Home => self.cursor = Some(0),
+            KeyCode::End => self.cursor = None,
+            KeyCode::Char(ch)
+                if !key.modifiers.intersects(
+                    KeyModifiers::CONTROL | KeyModifiers::ALT | KeyModifiers::SUPER,
+                ) =>
+            {
+                self.insert(input, ch.encode_utf8(&mut [0; 4]), max);
+            }
+            _ => {}
+        }
+    }
+}
+
+// Far's DI_DOUBLEBOX sits three cells from each side of the dialog surface.
+pub(crate) fn surface(
+    frame: &mut Frame<'_>,
+    title: &str,
+    width: u16,
+    height: u16,
+    style: Style,
+) -> Rect {
+    let screen = frame.area();
+    let width = screen.width.min(width);
+    let height = screen.height.min(height);
+    let area = Rect::new(
+        screen.x + (screen.width - width) / 2,
+        screen.y + (screen.height - height) / 2,
+        width,
+        height,
+    );
+    let shadow = Rect::new(
+        area.x.saturating_add(2),
+        area.y.saturating_add(1),
+        width,
+        height,
+    )
+    .intersection(screen);
+    frame.render_widget(
+        Block::default().style(Style::new().bg(Color::Black).fg(Color::DarkGray)),
+        shadow,
+    );
+    frame.render_widget(Clear, area);
+    frame.render_widget(Block::default().style(style), area);
+    let horizontal = if width >= 24 { 3 } else { 0 };
+    let vertical = u16::from(height >= 7);
+    let border = Rect::new(
+        area.x + horizontal,
+        area.y + vertical,
+        width.saturating_sub(2 * horizontal),
+        height.saturating_sub(2 * vertical),
+    );
+    let block = Block::bordered()
+        .border_type(BorderType::Double)
+        .style(style)
+        .title(Line::from(format!(" {title} ")).centered());
+    let inner = block.inner(border);
+    frame.render_widget(block, border);
+    inner
+}
+
+pub(crate) fn draw(
+    frame: &mut Frame<'_>,
+    title: &str,
+    body: &str,
+    input: Option<&str>,
+    warning: bool,
+    controls: Controls,
+    state: &mut State,
+) {
+    let width = frame.area().width.min(72);
+    let inner_width = width.saturating_sub(if width >= 24 { 8 } else { 2 }).max(1);
+    let wrap = usize::from(inner_width.saturating_sub(2).max(1));
+    let rows: usize = body
+        .lines()
+        .map(|line| {
+            let cells = line.width();
+            cells.div_ceil(wrap).max(1) + usize::from(cells > wrap)
+        })
+        .sum();
+    let body = Paragraph::new(body).wrap(Wrap { trim: false });
+    let mut buttons = Vec::new();
+    let (mut x, mut y): (u16, u16) = (0, 0);
+    for (index, (label, _)) in controls.buttons.iter().enumerate() {
+        let default = controls.initial.saturating_sub(usize::from(controls.field));
+        let label = if index == default {
+            format!("{{ {label} }}")
+        } else {
+            format!("[ {label} ]")
+        };
+        let w = u16::try_from(label.width())
+            .unwrap_or(u16::MAX)
+            .min(inner_width);
+        if x != 0 && x + w > inner_width {
+            y += 1;
+            x = 0;
+        }
+        buttons.push((label, Rect::new(x, y, w, 1)));
+        x += w + 1;
+    }
+    let button_rows = y + 1;
+    let height = u16::try_from(rows)
+        .unwrap_or(u16::MAX)
+        .saturating_add(6 + u16::from(input.is_some()) + button_rows);
+    state.field_rect = None;
+    state.button_rects.clear();
+    let normal = if warning { WARNING } else { NORMAL };
+    let inner = surface(frame, title, width, height, normal);
+    if inner.is_empty() {
+        return;
+    }
+    let text_x = inner.x + u16::from(inner.width > 2);
+    let text_w = inner.width.saturating_sub(2).max(1);
+    let buttons_y = inner.bottom().saturating_sub(button_rows).max(inner.y);
+    let divider_y = buttons_y.saturating_sub(1).max(inner.y);
+    let body_height = divider_y.saturating_sub(inner.y + u16::from(input.is_some()));
+    frame.render_widget(body, Rect::new(text_x, inner.y, text_w, body_height));
+    let selected = state.focus(controls);
+    if let Some(input) = input
+        && divider_y > inner.y
+    {
+        let y = divider_y - 1;
+        let at = state.at(input);
+        let mut pos = input[..at].width();
+        let mut start = 0;
+        for (idx, grapheme) in input[..at].grapheme_indices(true) {
+            if pos < usize::from(text_w) {
+                break;
+            }
+            pos = pos.saturating_sub(grapheme.width());
+            start = idx + grapheme.len();
+        }
+        // Neutralize control and directionality characters before sending editable paths to the terminal.
+        let visible: String = input[start..].chars().map(|c| {
+            if c.is_control() || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}') { '�' } else { c }
+        }).collect();
+        state.field_rect = Some((Rect::new(text_x, y, text_w, 1), start));
+        frame.render_widget(
+            Paragraph::new(visible).style(SELECTED),
+            Rect::new(text_x, y, text_w, 1),
+        );
+        if selected == 0 {
+            frame
+                .set_cursor_position((text_x + u16::try_from(pos).unwrap_or(0).min(text_w - 1), y));
+        }
+    }
+    if divider_y != buttons_y {
+        frame.render_widget(
+            Paragraph::new("─".repeat(inner.width.into())),
+            Rect::new(inner.x, divider_y, inner.width, 1),
+        );
+    }
+    let active = if warning { NORMAL } else { SELECTED };
+    for row in buttons.chunk_by(|(_, a), (_, b)| a.y == b.y) {
+        let row_width = row.last().map_or(0, |(_, r)| r.right());
+        let left = inner.x + inner.width.saturating_sub(row_width) / 2;
+        for (label, rect) in row {
+            let index = state.button_rects.len();
+            let area =
+                Rect::new(left + rect.x, buttons_y + rect.y, rect.width, 1).intersection(inner);
+            state.button_rects.push(area);
+            let style = if selected == index + usize::from(controls.field) {
+                active
+            } else {
+                normal
+            };
+            frame.render_widget(Paragraph::new(label.as_str()).style(style), area);
+        }
+    }
+}
+
+impl crate::Dialog {
+    pub(crate) fn controls(&self) -> Controls {
+        use crate::zip_write::Change;
+        use crate::{Dialog, Operation};
+        let (buttons, field, initial): (&'static [Button], _, _) = match self {
+            Dialog::Transfer {
+                operation,
+                sources,
+                destination,
+                ..
+            } => {
+                let buttons: &'static [Button] = match (operation, sources.len()) {
+                    (Operation::Move, 1) => &[
+                        ("Move", KeyCode::Enter),
+                        ("Rename", KeyCode::Char('r')),
+                        CANCEL,
+                    ],
+                    (Operation::Move, _) => &[("Move", KeyCode::Enter), CANCEL],
+                    _ => &[("Copy", KeyCode::Enter), CANCEL],
+                };
+                let field = destination.to_str().is_some();
+                (buttons, field, usize::from(field))
+            }
+            Dialog::Name { .. } => (&[("OK", KeyCode::Enter), CANCEL], true, 0),
+            Dialog::Delete(_)
+            | Dialog::Zip {
+                change: Change::Delete { .. },
+                ..
+            } => (&[("Delete", KeyCode::Char('y')), CANCEL], false, 1),
+            Dialog::Zip { .. } => (&[("Update", KeyCode::Enter), CANCEL], false, 0),
+            Dialog::Collision { .. } => (
+                &[
+                    ("Overwrite", KeyCode::Char('o')),
+                    ("Skip", KeyCode::Char('s')),
+                    CANCEL,
+                ],
+                false,
+                1,
+            ),
+        };
+        Controls {
+            buttons,
+            field,
+            initial,
+        }
+    }
+
+    pub(crate) fn field(&self) -> Option<&str> {
+        match self {
+            Self::Name { input, .. } => Some(input),
+            Self::Transfer {
+                destination, draft, ..
+            } => draft.as_deref().or_else(|| destination.to_str()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn edit(&mut self, state: &mut State, key: KeyEvent) {
+        match self {
+            Self::Name { input, .. } => state.edit(input, key, 1024),
+            Self::Transfer {
+                destination, draft, ..
+            } => {
+                if let Some(path) = destination.to_str() {
+                    state.edit(draft.get_or_insert_with(|| path.to_owned()), key, 4096);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn paste(&mut self, state: &mut State, text: &str) {
+        let controls = self.controls();
+        if controls.field && state.focus(controls) == 0 {
+            match self {
+                Self::Name { input, .. } => state.insert(input, text, 1024),
+                Self::Transfer {
+                    destination, draft, ..
+                } => {
+                    if let Some(path) = destination.to_str() {
+                        state.insert(draft.get_or_insert_with(|| path.to_owned()), text, 4096);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    pub(crate) fn draw(&self, frame: &mut Frame<'_>, state: &mut State) {
+        use crate::zip_write::Change;
+        use crate::{Dialog, NamedAction, Operation, display_path};
+        let (title, body, field, warning) = match self {
+            Dialog::Transfer {
+                operation,
+                sources,
+                destination,
+                ..
+            } => {
+                let mut message = format!("{} {} item(s) to", operation.label(), sources.len());
+                let field = self.field();
+                if field.is_none() {
+                    message = format!("{message}\n{}", display_path(destination));
+                }
+                (
+                    if matches!(operation, Operation::Move) {
+                        "Move selection"
+                    } else {
+                        "Copy selection"
+                    },
+                    message,
+                    field,
+                    false,
+                )
+            }
+            Dialog::Name { action, input } => (
+                match action {
+                    NamedAction::Rename { .. } => "Rename selection",
+                    NamedAction::Directory(_) => "Create directory",
+                    NamedAction::CreateZip { .. } => "Create ZIP",
+                },
+                "New name".to_owned(),
+                Some(input.as_str()),
+                false,
+            ),
+            Dialog::Delete(sources) => (
+                "Permanently delete",
+                format!(
+                    "Delete {} item(s), including directory contents?\n{}",
+                    sources.len(),
+                    display_path(&sources[0])
+                ),
+                None,
+                true,
+            ),
+            Dialog::Zip { archive, change } => match change {
+                Change::Add {
+                    sources, directory, ..
+                } => (
+                    "Update ZIP",
+                    format!(
+                        "Add {} item(s) to {}!/{}?\nMatching files will be replaced.",
+                        sources.len(),
+                        display_path(archive.path()),
+                        display_path(directory)
+                    ),
+                    None,
+                    false,
+                ),
+                Change::Delete { members, .. } => (
+                    "Delete from ZIP",
+                    format!(
+                        "Permanently remove {} item(s) from {}?",
+                        members.len(),
+                        display_path(archive.path())
+                    ),
+                    None,
+                    true,
+                ),
+                Change::Create { .. } => return,
+            },
+            Dialog::Collision { target, .. } => (
+                "Destination exists",
+                format!(
+                    "Replace the existing destination?\n{}",
+                    display_path(target)
+                ),
+                None,
+                true,
+            ),
+        };
+        draw(frame, title, &body, field, warning, self.controls(), state);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enter_activates_the_focused_button() {
+        let controls = Controls {
+            buttons: &[("Delete", KeyCode::Char('y')), CANCEL],
+            field: false,
+            initial: 1,
+        };
+        let mut state = State::default();
+        assert_eq!(
+            state.key(controls, KeyCode::Enter.into()).unwrap().code,
+            KeyCode::Esc
+        );
+        assert!(state.key(controls, KeyCode::Left.into()).is_none());
+        assert_eq!(
+            state.key(controls, KeyCode::Enter.into()).unwrap().code,
+            KeyCode::Char('y')
+        );
+    }
+
+    #[test]
+    fn warning_exposes_both_buttons_on_narrow_terminals() {
+        use ratatui::{Terminal, backend::TestBackend};
+        let controls = Controls {
+            buttons: &[("Delete", KeyCode::Char('y')), CANCEL],
+            field: false,
+            initial: 1,
+        };
+        for width in [21, 28, 80] {
+            let mut terminal = Terminal::new(TestBackend::new(width, 25)).unwrap();
+            let mut state = State::default();
+            terminal
+                .draw(|frame| {
+                    draw(
+                        frame,
+                        "Delete",
+                        "Remove folder?",
+                        None,
+                        true,
+                        controls,
+                        &mut state,
+                    );
+                })
+                .unwrap();
+            let rect = state.button_rects[0];
+            let point = (rect.x, rect.y).into();
+            assert_eq!(terminal.backend().buffer()[point].symbol(), "[");
+            assert!(state.click(point, None));
+            assert_eq!(
+                state.key(controls, KeyCode::Enter.into()).unwrap().code,
+                KeyCode::Char('y')
+            );
+        }
+    }
+
+    #[test]
+    fn fields_edit_whole_graphemes_at_the_caret() {
+        let mut state = State::default();
+        let mut value = String::from("a🤾🏽b");
+        state.edit(&mut value, KeyCode::Left.into(), 40);
+        state.edit(&mut value, KeyCode::Backspace.into(), 40);
+        state.insert(&mut value, "界\n", 40);
+        assert_eq!(value, "a界b");
+    }
+}

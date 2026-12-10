@@ -277,7 +277,7 @@ def preview_state(term, index):
     rows = [row[WIDTH // 2:] for row in term.screen.display]
     content = "\n".join(rows)
     name, marker = PREVIEWS[index]
-    selected = name in rows[1]
+    selected = name in rows[2] and " Quick view " in rows[1]
     ready = selected and all(part in content for part in marker)
     stale = selected and any(parts[0] in content for old, (_, parts) in enumerate(PREVIEWS)
                              if old != index)
@@ -381,7 +381,7 @@ def lsp_trial(program, profile, env, directories, source):
             for attempt in range(1, 4):
                 term.send(CTRL_N)
                 term.wait("LSP query answered", lambda: term.shows("LSP completion") or
-                          (term.shows("LSP returned no suggestions") and term.shows("┌Completion")),
+                          (term.shows("LSP returned no suggestions") and term.shows("═ Completion ")),
                           timeout=20)
                 if term.shows("LSP completion"):
                     term.wait("completed field", lambda: term.shows("unique_language_field"))
@@ -391,7 +391,7 @@ def lsp_trial(program, profile, env, directories, source):
                               lambda: term.shows("item.unique_language_field"))
                     break
                 term.send(ESC)
-                term.wait("fallback box dismissed", lambda: not term.shows("┌Completion"))
+                term.wait("fallback box dismissed", lambda: not term.shows("═ Completion "))
                 term.read(0.25)
         term.send(ESC)
         if latency is not None:

@@ -1,8 +1,9 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Constraint, Layout};
-use ratatui::prelude::{Frame, Rect, Style};
-use ratatui::style::Modifier;
-use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
+use ratatui::prelude::{Frame, Position, Rect};
+use ratatui::widgets::{List, ListItem, ListState, Paragraph};
+
+use crate::dialog_ui;
 
 use crate::settings::{Context, HelpBinding, Keymap};
 
@@ -10,6 +11,7 @@ pub(crate) struct Help {
     context: Context,
     bindings: Vec<HelpBinding>,
     list: ListState,
+    area: Rect,
 }
 
 pub(crate) enum MenuAction {
@@ -28,34 +30,13 @@ pub(crate) fn shortcut(key: KeyEvent, context: Context) -> bool {
                 .intersects(KeyModifiers::ALT | KeyModifiers::CONTROL))
 }
 
-pub(crate) fn footer(keymap: &Keymap, context: Context, actions: &[&str]) -> String {
-    let mut text = "F1 Help".to_owned();
-    for id in actions {
-        if let Some(binding) = keymap.actions(context).find(|binding| binding.id == *id) {
-            let key = primary(&binding.keys);
-            text.push_str("  ");
-            text.push_str(key);
-            text.push(' ');
-            text.push_str(binding.label);
-        }
-    }
-    text
-}
-
-fn primary(keys: &str) -> &str {
-    if keys.is_empty() {
-        "—"
-    } else {
-        keys.split(" / ").next().unwrap_or(keys)
-    }
-}
-
 impl Help {
     pub(crate) fn new(context: Context, keymap: &Keymap) -> Self {
         Self {
             context,
             bindings: keymap.actions(context).cloned().collect(),
             list: ListState::default().with_selected(Some(0)),
+            area: Rect::default(),
         }
     }
 
@@ -64,7 +45,7 @@ impl Help {
             return MenuAction::Close;
         }
         match key.code {
-            KeyCode::Esc => return MenuAction::Close,
+            KeyCode::Esc | KeyCode::F(10) => return MenuAction::Close,
             KeyCode::Up => self.list.select_previous(),
             KeyCode::Down => self.list.select_next(),
             KeyCode::Home => self.list.select_first(),
@@ -79,28 +60,32 @@ impl Help {
         MenuAction::Stay
     }
 
+    pub(crate) fn click(&mut self, point: Position) -> MenuAction {
+        if self.area.contains(point) {
+            let at = self.list.offset() + usize::from(point.y - self.area.y);
+            if let Some(binding) = self.bindings.get(at) {
+                return MenuAction::Run(binding.event);
+            }
+        }
+        MenuAction::Stay
+    }
+
     pub(crate) fn draw(&mut self, frame: &mut Frame) {
-        let screen = frame.area();
-        let width = screen.width.min(66);
-        let height = screen
-            .height
-            .min(u16::try_from(self.bindings.len() + 4).unwrap_or(32));
-        let area = Rect::new(
-            screen.x + (screen.width - width) / 2,
-            screen.y + (screen.height - height) / 2,
-            width,
-            height,
-        );
         let label = match self.context {
             Context::Panels => "Panels",
             Context::Editor => "Editor",
             Context::Viewer => "Viewer",
         };
-        let block = Block::bordered().title(format!(" Help · {label} "));
+        let area = dialog_ui::surface(
+            frame,
+            &format!("Help · {label}"),
+            70,
+            u16::try_from(self.bindings.len() + 5).unwrap_or(32),
+            crate::classic::SELECT,
+        );
         let [commands, instructions] =
-            Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(block.inner(area));
-        frame.render_widget(Clear, area);
-        frame.render_widget(block, area);
+            Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(area);
+        self.area = commands;
         let items = self.bindings.iter().map(|binding| {
             let keys = if binding.keys.is_empty() {
                 "—"
@@ -109,9 +94,7 @@ impl Help {
             };
             ListItem::new(format!("  {:<22} {}", keys, binding.label))
         });
-        let list = List::new(items)
-            .highlight_symbol("> ")
-            .highlight_style(Style::default().add_modifier(Modifier::REVERSED));
+        let list = List::new(items).highlight_style(dialog_ui::LIST_CURSOR);
         frame.render_stateful_widget(list, commands, &mut self.list);
         frame.render_widget(
             Paragraph::new("↑/↓ Select  Enter Run  Esc Back"),
