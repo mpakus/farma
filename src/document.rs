@@ -1,7 +1,7 @@
-use crate::i18n;
+use crate::{encoding::Encoding, i18n};
 use std::ffi::CStr;
 use std::fs::{self, File, Metadata, OpenOptions, Permissions};
-use std::io::{self, BufWriter, Read, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -16,19 +16,11 @@ use tempfile::NamedTempFile;
 pub(crate) const MAX_TEXT_BYTES: usize = 8 * 1024 * 1024;
 const MAX_METADATA_BYTES: usize = 1024 * 1024;
 
-#[derive(Clone, Copy)]
-enum Encoding {
-    Utf8,
-    Utf8Bom,
-    Utf16Le,
-    Utf16Be,
-}
-
 pub(crate) struct Document {
     path: PathBuf,
     target: PathBuf,
     base: Metadata,
-    encoding: Encoding,
+    pub(crate) encoding: Encoding,
     newline: &'static str,
     text: String,
 }
@@ -39,7 +31,12 @@ pub(crate) struct Overwrite {
 }
 
 impl Document {
+    #[cfg(test)]
     pub(crate) fn open(path: PathBuf) -> io::Result<Self> {
+        Self::open_as(path, None)
+    }
+
+    pub(crate) fn open_as(path: PathBuf, selected: Option<Encoding>) -> io::Result<Self> {
         let path = std::path::absolute(path)?;
         let target = fs::canonicalize(&path)?;
         let mut input = open_regular(&target, false)?;
@@ -60,7 +57,32 @@ impl Document {
         {
             return Err(conflict(i18n::tr("file changed while opening")));
         }
-        let (encoding, text) = decode(bytes)?;
+        let detected = Encoding::detect(&bytes);
+        // Reopening chooses a decoder. Only Save As changes the file's signature.
+        let encoding = match selected.unwrap_or(detected) {
+            Encoding::Utf8 | Encoding::Utf8Bom if detected == Encoding::Utf8Bom => detected,
+            Encoding::Utf8Bom => Encoding::Utf8,
+            Encoding::Utf16Le | Encoding::Utf16LeRaw if detected == Encoding::Utf16Le => detected,
+            Encoding::Utf16Le => Encoding::Utf16LeRaw,
+            Encoding::Utf16Be | Encoding::Utf16BeRaw if detected == Encoding::Utf16Be => detected,
+            Encoding::Utf16Be => Encoding::Utf16BeRaw,
+            other => other,
+        };
+        let undecided = selected.is_none() && detected == Encoding::Utf8;
+        let text = if matches!(encoding, Encoding::Utf8 | Encoding::Utf8Bom) {
+            bytes.drain(..encoding.bom().len());
+            String::from_utf8(bytes).ok()
+        } else {
+            encoding.strict(&bytes).map(std::borrow::Cow::into_owned)
+        };
+        if undecided && text.as_ref().is_none_or(|text| text.contains('\0')) {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                i18n::tr("Select source encoding"),
+            ));
+        }
+        let text = text.ok_or_else(|| invalid(i18n::tr("Invalid text for this encoding")))?;
+        check_text(&text)?;
         Ok(Self {
             path,
             target,
@@ -84,10 +106,14 @@ impl Document {
     }
 
     pub(crate) fn save(&mut self, text: &str) -> io::Result<()> {
+        self.save_in_place(text, self.encoding)
+    }
+
+    fn save_in_place(&mut self, text: &str, encoding: Encoding) -> io::Result<()> {
         if self.base.nlink() > 1 {
             return Err(conflict(i18n::tr("save would detach this hard link")));
         }
-        self.replace(text, &self.base.clone())
+        self.replace(text, &self.base.clone(), encoding)
     }
 
     pub(crate) fn prepare_overwrite(&self) -> io::Result<Overwrite> {
@@ -105,7 +131,7 @@ impl Document {
                 "save target no longer matches the confirmation",
             )));
         }
-        self.replace(text, &base)
+        self.replace(text, &base, self.encoding)
     }
 
     fn current_target(&self) -> io::Result<File> {
@@ -124,7 +150,7 @@ impl Document {
         open_regular(&self.target, true)
     }
 
-    fn replace(&mut self, text: &str, expected: &Metadata) -> io::Result<()> {
+    fn replace(&mut self, text: &str, expected: &Metadata, encoding: Encoding) -> io::Result<()> {
         let original = self.current_target()?;
         if !same_version(expected, &original.metadata()?) {
             return Err(conflict(i18n::tr("file changed on disk")));
@@ -136,8 +162,10 @@ impl Document {
             ));
         }
         let parent = self.target.parent().expect("regular file has a parent");
+        let bytes = encoded_text(encoding, text)?;
         let (mut staged, directory) = start_stage(parent)?;
-        write_text(staged.as_file_mut(), self.encoding, text)?;
+        staged.write_all(encoding.bom())?;
+        staged.write_all(&bytes)?;
         preserve_metadata(&original, staged.as_file(), expected)?;
         staged.as_file().sync_all()?;
         check_parent(parent, &directory)?;
@@ -146,13 +174,22 @@ impl Document {
         }
         let published = staged.persist(&self.target).map_err(|error| error.error)?;
         self.base = published.metadata()?;
+        self.encoding = encoding;
         self.newline = preferred_newline(text);
         // Rename has committed even if this filesystem cannot sync directories.
         let _ = directory.sync_all();
         Ok(())
     }
 
-    pub(crate) fn save_as(&mut self, path: PathBuf, text: &str) -> io::Result<()> {
+    pub(crate) fn save_as(
+        &mut self,
+        path: PathBuf,
+        text: &str,
+        encoding: Encoding,
+    ) -> io::Result<()> {
+        if path.as_os_str().is_empty() {
+            return self.save_in_place(text, encoding);
+        }
         let name = path
             .as_os_str()
             .as_bytes()
@@ -169,6 +206,9 @@ impl Document {
             .parent()
             .expect("regular file has a parent")
             .join(path);
+        if path == self.path {
+            return self.save_in_place(text, encoding);
+        }
         let parent = path.parent().ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidInput, i18n::tr("invalid save path"))
         })?;
@@ -177,8 +217,10 @@ impl Document {
         })?;
         let actual_parent = fs::canonicalize(parent)?;
         let target = actual_parent.join(name);
+        let bytes = encoded_text(encoding, text)?;
         let (mut staged, directory) = start_stage(&actual_parent)?;
-        write_text(staged.as_file_mut(), self.encoding, text)?;
+        staged.write_all(encoding.bom())?;
+        staged.write_all(&bytes)?;
         staged.as_file().sync_all()?;
         check_parent(&actual_parent, &directory)?;
         if fs::canonicalize(parent)? != actual_parent {
@@ -192,6 +234,7 @@ impl Document {
         self.base = published.metadata()?;
         self.path = path;
         self.target = target;
+        self.encoding = encoding;
         self.newline = preferred_newline(text);
         let _ = directory.sync_all();
         Ok(())
@@ -299,77 +342,13 @@ pub(crate) fn preserve_metadata(
     Ok(())
 }
 
-fn decode(mut bytes: Vec<u8>) -> io::Result<(Encoding, String)> {
-    let (encoding, text) = if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
-        let little_endian = bytes[0] == 0xff;
-        let encoding = if little_endian {
-            Encoding::Utf16Le
-        } else {
-            Encoding::Utf16Be
-        };
-        let mut pairs = bytes[2..].chunks_exact(2);
-        if !pairs.remainder().is_empty() {
-            return Err(invalid(i18n::tr("invalid UTF-16; use F3 to view")));
-        }
-        let units: Vec<_> = pairs
-            .by_ref()
-            .map(|p| {
-                if little_endian {
-                    u16::from_le_bytes([p[0], p[1]])
-                } else {
-                    u16::from_be_bytes([p[0], p[1]])
-                }
-            })
-            .collect();
-        let text = String::from_utf16(&units)
-            .map_err(|_| invalid(i18n::tr("invalid UTF-16; use F3 to view")))?;
-        (encoding, text)
-    } else {
-        let encoding = if bytes.starts_with(&[0xef, 0xbb, 0xbf]) {
-            bytes.drain(..3);
-            Encoding::Utf8Bom
-        } else {
-            Encoding::Utf8
-        };
-        let text = String::from_utf8(bytes)
-            .map_err(|_| invalid(i18n::tr("unsupported text encoding; use F3 to view")))?;
-        (encoding, text)
-    };
-    check_text(&text)?;
-    Ok((encoding, text))
-}
-
-fn write_text(file: &mut File, encoding: Encoding, text: &str) -> io::Result<()> {
+fn encoded_text(encoding: Encoding, text: &str) -> io::Result<std::borrow::Cow<'_, [u8]>> {
     check_text(text)?;
-    let size = match encoding {
-        Encoding::Utf8 => text.len(),
-        Encoding::Utf8Bom => text.len() + 3,
-        Encoding::Utf16Le | Encoding::Utf16Be => 2 + 2 * text.encode_utf16().count(),
-    };
-    if size > MAX_TEXT_BYTES {
+    let bytes = encoding.encode(text)?;
+    if bytes.len() + encoding.bom().len() > MAX_TEXT_BYTES {
         return Err(size_error());
     }
-    let mut output = BufWriter::new(file);
-    match encoding {
-        Encoding::Utf8 => output.write_all(text.as_bytes())?,
-        Encoding::Utf8Bom => {
-            output.write_all(&[0xef, 0xbb, 0xbf])?;
-            output.write_all(text.as_bytes())?;
-        }
-        Encoding::Utf16Le => {
-            output.write_all(&[0xff, 0xfe])?;
-            for unit in text.encode_utf16() {
-                output.write_all(&unit.to_le_bytes())?;
-            }
-        }
-        Encoding::Utf16Be => {
-            output.write_all(&[0xfe, 0xff])?;
-            for unit in text.encode_utf16() {
-                output.write_all(&unit.to_be_bytes())?;
-            }
-        }
-    }
-    output.flush()
+    Ok(bytes)
 }
 
 fn check_text(text: &str) -> io::Result<()> {
@@ -428,7 +407,8 @@ mod tests {
             Encoding::Utf16Be,
         ] {
             let mut fixture = File::create(&path)?;
-            write_text(&mut fixture, encoding, text)?;
+            fixture.write_all(encoding.bom())?;
+            fixture.write_all(&encoding.encode(text)?)?;
             fixture.set_permissions(Permissions::from_mode(0o640))?;
             let before = fs::read(&path)?;
             let mut document = Document::open(path.clone())?;
@@ -442,6 +422,104 @@ mod tests {
             document.save("edited\n")?;
             assert_eq!(Document::open(path.clone())?.take_text(), "edited\n");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn opening_with_a_unicode_decoder_preserves_the_source_signature() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("text");
+        let text = "Я🙂\r\n";
+        for (plain, signed) in [
+            (Encoding::Utf8, Encoding::Utf8Bom),
+            (Encoding::Utf16LeRaw, Encoding::Utf16Le),
+            (Encoding::Utf16BeRaw, Encoding::Utf16Be),
+        ] {
+            for actual in [plain, signed] {
+                let mut bytes = actual.bom().to_vec();
+                bytes.extend_from_slice(&actual.encode(text)?);
+                fs::write(&path, &bytes)?;
+                for selected in [plain, signed] {
+                    let mut document = Document::open_as(path.clone(), Some(selected))?;
+                    assert_eq!(document.encoding, actual);
+                    assert_eq!(document.take_text(), text);
+                    document.save(text)?;
+                    assert_eq!(fs::read(&path)?, bytes);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn conversion_only_updates_encoding_after_a_successful_publish() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("notes");
+        // Windows-1251: "Привет" and a mix of the three line endings.
+        let original = b"\xcf\xf0\xe8\xe2\xe5\xf2\r\nA\nB\r";
+        fs::write(&path, original)?;
+        let mut document = Document::open_as(path.clone(), Some(Encoding::Windows1251))?;
+        let text = document.take_text();
+        assert_eq!(text, "Привет\r\nA\nB\r");
+        let occupied = dir.path().join("occupied");
+        fs::write(&occupied, b"keep")?;
+        for destination in [PathBuf::new(), "new".into()] {
+            assert!(
+                document
+                    .save_as(destination, "🙂", Encoding::Cp866)
+                    .is_err()
+            );
+        }
+        assert!(
+            document
+                .save_as(occupied.clone(), &text, Encoding::Utf8Bom)
+                .is_err()
+        );
+        assert_eq!(document.encoding, Encoding::Windows1251);
+        assert_eq!(document.path(), path);
+        assert_eq!(fs::read(&path)?, original);
+        assert_eq!(fs::read(occupied)?, b"keep");
+        assert!(!dir.path().join("new").exists());
+        document.save_as(PathBuf::new(), &text, Encoding::Cp866)?;
+        let oem = b"\x8f\xe0\xa8\xa2\xa5\xe2\r\nA\nB\r";
+        assert_eq!(fs::read(&path)?, oem);
+        document.save_as("copy".into(), &text, Encoding::Utf8Bom)?;
+        assert_eq!(document.encoding, Encoding::Utf8Bom);
+        document.save("Привет!")?;
+        assert_eq!(
+            fs::read(document.path())?,
+            [Encoding::Utf8Bom.bom(), "Привет!".as_bytes()].concat()
+        );
+        assert_eq!(fs::read(&path)?, oem);
+        Ok(())
+    }
+
+    #[test]
+    fn in_place_conversion_checks_file_identity_and_hard_links() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("note");
+        fs::write(&path, "original")?;
+        let mut document = Document::open(path.clone())?;
+        fs::write(&path, "outside edit")?;
+        assert!(
+            document
+                .save_as(PathBuf::new(), "original", Encoding::Utf16Be)
+                .is_err()
+        );
+        assert_eq!(fs::read(&path)?, b"outside edit");
+        fs::hard_link(&path, dir.path().join("alias"))?;
+        let mut document = Document::open(path.clone())?;
+        assert!(
+            document
+                .save_as(path.clone(), "edited", Encoding::Utf16Be)
+                .is_err()
+        );
+        assert!(
+            document
+                .save_as("alias".into(), "edited", Encoding::Utf16Be)
+                .is_err()
+        );
+        assert_eq!(fs::read(&path)?, b"outside edit");
         Ok(())
     }
 
@@ -504,8 +582,12 @@ mod tests {
             document.save("edited").unwrap_err().kind(),
             io::ErrorKind::AlreadyExists
         );
-        assert!(document.save_as("alias".into(), "edited").is_err());
-        document.save_as("copy".into(), "edited")?;
+        assert!(
+            document
+                .save_as("alias".into(), "edited", Encoding::Utf8)
+                .is_err()
+        );
+        document.save_as("copy".into(), "edited", Encoding::Utf8)?;
         assert_eq!(fs::read_to_string(document.path())?, "edited");
         assert_eq!(fs::read_to_string(&source)?, "original");
 

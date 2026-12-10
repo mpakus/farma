@@ -1,6 +1,6 @@
 # Farma feature plan
 
-At v0.9.0, items 1 and 3–12 have shipped, item 2 is partial, and items 13–17 are planned. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including directory history, panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
+At v0.10.0, items 1 and 3–14 have shipped, item 2 is partial, and items 15–17 are planned. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including directory history, panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
 
 | Order | Feature | First complete workflow | Effort | Status in v0.7.0 |
 | --- | --- | --- | --- | --- |
@@ -22,17 +22,22 @@ At v0.9.0, items 1 and 3–12 have shipped, item 2 is partial, and items 13–17
 | 11 | Open a local file with Enter | Launches the default desktop application with a single absolute path and reports launcher failures. Directories and supported archives open in the panel. |
 | 12 | Confirm deletion with Delete | Delete and F8 share the same configurable panel action. It confirms moving local entries to Trash or removing ZIP members. Marks take precedence over the cursor. |
 
+## Completed in v0.10.0
+
+| Order | Feature | Shipped behavior |
+| --- | --- | --- |
+| 13 | Select the F3 text encoding | Shift+F8 chooses UTF-8, UTF-16 LE/BE, Windows-1251 or CP866. Searches use the selected encoding. Text and hex share original byte positions. |
+| 14 | Convert and save from F4 | Shift+F2 opens Save As. F8 selects the output encoding. Convert the current file or write a new copy, preserving line endings and rejecting lossy conversions. |
+
+The terminal regression covers viewing and converting encoded files through the keyboard. [Encoding tests](../tests/pty_encoding.py) · [Far Manager shortcuts](https://github.com/FarGroup/FarManager/blob/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/far/FarEng.hlf.m4)
+
 ## Next tasks
 
 | Order | Feature | Current behavior and implementation | Acceptance check | Effort |
 | --- | --- | --- | --- | --- |
-| 13 | Choose a text encoding in the F3 viewer | Open the code-page selector with Shift+F8, as in Far Manager. Start with UTF-8, UTF-16 LE/BE, Windows-1251 and CP866. Reuse the windowed reader and track original byte offsets when decoding. | Open a Cyrillic fixture in two encodings, switch to hex at the same byte, and search decoded text across a read boundary. Viewing leaves the file byte-identical. | Medium |
-| 14 | Convert and save a file in another encoding in F4 | The editor already preserves UTF-8 and BOM-marked UTF-16. Share item 13’s encoding catalog, offer an output encoding in Shift+F2 (Save As), and validate representability before the staged save. | Round-trip a Windows-1251 file through UTF-8, verify bytes and line endings, and keep the original when the chosen encoding cannot represent a character. | Medium |
 | 15 | Create ZIP, RAR or TGZ archives from selected files and folders | Extend the existing ZIP creation dialog with a format selector. Use the built-in ZIP writer, add a gzip-compressed TAR writer and evaluate an embeddable RAR writer for interoperability and redistribution. Offer the installed RAR command as a fallback through the same dialog. | Pack a mix of files and nested folders in each available format. Check the result with an independent reader. Cancellation preserves any previous archive. Explain how to enable RAR when its writer is missing. | Large |
 | 16 | Browse and extract popular archive formats | ZIP, TAR and TAR.GZ already support browsing and F5 extraction. Add 7z, RAR, TAR.XZ and TAR.BZ2 to the archive worker. Report unsupported variants, including encryption, explicitly. | Browse and extract representative archives on both platforms. Verify file hashes, collision prompts, cancellation, path confinement and extraction limits. | Large |
 | 17 | Preview Git repositories, browse branches and search commits | Add a read-only repository view to Quick View with branch selection, paged history, commit details and search by message or hash. Compare an embedded Git backend against invoking the installed `git` executable. | Test branches, detached HEAD, an empty repository, search and a missing system Git. Measure stripped binary size and startup on both platforms. Prefer the embedded backend if its size is acceptable, otherwise detect and use system Git. | Large |
-
-Items 13 and 14 share an encoding catalog and test files. The viewer must retain the byte position when switching encodings. The editor must decode using the source encoding before writing in the chosen output encoding. [Far Manager viewer and editor shortcuts](https://github.com/FarGroup/FarManager/blob/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/far/FarEng.hlf.m4)
 
 Items 15 and 16 need separate read and write capability lists. For example, libarchive lists RAR among its input formats, while RAR creation needs a writer of its own. Item 17 can use paged Git history and message filtering from the system executable while the size comparison is underway. [libarchive formats](https://www.libarchive.org/) · [Git history and filtering](https://git-scm.com/docs/git-log)
 

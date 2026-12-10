@@ -2,7 +2,7 @@
 
 Ship a Rust terminal executable with a local file provider. Keep the panel model, job engine, editor and viewer as modules in that executable. Give external plugins a small, versioned wire protocol. Move Rust types into a shared SDK crate when the first out-of-process plugin consumes them. This keeps local directory navigation independent of the plugin runtime and gives third-party authors a stable entry point.
 
-This document describes the design, including future work. For example, v0.9.0 reads panel listings synchronously, supports one file-operation job at a time, and offers UTF-8 or BOM-marked UTF-16 editing with encoding preserved on save. The [compatibility audit](far-parity.md) maps shipped behaviors to implementation and test evidence.
+This document describes the design, including future work. For example, v0.10.0 reads panel listings synchronously, supports one file-operation job at a time, and supports UTF-8, UTF-16 LE/BE, Windows-1251 and CP866 in the viewer and editor. The [compatibility audit](far-parity.md) maps shipped behaviors to implementation and test evidence.
 
 ## Follow a keypress
 
@@ -58,7 +58,7 @@ Use an OS-assisted copy path only after checking its semantics, correctness fixt
 
 F3 opens a read-only text/hex viewer with byte-offset navigation, wrap, search and a bounded window on either side of the viewport. Detect binary data from a prefix and allow the user to switch modes. If a source requires a seekable file, spool it privately with a size limit and clean up on close or error. Offer a bounded stream view for explicitly opened non-seekable data. A passive preview must never block on a FIFO.
 
-F4 opens a regular text file into an editable document. Preserve BOM and per-line endings through an unmodified round trip. Start with UTF-8 and BOM-marked UTF-16, offer an explicit encoding choice or read-only view for other bytes. Keep a dirty flag, grouped undo/redo, search and replace, and a base file identity/version. When the edit budget is exceeded, offer the windowed viewer. A corrupt or oversized file must never silently become a truncated editable buffer.
+F4 opens a regular text file into an editable document. Preserve BOM and per-line endings through an unmodified round trip. Recognize Unicode BOMs, offer an explicit source encoding for legacy bytes, and check representability before publishing a converted file. Keep a dirty flag, grouped undo/redo, search and replace, and a base file identity/version. When the edit budget is exceeded, offer the windowed viewer. A corrupt or oversized file must never silently become a truncated editable buffer.
 
 On F2, detect external changes, offer reload/save-as/explicit overwrite, stage the replacement beside the target, and clear the dirty flag only after commit. Save through a symlink to its verified target. Atomic replacement breaks hard-link sharing, so ask before detaching an edited hard link and offer Save As. Preserve supported permissions and metadata on the staged file. Keep the buffer open on permission failure or a full disk. Byte offsets exchanged with plugins refer to a particular revision of decoded UTF-8 text. Graphemes, tab expansion and terminal cell width belong to the UI.
 

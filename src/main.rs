@@ -7,6 +7,7 @@ mod dialog_ui;
 mod document;
 mod editor;
 mod editor_plugins;
+mod encoding;
 mod help;
 mod i18n;
 mod panels;
@@ -162,6 +163,11 @@ enum Dialog {
 }
 
 enum Opened {
+    ChooseEncoding {
+        path: PathBuf,
+        selected: encoding::Encoding,
+        error: Option<String>,
+    },
     Archive(Archive),
     Viewer(ViewerFile),
     Editor(Box<Editor>),
@@ -204,6 +210,7 @@ struct App {
     viewer: Option<Viewer>,
     editor: Option<Box<Editor>>,
     opening: Option<Opening>,
+    source_picker: Option<(PathBuf, encoding::Picker)>,
     quick_view: QuickView,
     launchers: Vec<desktop::Launcher>,
     zip_index: Option<Receiver<io::Result<Archive>>>,
@@ -264,7 +271,8 @@ impl App {
         if self.console.visible {
             self.console.draw_output(frame, body);
         } else {
-            let media_visible = self.menu.is_none()
+            let media_visible = self.source_picker.is_none()
+                && self.menu.is_none()
                 && self.dialog.is_none()
                 && self.plugins.is_none()
                 && self.help.is_none()
@@ -320,7 +328,8 @@ impl App {
                 prompt.height,
             ),
             self.panels[self.active].last_local_directory(),
-            self.dialog.is_none()
+            self.source_picker.is_none()
+                && self.dialog.is_none()
                 && self.menu.is_none()
                 && self.plugins.is_none()
                 && self.help.is_none()
@@ -334,6 +343,9 @@ impl App {
             menu.draw(frame);
         }
         self.draw_dialog(frame);
+        if let Some((_, picker)) = &mut self.source_picker {
+            picker.draw(frame, "Select source encoding");
+        }
     }
 
     fn status_height(&self) -> u16 {
@@ -353,7 +365,8 @@ impl App {
     }
 
     fn paste(&mut self, text: &str) {
-        if self.help.is_some()
+        if self.source_picker.is_some()
+            || self.help.is_some()
             || self.menu.is_some()
             || self.opening.is_some()
             || self.plugins.is_some()
@@ -376,6 +389,10 @@ impl App {
 
     fn key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
+            return true;
+        }
+        if self.source_picker.is_some() {
+            self.source_picker_key(key);
             return true;
         }
         if let Some(keep_running) = self.plugin_or_compare_key(key) {
@@ -410,6 +427,10 @@ impl App {
             return true;
         }
         if control_c(key) {
+            if let Some(editor) = self.editor.as_mut().filter(|editor| editor.has_prompt()) {
+                editor.key(KeyCode::Esc.into());
+                return true;
+            }
             self.help = None;
             return self.dispatch(key);
         }
@@ -817,6 +838,12 @@ impl App {
             return true;
         };
         let point = (event.column, event.row).into();
+        if let Some((_, picker)) = &mut self.source_picker {
+            if picker.click(point) {
+                self.source_picker_key(KeyCode::Enter.into());
+            }
+            return true;
+        }
         if let Some(menu) = &mut self.plugins {
             menu.click(point);
             return true;
@@ -1016,7 +1043,45 @@ impl App {
 
     fn edit_path(&mut self, path: PathBuf) {
         self.status = i18n::format("Opening editor for {0}", &[&display_path(&path)]);
-        self.open(move |_| Editor::open(path).map(Box::new).map(Opened::Editor));
+        self.open(move |_| match Editor::open(path.clone()) {
+            Err(error) if error.kind() == io::ErrorKind::Unsupported => {
+                Ok(Opened::ChooseEncoding {
+                    path,
+                    selected: encoding::Encoding::Windows1251,
+                    error: None,
+                })
+            }
+            editor => editor.map(Box::new).map(Opened::Editor),
+        });
+    }
+
+    fn source_picker_key(&mut self, key: KeyEvent) {
+        let Some((path, mut picker)) = self.source_picker.take() else {
+            return;
+        };
+        match key.code {
+            KeyCode::Enter => {
+                let encoding = picker.selected();
+                self.open(
+                    move |_| match Editor::open_as(path.clone(), Some(encoding)) {
+                        Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+                            Ok(Opened::ChooseEncoding {
+                                path,
+                                selected: encoding,
+                                error: Some(error.to_string()),
+                            })
+                        }
+                        result => result.map(Box::new).map(Opened::Editor),
+                    },
+                );
+            }
+            KeyCode::Esc | KeyCode::F(10) => self.status.clear(),
+            _ if control_c(key) => self.status.clear(),
+            code => {
+                picker.navigate(code);
+                self.source_picker = Some((path, picker));
+            }
+        }
     }
 
     fn close_editor(&mut self) {
@@ -1055,6 +1120,14 @@ impl App {
             return;
         }
         match opened {
+            Ok(Opened::ChooseEncoding {
+                path,
+                selected,
+                error,
+            }) => {
+                self.source_picker = Some((path, encoding::Picker::new(selected)));
+                self.status = error.map_or_else(String::new, |message| status_line(&message));
+            }
             Ok(Opened::Archive(archive)) => {
                 self.status = if archive.is_zip() {
                     i18n::tr("ZIP archive · F3 View · F5 Extract · F8 Delete").into()
@@ -1643,6 +1716,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
             && app.editor.is_none()
             && app.viewer.is_none()
             && app.opening.is_none()
+            && app.source_picker.is_none()
             && !app.find_visible()
         {
             app.quick_view.update(&app.panels[app.active]);
@@ -1785,6 +1859,7 @@ async fn main() -> io::Result<()> {
         viewer: None,
         editor: None,
         opening: None,
+        source_picker: None,
         quick_view,
         launchers: Vec::new(),
         zip_index: None,

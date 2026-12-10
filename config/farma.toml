@@ -17,10 +17,13 @@ quick_view = false
 # plugins = "F11"
 
 [editor]
+# encoding = "Shift+F8"
+# save_as = ["Shift+F2", "F12", "Ctrl+Shift+S"]
 # save = ["F2", "Ctrl+S"]
 # complete = "Ctrl+N"
 
 [viewer]
+# encoding = "Shift+F8"
 # toggle_mode = ["F4", "X"]
 # find = ["F7", "Ctrl+F"]
 # find_next = "Shift+F7"

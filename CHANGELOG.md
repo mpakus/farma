@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.10.0 · 2026-12-10
+
+- F3 opens the encoding selector with Shift+F8. Read and search UTF-8, UTF-16LE/BE, Windows-1251 and CP866 while retaining byte offsets for hex view and jumps.
+- F4 can open legacy text and convert it in Save As. Press Shift+F2 or F12, then F8 to select an encoding. Save a copy or convert in place. Existing line endings survive conversion, and an unrepresentable character stops the save before the file changes.
+
 ## v0.9.0 · 2026-12-10
 
 - Enter opens an ordinary local file in its default desktop application on macOS and Linux. Directories and supported archives open in the panel.

@@ -75,8 +75,9 @@ const PANELS: &[Action] = &[
 ];
 
 const EDITOR: &[Action] = &[
+    ("encoding", "Select source encoding", &["Shift+F8"]),
     ("save", "Save", &["F2", "Ctrl+S"]),
-    ("save_as", "Save as", &["F12", "Ctrl+Shift+S"]),
+    ("save_as", "Save as", &["F12", "Ctrl+Shift+S", "Shift+F2"]),
     ("find", "Find", &["Ctrl+F", "F7"]),
     ("find_next", "Find next", &["F3"]),
     ("replace", "Replace", &["Ctrl+R", "Ctrl+H"]),
@@ -88,6 +89,7 @@ const EDITOR: &[Action] = &[
 ];
 
 const VIEWER: &[Action] = &[
+    ("encoding", "Select source encoding", &["Shift+F8"]),
     ("up", "Up", &["Up"]),
     ("down", "Down", &["Down"]),
     ("left", "Scroll left", &["Left"]),

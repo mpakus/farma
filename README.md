@@ -20,16 +20,16 @@ Run `farma` to open the panels. The script installs in `~/.local/bin` and prints
 
 ![Farma’s two file panels with two marked files](docs/screenshots/panels.png)
 
-## Download v0.9.0
+## Download v0.10.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.9.0/farma-0.9.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.9.0/farma-0.9.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.9.0/farma-0.9.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.9.0/farma-0.9.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.9.0/farma-0.9.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.9.0/farma-0.9.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.9.0/farma-0.9.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.9.0/farma-0.9.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.10.0/farma-0.10.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.10.0/farma-0.10.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.10.0/farma-0.10.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.10.0/farma-0.10.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.10.0/farma-0.10.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.10.0/farma-0.10.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.10.0/farma-0.10.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.10.0/farma-0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.9.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.9.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.10.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.10.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -47,8 +47,8 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | F2 | Open the user menu. Choose a shell command to run in the active panel’s directory. |
 | F9 | Open the top menu. Left and Right switch menus, Up and Down select an item, Enter runs it, and Esc closes the menu. |
 | Ctrl+O | Switch between the panels and command output. |
-| F3 | View the current file. F4 or X toggles text and hex. Arrow keys, Page Up/Down, Home and End navigate the view. Esc or F3 returns to the panels. |
-| F4 | Edit the current local text file. F2 saves, F12 saves to a new path, and Esc returns to the panels. |
+| F3 | View the current file. Shift+F8 chooses the text encoding. F4 or X toggles text and hex. Arrow keys, Page Up/Down, Home and End navigate the view. Esc or F3 returns to the panels. |
+| F4 | Edit the current local text file. F2 saves. Shift+F2 or F12 opens Save As with a choice of encoding. Esc returns to the panels. |
 | F6 | Move the marked entries or current item to the other panel. Shift+F6 renames a single selected item in place. |
 | F7 | Create a directory in the active panel. |
 | Ctrl+F3 / Ctrl+F5 / Ctrl+F6 | Sort the active panel by name / modification time / size. Repeat to reverse. |
@@ -200,6 +200,8 @@ With a ZIP open in the passive panel, **F5** adds local selections to the curren
 
 ![F3 viewer showing highlighted YAML in survey.yaml inside fieldnotes.zip](docs/screenshots/viewer.png)
 
+Press **Shift+F8** in the viewer to read a file as UTF-8, UTF-16LE, UTF-16BE, Windows-1251 or CP866. The viewer recognizes Unicode byte-order marks (BOMs). Switching encodings keeps your position in the original bytes and leaves the file untouched.
+
 In the viewer, press **F7** or **Ctrl+F**, enter case-sensitive text and press **Enter**. **Shift+F7** finds the next match and **Alt+F7** finds the previous one. Both wrap at the end of the file. **Esc** cancels a running search and leaves the viewer open. **Ctrl+G** jumps to a byte offset, such as `1048576` or `0x100000`, in text or hex mode. These actions are also available through **F1** help.
 
 **F4** from the panels opens a local file for editing. Colors update while you type and when you undo an edit.
@@ -208,7 +210,9 @@ In the viewer, press **F7** or **Ctrl+F**, enter case-sensitive text and press *
 
 In the editor, use Ctrl+Z and Ctrl+Y for undo and redo. Ctrl+F searches for literal text, F3 finds the next match, and Ctrl+R replaces a match. Shift+arrow keys extend a selection. Ctrl+N or Ctrl+Space completes words from the buffer without a language server.
 
-The editor preserves UTF-8 and BOM-marked UTF-16, including the original BOM and existing line endings. It caps editable files at 8 MiB and offers F3 for other inputs. F2 stages a replacement and checks whether the destination changed. Use F12 to save a new copy while keeping the original, or use the explicit overwrite or reload choice when a save conflict is shown.
+When opening legacy text in F4, choose the source encoding if prompted. If the text looks wrong, **Shift+F8** reopens a saved file with the encoding you choose. **F2** keeps the current encoding and existing line endings. The editable file limit is 8 MiB.
+
+To convert, press **Shift+F2** (or **F12**), then **F8** to choose the output encoding. Enter a new filename to create a copy, or leave the path empty to convert the current file. UTF-8 and both UTF-16 byte orders are available with or without a BOM. If Windows-1251 or CP866 cannot represent a character, the editor reports the error and keeps the files and edits intact.
 
 External editor services are opt-in. Set `FARMA_LSP` to an absolute language-server executable path. If you installed rust-analyzer with rustup, use the toolchain’s executable.
 
@@ -227,6 +231,7 @@ python3 tests/pty_smoke.py
 python3 tests/pty_milestone2.py
 python3 tests/pty_file_ops.py
 python3 tests/pty_editor.py
+python3 tests/pty_encoding.py target/debug/farma
 python3 tests/pty_rich.py
 python3 tests/pty_media.py
 python3 tests/pty_settings.py

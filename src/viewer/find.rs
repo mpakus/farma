@@ -6,8 +6,8 @@ use ratatui::style::{Color, Style};
 use unicode_width::UnicodeWidthStr;
 
 use super::{
-    Frame, HEX_ROW, KeyCode, KeyEvent, KeyModifiers, Line, Mode, Span, TEXT_WINDOW, Viewer, io,
-    is_utf8_tail, read_at, safe_text, search, source_line,
+    Encoding, Frame, HEX_ROW, KeyCode, KeyEvent, KeyModifiers, Line, Mode, Span, TEXT_WINDOW,
+    Viewer, detect_format, io, read_at, safe_text, search,
 };
 use crate::dialog_ui::{self, Controls, State};
 
@@ -68,15 +68,23 @@ impl Prompt {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Location {
+    Cursor,
+    GoTo,
+    Match,
+}
+
 #[derive(Clone, Copy)]
 struct Target {
     offset: u64,
-    matched: bool,
+    kind: Location,
 }
 
 #[derive(Default)]
 pub(super) struct Find {
     query: String,
+    encoded_len: usize,
     target: Option<Target>,
     job: Option<search::Job>,
     pub(super) prompt: Option<Prompt>,
@@ -108,7 +116,7 @@ impl Find {
         match self.target {
             Some(Target {
                 offset,
-                matched: true,
+                kind: Location::Match,
             }) => i18n::format("Match at byte {0} of {1}", &[&offset, &length]),
             target => i18n::format(
                 "Byte {0} of {1}",
@@ -132,10 +140,10 @@ impl Find {
 
     fn marked_bytes(&self, offset: u64, length: usize) -> Option<Range<usize>> {
         let target = self.target?;
-        let size = if target.matched {
-            self.query.len() as u64
-        } else {
-            1
+        let size = match target.kind {
+            Location::Cursor => return None,
+            Location::GoTo => 1,
+            Location::Match => self.encoded_len as u64,
         };
         let start = target.offset.max(offset);
         let end = (target.offset + size).min(offset + length as u64);
@@ -145,31 +153,23 @@ impl Find {
         })
     }
 
-    pub(super) fn mark_text(&self, line: &mut Line<'static>, raw: &[u8], offset: u64) {
-        if self.target.is_none() {
-            return;
-        }
-        let bytes = if offset == 0 {
-            raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(raw)
-        } else {
-            raw
-        };
+    pub(super) fn mark_text(
+        &self,
+        line: &mut Line<'static>,
+        raw: &[u8],
+        offset: u64,
+        encoding: Encoding,
+    ) {
+        let bytes = encoding.body(raw, offset);
         let offset = offset + (raw.len() - bytes.len()) as u64;
-        let content = bytes
-            .strip_suffix(b"\r\n")
-            .or_else(|| bytes.strip_suffix(b"\n"))
-            .unwrap_or(bytes);
-        let Some(mut mark) = self.marked_bytes(offset, content.len()) else {
+        let Some(mark) = self.marked_bytes(offset, bytes.len()) else {
             return;
         };
-        while mark.start > 0 && is_utf8_tail(content[mark.start]) {
-            mark.start -= 1;
-        }
-        while mark.end < content.len() && is_utf8_tail(content[mark.end]) {
-            mark.end += 1;
-        }
-        let left = safe_text(&String::from_utf8_lossy(&content[..mark.start])).len();
-        let width = safe_text(&String::from_utf8_lossy(&content[mark])).len();
+        let start = encoding.boundary_before(bytes, mark.start);
+        let end = encoding.boundary_after(bytes, mark.end);
+        // The BOM was already stripped above. Decode slices as interior fragments.
+        let left = safe_text(&encoding.display(&bytes[..start], 1)).len();
+        let width = safe_text(&encoding.display(&bytes[start..end], 1)).len();
         mark_line(line, left..left + width);
     }
 
@@ -209,7 +209,7 @@ fn mark_line(line: &mut Line<'static>, mark: Range<usize>) {
 
 impl Viewer {
     pub(crate) fn has_prompt(&self) -> bool {
-        self.find.prompt.is_some()
+        self.picker.is_some() || self.find.prompt.is_some()
     }
 
     pub(crate) fn has_pending(&self) -> bool {
@@ -227,6 +227,12 @@ impl Viewer {
     }
 
     pub(crate) fn click_prompt(&mut self, point: ratatui::layout::Position) {
+        if let Some(picker) = &mut self.picker {
+            if picker.click(point) {
+                self.key(KeyCode::Enter);
+            }
+            return;
+        }
         if let Some(prompt) = &mut self.find.prompt
             && prompt.state.click(point, Some(&prompt.value))
         {
@@ -266,7 +272,7 @@ impl Viewer {
                         self.error = self
                             .seek_to(Target {
                                 offset,
-                                matched: false,
+                                kind: Location::GoTo,
                             })
                             .err()
                             .map(|e| e.to_string());
@@ -309,7 +315,7 @@ impl Viewer {
                     });
                 } else {
                     let at = self.find.target.map_or(self.offset, |t| t.offset);
-                    let matched = self.find.target.is_some_and(|t| t.matched);
+                    let matched = self.find.target.is_some_and(|t| t.kind == Location::Match);
                     // The split is inclusive for forward searches and exclusive for reverse ones.
                     let skip = if backwards { !matched } else { matched };
                     let start = at.saturating_add(u64::from(skip));
@@ -325,10 +331,20 @@ impl Viewer {
         self.find.job = None;
         self.find.message = None;
         self.error = None;
+        let encoding = self.source.encoding;
+        let needle = match encoding.encode(&self.find.query) {
+            Ok(bytes) => bytes.into_owned(),
+            Err(error) => {
+                self.find.message = Some(error.to_string());
+                return;
+            }
+        };
+        self.find.encoded_len = needle.len();
         match search::Job::start(
             &self.source.file,
             self.source.length,
-            self.find.query.clone(),
+            needle,
+            encoding.utf16(),
             start,
             backwards,
         ) {
@@ -345,7 +361,7 @@ impl Viewer {
                     self.error = self
                         .seek_to(Target {
                             offset,
-                            matched: true,
+                            kind: Location::Match,
                         })
                         .err()
                         .map(|e| e.to_string());
@@ -356,11 +372,35 @@ impl Viewer {
         }
     }
 
-    pub(super) fn restore_target(&mut self) -> io::Result<()> {
-        if let Some(target) = self.find.target {
-            self.seek_to(target)?;
-        }
-        Ok(())
+    pub(super) fn select_encoding(&mut self, encoding: Encoding) -> io::Result<()> {
+        let at = self.find.target.map_or(self.offset, |target| target.offset);
+        self.source.syntax = detect_format(
+            &self.source.file,
+            &self.source.title,
+            self.source.length,
+            Some(encoding),
+        )?
+        .2;
+        self.source.encoding = encoding;
+        self.source.mode = Mode::Text;
+        self.checkpoints.clear();
+        self.find.clear_location();
+        self.seek_to(Target {
+            offset: at.min(self.source.length.saturating_sub(1)),
+            kind: Location::GoTo,
+        })
+    }
+
+    pub(super) fn toggle_mode(&mut self) -> io::Result<()> {
+        let target = self.find.target.unwrap_or(Target {
+            offset: self.offset,
+            kind: Location::Cursor,
+        });
+        self.source.mode = match self.source.mode {
+            Mode::Text => Mode::Hex,
+            Mode::Hex => Mode::Text,
+        };
+        self.seek_to(target)
     }
 
     fn seek_to(&mut self, target: Target) -> io::Result<()> {
@@ -380,20 +420,18 @@ impl Viewer {
                     self.previous_text_offset(at.saturating_add(1).min(self.source.length))?;
                 let len = usize::try_from(at - self.offset).expect("bounded text row");
                 let mut bytes = [0; TEXT_WINDOW];
-                let count = read_at(&self.source.file, &mut bytes[..=len], self.offset)?;
+                let count = read_at(&self.source.file, &mut bytes, self.offset)?;
                 if count <= len && self.source.length > 0 {
                     return Err(io::Error::new(
                         io::ErrorKind::UnexpectedEof,
                         i18n::tr("File changed during seek"),
                     ));
                 }
-                let before = safe_text(&source_line(&bytes[..len], self.offset)).width();
+                let encoding = self.source.encoding;
+                let begin = encoding.boundary_before(&bytes[..count], len);
+                let before = safe_text(&encoding.display(&bytes[..begin], self.offset)).width();
                 if before >= usize::from(self.view_width).saturating_sub(8) {
                     // Start the page at a distant hit so horizontal scroll cannot hide the following rows.
-                    let mut begin = len;
-                    while begin > 0 && is_utf8_tail(bytes[begin]) {
-                        begin -= 1;
-                    }
                     self.offset += begin as u64;
                 }
             }

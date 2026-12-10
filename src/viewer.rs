@@ -2,7 +2,7 @@ use crate::i18n;
 mod find;
 mod search;
 
-use std::borrow::Cow;
+use crate::encoding::{Encoding, Picker};
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
@@ -41,6 +41,7 @@ pub(crate) struct ViewerFile {
     length: u64,
     modified: Option<SystemTime>,
     mode: Mode,
+    encoding: Encoding,
     syntax: Option<Syntax>,
 }
 
@@ -53,6 +54,7 @@ pub(crate) struct Viewer {
     checkpoints: VecDeque<(u64, ViewerSyntax)>,
     error: Option<String>,
     find: find::Find,
+    picker: Option<Picker>,
 }
 
 impl ViewerFile {
@@ -69,7 +71,7 @@ impl ViewerFile {
     pub(crate) fn from_file(file: File, title: String) -> io::Result<Self> {
         let metadata = file.metadata()?;
         require_file(&metadata)?;
-        let (mode, syntax) = detect_format(&file, &title, metadata.len())?;
+        let (encoding, mode, syntax) = detect_format(&file, &title, metadata.len(), None)?;
         let title = if title
             .chars()
             .any(|character| character.is_control() || bidi_or_unicode_break(character))
@@ -83,6 +85,7 @@ impl ViewerFile {
             title,
             length: metadata.len(),
             mode,
+            encoding,
             syntax,
             modified: metadata.modified().ok(),
         })
@@ -100,13 +103,34 @@ impl Viewer {
             checkpoints: VecDeque::new(),
             error: None,
             find: find::Find::default(),
+            picker: None,
         }
     }
 
     pub(crate) fn key(&mut self, key: impl Into<KeyEvent>) -> bool {
         let key = key.into();
+        if let Some(mut picker) = self.picker.take() {
+            match key.code {
+                KeyCode::Enter => {
+                    self.error = self
+                        .select_encoding(picker.selected())
+                        .err()
+                        .map(|e| e.to_string());
+                }
+                KeyCode::Esc | KeyCode::F(10) => {}
+                code => {
+                    picker.navigate(code);
+                    self.picker = Some(picker);
+                }
+            }
+            return true;
+        }
         if self.has_prompt() {
             self.prompt_key(key);
+            return true;
+        }
+        if key == KeyEvent::new(KeyCode::F(8), KeyModifiers::SHIFT) {
+            self.picker = Some(Picker::new(self.source.encoding));
             return true;
         }
         if self.find_key(key) {
@@ -137,11 +161,7 @@ impl Viewer {
                 Ok(())
             }
             KeyCode::F(4) | KeyCode::Char('x' | 'X') => {
-                self.error = self
-                    .toggle()
-                    .and_then(|()| self.restore_target())
-                    .err()
-                    .map(|e| e.to_string());
+                self.error = self.toggle_mode().err().map(|e| e.to_string());
                 return true;
             }
             _ => return true,
@@ -165,7 +185,11 @@ impl Viewer {
         let block = Block::bordered()
             .border_type(ratatui::widgets::BorderType::Double)
             .style(crate::classic::PANEL)
-            .title(format!(" {mode}  {} ", self.source.title));
+            .title(format!(
+                " {mode}  {}  {} ",
+                self.source.title,
+                self.source.encoding.name()
+            ));
         let inner = block.inner(body);
         self.rows = usize::from(inner.height).clamp(1, MAX_ROWS);
         self.view_width = inner.width;
@@ -194,27 +218,9 @@ impl Viewer {
         if let Some(prompt) = &mut self.find.prompt {
             prompt.draw(frame);
         }
-    }
-
-    fn toggle(&mut self) -> io::Result<()> {
-        self.columns = 0;
-        match self.source.mode {
-            Mode::Text => {
-                self.source.mode = Mode::Hex;
-                self.offset -= self.offset % HEX_ROW;
-            }
-            Mode::Hex => {
-                self.source.mode = Mode::Text;
-                let mut bytes = [0; 1];
-                if self.offset != 0
-                    && (read_at(&self.source.file, &mut bytes, self.offset - 1)? == 0
-                        || bytes[0] != b'\n')
-                {
-                    self.offset = self.previous_text_offset(self.offset)?;
-                }
-            }
+        if let Some(picker) = &mut self.picker {
+            picker.draw(frame, "Select source encoding");
         }
-        Ok(())
     }
 
     fn advance(&mut self, count: usize, backwards: bool) -> io::Result<()> {
@@ -262,8 +268,13 @@ impl Viewer {
         let metadata = self.source.file.metadata()?;
         let modified = metadata.modified().ok();
         if self.source.modified != modified || self.source.length != metadata.len() {
-            self.source.syntax =
-                detect_format(&self.source.file, &self.source.title, metadata.len())?.1;
+            self.source.syntax = detect_format(
+                &self.source.file,
+                &self.source.title,
+                metadata.len(),
+                Some(self.source.encoding),
+            )?
+            .2;
             self.checkpoints.clear();
             self.find.file_changed();
             self.source.modified = modified;
@@ -293,14 +304,19 @@ impl Viewer {
                     if consumed == 0 {
                         break;
                     }
-                    let raw = source_line(&bytes[..consumed], offset);
+                    let raw = self.source.encoding.display(&bytes[..consumed], offset);
                     let spans = if let Some(state) = &mut state {
                         state.row(&self.source, &bytes[..consumed], offset)?
                     } else {
                         Vec::new()
                     };
                     let mut line = colored_line(&raw, &spans);
-                    self.find.mark_text(&mut line, &bytes[..consumed], offset);
+                    self.find.mark_text(
+                        &mut line,
+                        &bytes[..consumed],
+                        offset,
+                        self.source.encoding,
+                    );
                     rows.push(line);
                     offset += consumed as u64;
                 }
@@ -347,10 +363,7 @@ impl Viewer {
                 break state.clone();
             }
             if offset == 0 || remaining == 0 {
-                let mut previous = [0];
-                let partial = offset > 0
-                    && read_at(&self.source.file, &mut previous, offset - 1)? == 1
-                    && previous[0] != b'\n';
+                let partial = !self.at_line_start(offset)?;
                 break ViewerSyntax {
                     syntax,
                     parser: syntax.state(),
@@ -376,55 +389,145 @@ impl Viewer {
 
     fn text_row(&self, offset: u64, window: &mut [u8; TEXT_WINDOW]) -> io::Result<usize> {
         let length = read_at(&self.source.file, window, offset)?;
-        if let Some(newline) = window[..length].iter().position(|&byte| byte == b'\n') {
-            return Ok(newline + 1);
+        let bytes = &window[..length];
+        let encoding = self.source.encoding;
+        Ok(encoding
+            .newline_end(bytes, false)
+            .unwrap_or_else(|| encoding.boundary_after(bytes, length.min(TEXT_ROW))))
+    }
+
+    fn at_line_start(&self, offset: u64) -> io::Result<bool> {
+        if offset == 0 {
+            return Ok(true);
         }
-        let mut end = TEXT_ROW.min(length);
-        while end < length && is_utf8_tail(window[end]) {
-            end += 1;
+        let encoding = self.source.encoding;
+        let width = encoding.unit_width();
+        if !offset.is_multiple_of(width as u64) {
+            return Ok(false);
         }
-        Ok(end)
+        let mut buf = [0; 2];
+        let count = read_at(&self.source.file, &mut buf[..width], offset - width as u64)?;
+        Ok(encoding.newline_end(&buf[..count], false).is_some())
     }
 
     fn previous_text_offset(&self, end: u64) -> io::Result<u64> {
-        let start = end.saturating_sub(TEXT_WINDOW as u64);
+        let encoding = self.source.encoding;
+        let width = encoding.unit_width();
+        let start = end
+            .saturating_sub(TEXT_WINDOW as u64)
+            .next_multiple_of(width as u64);
         let mut window = [0; TEXT_WINDOW];
         let length = usize::try_from(end - start).expect("bounded window");
         let count = read_at(&self.source.file, &mut window[..length], start)?;
         let bytes = &window[..count];
-        let bytes = bytes.strip_suffix(b"\n").unwrap_or(bytes);
-        if let Some(newline) = bytes.iter().rposition(|&byte| byte == b'\n') {
-            return Ok(start + (newline + 1) as u64);
+        let mut last = encoding.newline_end(bytes, true);
+        if last == Some(count) {
+            last = encoding.newline_end(&bytes[..count - width], true);
+        }
+        if let Some(after) = last {
+            return Ok(start + after as u64);
         }
         if start == 0 {
             return Ok(0);
         }
-        let mut boundary = count.saturating_sub(TEXT_ROW);
-        while boundary > 0 && is_utf8_tail(window[boundary]) {
-            boundary -= 1;
-        }
+        let boundary = encoding.boundary_before(bytes, count.saturating_sub(TEXT_ROW));
         Ok(start + boundary as u64)
     }
 }
 
-fn detect_format(file: &File, title: &str, length: u64) -> io::Result<(Mode, Option<Syntax>)> {
-    let mut sample = [0; TEXT_WINDOW];
-    let count = read_at(file, &mut sample, 0)?;
-    if !looks_like_text(&sample[..count], (count as u64) < length) {
-        return Ok((Mode::Hex, None));
+impl Encoding {
+    fn unit_width(self) -> usize {
+        if self.utf16() { 2 } else { 1 }
     }
-    let text = source_line(&sample[..count], 0);
-    let first = text.lines().next().unwrap_or_default();
-    Ok((Mode::Text, Syntax::detect(Path::new(title), first)))
+
+    // Every row begins on a code-unit boundary, so a UTF-16 LF must occupy a whole unit.
+    fn newline_end(self, bytes: &[u8], backwards: bool) -> Option<usize> {
+        if self.utf16() {
+            let mut units = bytes.chunks_exact(2);
+            let is_lf = |pair: &[u8]| self.unit([pair[0], pair[1]]) == 10;
+            let pos = if backwards {
+                units.rposition(is_lf)
+            } else {
+                units.position(is_lf)
+            };
+            pos.map(|idx| 2 * (idx + 1))
+        } else {
+            let pos = if backwards {
+                memchr::memrchr(10, bytes)
+            } else {
+                memchr::memchr(10, bytes)
+            };
+            pos.map(|idx| idx + 1)
+        }
+    }
+
+    fn boundary_before(self, bytes: &[u8], mut at: usize) -> usize {
+        if at == bytes.len() {
+            return at;
+        }
+        if self.utf16() {
+            at -= at % 2;
+            if at >= 2
+                && at + 1 < bytes.len()
+                && (0xdc00..=0xdfff).contains(&self.unit([bytes[at], bytes[at + 1]]))
+                && (0xd800..=0xdbff).contains(&self.unit([bytes[at - 2], bytes[at - 1]]))
+            {
+                at -= 2;
+            }
+        } else if matches!(self, Self::Utf8 | Self::Utf8Bom) && is_utf8_tail(bytes[at]) {
+            let mut first = at;
+            while first > at.saturating_sub(3) && is_utf8_tail(bytes[first]) {
+                first -= 1;
+            }
+            let width = match bytes[first] {
+                0xc2..=0xdf => 2,
+                0xe0..=0xef => 3,
+                0xf0..=0xf4 => 4,
+                _ => 0,
+            };
+            if at < first + width
+                && bytes
+                    .get(first..first + width)
+                    .is_some_and(|ch| std::str::from_utf8(ch).is_ok())
+            {
+                at = first;
+            }
+        }
+        at
+    }
+
+    fn boundary_after(self, bytes: &[u8], at: usize) -> usize {
+        if self.boundary_before(bytes, at) == at {
+            return at;
+        }
+        let mut end = at + 1;
+        while end < bytes.len() && self.boundary_before(bytes, end) < at {
+            end += 1;
+        }
+        end
+    }
 }
 
-fn source_line(raw: &[u8], offset: u64) -> Cow<'_, str> {
-    let raw = if offset == 0 {
-        raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(raw)
-    } else {
-        raw
-    };
-    String::from_utf8_lossy(raw)
+fn detect_format(
+    file: &File,
+    title: &str,
+    length: u64,
+    selected: Option<Encoding>,
+) -> io::Result<(Encoding, Mode, Option<Syntax>)> {
+    let mut sample = [0; TEXT_WINDOW];
+    let count = read_at(file, &mut sample, 0)?;
+    let bytes = &sample[..count];
+    let encoding = selected.unwrap_or_else(|| Encoding::detect(bytes));
+    if selected.is_none() && !encoding.utf16() && !looks_like_text(bytes, (count as u64) < length) {
+        return Ok((encoding, Mode::Hex, None));
+    }
+    let text = encoding.display(bytes, 0);
+    let first = text.lines().next().unwrap_or_default();
+    Ok((
+        encoding,
+        Mode::Text,
+        Syntax::detect(Path::new(title), first),
+    ))
 }
 
 #[derive(Clone)]
@@ -436,7 +539,10 @@ struct ViewerSyntax {
 
 #[derive(Clone)]
 enum Continuation {
-    Colored { start: u64, spans: Rc<[Highlight]> },
+    Colored {
+        position: usize,
+        spans: Rc<[Highlight]>,
+    },
     Plain,
 }
 
@@ -448,27 +554,27 @@ impl ViewerSyntax {
         offset: u64,
     ) -> io::Result<Vec<Highlight>> {
         let end = offset + bytes.len() as u64;
-        let complete = bytes.ends_with(b"\n") || end >= source.length;
+        let encoding = source.encoding;
+        let complete =
+            encoding.newline_end(bytes, true) == Some(bytes.len()) || end >= source.length;
         if self.continuation.is_none() {
             if complete {
-                return Ok(self.parser.highlight_line(&source_line(bytes, offset)));
+                return Ok(self.parser.highlight_line(&encoding.display(bytes, offset)));
             }
-            // Tokens can cross display rows. Parse one whole source line, then clip its
-            // spans for each displayed fragment. Allow for a stripped UTF-8 BOM.
-            let mut buffer = [0; MAX_LINE_BYTES + 4];
+            // Highlight one bounded decoded source line. Clip its spans in decoded UTF-8
+            // coordinates even when the file itself uses a different encoding.
+            let mut buffer = vec![0; MAX_LINE_BYTES * encoding.unit_width() + 4];
             let count = read_at(&source.file, &mut buffer, offset)?;
-            let length = buffer[..count]
-                .iter()
-                .position(|&b| b == b'\n')
-                .map_or(count, |i| i + 1);
-            let line = source_line(&buffer[..length], offset);
+            let newline = encoding.newline_end(&buffer[..count], false);
+            let length = newline.unwrap_or(count);
+            let line = encoding.display(&buffer[..length], offset);
             self.continuation = Some(
-                if let Cow::Borrowed(line) = line
+                if (newline.is_some() || offset + count as u64 >= source.length)
                     && line.len() <= MAX_LINE_BYTES
                 {
                     Continuation::Colored {
-                        start: offset + (length - line.len()) as u64,
-                        spans: self.parser.highlight_line(line).into(),
+                        position: 0,
+                        spans: self.parser.highlight_line(&line).into(),
                     }
                 } else {
                     self.parser = self.syntax.state();
@@ -477,10 +583,10 @@ impl ViewerSyntax {
             );
         }
         let mut result = Vec::new();
-        if let Some(Continuation::Colored { start, spans }) = &self.continuation {
-            let first =
-                usize::try_from(offset.saturating_sub(*start)).expect("bounded source line");
-            let last = usize::try_from(end - start).expect("bounded source line");
+        if let Some(Continuation::Colored { position, spans }) = &mut self.continuation {
+            let first = *position;
+            let last = first + encoding.display(bytes, offset).len();
+            *position = last;
             let from = spans.partition_point(|span| span.range.end <= first);
             for span in spans[from..]
                 .iter()
@@ -664,6 +770,149 @@ mod tests {
         check(&mut viewer, 4, "61 61")?;
         viewer.key(KeyCode::F(4));
         check(&mut viewer, 4, "aa")?;
+        Ok(())
+    }
+
+    fn marked_text(viewer: &mut Viewer) -> io::Result<String> {
+        Ok(viewer
+            .page()?
+            .lines
+            .iter()
+            .flat_map(|line| &line.spans)
+            .filter(|span| span.style.bg == Some(ratatui::style::Color::Yellow))
+            .map(|span| span.content.as_ref())
+            .collect())
+    }
+
+    #[test]
+    fn legacy_archive_member_switches_encoding_without_changing_bytes() -> io::Result<()> {
+        let raw = Encoding::Cp866.encode("/* Жук */\nint x;")?;
+        let mut viewer = named_fixture("bundle.zip!/source.c", &raw)?;
+        assert_eq!(viewer.source.mode, Mode::Hex);
+        let picker = KeyEvent::new(KeyCode::F(8), KeyModifiers::SHIFT);
+        viewer.key(picker);
+        viewer.key(KeyCode::Down);
+        viewer.key(KeyCode::Esc);
+        assert_eq!(viewer.source.mode, Mode::Hex);
+
+        viewer.key(picker);
+        for _ in 0..5 {
+            viewer.key(KeyCode::Down);
+        }
+        viewer.key(KeyCode::Enter);
+        assert_eq!(viewer.source.encoding, Encoding::Cp866);
+        let line = viewer.page()?;
+        assert_eq!(line.to_string(), "/* Жук */");
+        let comment = Some(crate::syntax::HighlightKind::Comment.color());
+        assert!(line.lines[0].spans.iter().any(|s| s.style.fg == comment));
+
+        viewer.key(KeyCode::F(7));
+        viewer.paste("Жук");
+        viewer.key(KeyCode::Enter);
+        await_find(&mut viewer);
+        assert_eq!(marked_text(&mut viewer)?, "Жук");
+        assert!(
+            viewer
+                .find
+                .status(viewer.offset, viewer.source.length)
+                .starts_with("Match at byte 3 ")
+        );
+        viewer.key(KeyCode::F(4));
+        assert_eq!(marked_text(&mut viewer)?, "86 E3 AA");
+        viewer.key(picker);
+        viewer.key(KeyCode::Up);
+        viewer.key(KeyCode::Enter);
+        assert_eq!(viewer.source.encoding, Encoding::Windows1251);
+        assert!(
+            viewer
+                .find
+                .status(viewer.offset, viewer.source.length)
+                .starts_with("Byte 3 ")
+        );
+        let mut observed = vec![0; raw.len()];
+        read_at(&viewer.source.file, &mut observed, 0)?;
+        assert_eq!(observed, raw.as_ref());
+        Ok(())
+    }
+
+    #[test]
+    fn utf16_uses_aligned_lines_search_spans_and_byte_targets() -> io::Result<()> {
+        for enc in [Encoding::Utf16Le, Encoding::Utf16Be] {
+            // U+0A41 contains a newline byte. A false UTF-16 "A" occurs between units
+            // in either endian representation of U+4100 followed by U+0000.
+            let text = "👋ੁu\r\n䄀\0αA🦀B\n";
+            let mut raw = enc.bom().to_vec();
+            raw.extend_from_slice(&enc.encode(text)?);
+            let mut viewer = fixture(&raw)?;
+            viewer.rows = 2;
+            assert_eq!(viewer.source.encoding, enc);
+            assert_eq!(viewer.page()?.to_string(), "👋ੁu\n䄀\\0αA🦀B");
+            viewer.key(KeyCode::Down);
+            let second = 2 + enc.encode("👋ੁu\r\n")?.len() as u64;
+            assert_eq!(viewer.offset, second);
+            viewer.key(KeyCode::F(4));
+            assert!(
+                viewer
+                    .find
+                    .status(viewer.offset, viewer.source.length)
+                    .starts_with(&format!("Byte {second} "))
+            );
+            viewer.key(KeyCode::F(4));
+            assert_eq!(viewer.offset, second);
+            viewer.key(KeyCode::Up);
+            assert_eq!(viewer.offset, 0);
+
+            viewer.key(KeyCode::F(7));
+            viewer.paste("A");
+            viewer.key(KeyCode::Enter);
+            await_find(&mut viewer);
+            let actual = second + 6;
+            assert!(
+                viewer
+                    .find
+                    .status(viewer.offset, viewer.source.length)
+                    .starts_with(&format!("Match at byte {actual} "))
+            );
+            assert_eq!(marked_text(&mut viewer)?, "A");
+            viewer.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::ALT));
+            await_find(&mut viewer);
+            assert_eq!(marked_text(&mut viewer)?, "A");
+            viewer.key(KeyCode::F(4));
+            assert_eq!(
+                marked_text(&mut viewer)?,
+                if enc == Encoding::Utf16Le {
+                    "41 00"
+                } else {
+                    "00 41"
+                }
+            );
+            viewer.key(KeyCode::F(4));
+            viewer.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL));
+            viewer.paste(&(actual + 5).to_string()); // Last byte of the crab's low surrogate.
+            viewer.key(KeyCode::Enter);
+            assert_eq!(marked_text(&mut viewer)?, "🦀");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn utf16_display_row_keeps_surrogate_pairs_and_color_continuations() -> io::Result<()> {
+        let text = format!("/*{}🦀 still a comment */\n", "д".repeat(TEXT_ROW / 2 - 4));
+        let enc = Encoding::Utf16Be;
+        let mut raw = enc.bom().to_vec();
+        raw.extend_from_slice(&enc.encode(&text)?);
+        let mut viewer = named_fixture("long.c", &raw)?;
+        let first = viewer.page()?;
+        assert!(first.to_string().ends_with("🦀"));
+        viewer.key(KeyCode::Down);
+        let next = viewer.page()?;
+        assert_eq!(next.to_string(), " still a comment */");
+        assert!(
+            next.lines[0]
+                .spans
+                .iter()
+                .all(|s| s.style.fg == Some(crate::syntax::HighlightKind::Comment.color()))
+        );
         Ok(())
     }
 

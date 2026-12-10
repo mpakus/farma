@@ -1,19 +1,19 @@
-# Far Manager compatibility in Farma 0.9.0
+# Far Manager compatibility in Farma 0.10.0
 
 Farma covers the everyday two-panel workflow from selecting files through copying, moving, searching, viewing and editing them. The largest remaining differences are how users navigate many directories and documents, how they customize commands, and which operations a plugin can contribute. Matching a function key or a screen does not establish that it acts on the same files.
 
-This is a source audit of [Farma 0.9.0][farma] against the [pinned Far Group Windows source][far]. The comparison follows the official English help, core command handlers and selected bundled plugins. The local `Far-Manager/` checkout at `65c7f4a` contains 52 tracked files from several projects. Its panel, editor and command-line excerpts provide examples. Far Group supplies the reference for Far 3 behavior. far2l supplies the same-OS performance baseline. [Source inventory](source-map.md) · [Benchmark results](benchmark-gates.md)
+This is a source audit of [Farma 0.10.0][farma] against the [pinned Far Group Windows source][far]. The comparison follows the official English help, core command handlers and selected bundled plugins. The local `Far-Manager/` checkout at `65c7f4a` contains 52 tracked files from several projects. Its panel, editor and command-line excerpts provide examples. Far Group supplies the reference for Far 3 behavior. far2l supplies the same-OS performance baseline. [Source inventory](source-map.md) · [Benchmark results](benchmark-gates.md)
 
 The tables compare user workflows. **Available** means the stated workflow has a reachable Farma implementation. **Partial** identifies a specific remaining difference. **Missing** means no corresponding user command or provider was found in the audited version. The linked Rust files and terminal tests show where to check each claim. This audit did not include a live Windows Far session.
 
 ## Differences that affect the result of a command
 
-| Action | Far Manager 3 | Farma 0.9.0 |
+| Action | Far Manager 3 | Farma 0.10.0 |
 | --- | --- | --- |
 | Compare two panels before copying | For like-named files with different write times, Far marks the newer side. Equal times with different sizes leave both marked. Directories are excluded. [Far comparison][compare] | Farma marks both sides of a differing pair, includes one-sided directories and offers a byte-content mode. Check the active side and its marks before F5. [Comparison worker](../src/panels/compare.rs) |
 | Delete when the cursor and marks disagree | F8 uses the selection. Shift+F8 targets the cursor regardless of marks. Shift+Del bypasses the Recycle Bin. [Far deletion keys][delete] | Delete and F8 confirm Trash for local selections. **Shift+F8 confirms permanent deletion of the selection**. Inside a writable ZIP the confirmation removes members. [Dispatch](../src/main.rs) · [Trash fixtures](../tests/pty_file_ops.py) |
 | Copy or archive the cursor item | Shift+F5 copies the cursor item regardless of marks. Shift+F1 invokes archive creation through a plugin. [Far service keys][service] | Shift+F5 creates a ZIP from the selection or current item. F5 copies to the other panel. [Panel bindings](../src/settings.rs) · [Archive tests](../tests/pty_rich.py) |
-| Save As or switch documents | Shift+F2 opens editor Save As with encoding and line-ending choices. F12 lists open screens. [Far editor][editor] · [Screen switching][screens] | F12 or Ctrl+Shift+S saves to a new path in the current encoding. The application holds one active viewer or editor. [Editor dispatch](../src/editor.rs) · [Document encoding](../src/document.rs) |
+| Save As or switch documents | Shift+F2 opens editor Save As with encoding and line-ending choices. F12 lists open screens. [Far editor][editor] · [Screen switching][screens] | Shift+F2, F12 or Ctrl+Shift+S opens Save As. F8 chooses the output encoding. Existing line endings are preserved. The application holds one active viewer or editor. [Editor dispatch](../src/editor.rs) · [Document encoding](../src/document.rs) |
 
 ## Panels and file management
 
@@ -32,8 +32,8 @@ The tables compare user workflows. **Available** means the stated workflow has a
 
 | Workflow | Status | Farma behavior and remaining Far workflow |
 | --- | --- | --- |
-| F3 text and hex | Partial | Local files and archive members support bounded reads, horizontal scrolling, forward/backward literal search, byte jumps and syntax coloring. Far also offers Shift+F8 code-page selection, dump mode, selectable wrapping, text/hex-pattern and regular-expression search options, bookmarks and switching to the editor at the current position. Plan 13 covers encoding selection. [Viewer](../src/viewer.rs) · [Find controls](../src/viewer/find.rs) · [Far viewer][viewer] · [Code-page dispatch][view-cp] |
-| F4 editor and F2 save | Partial | Edit a local text file up to 8 MiB, use linear selection, undo/redo, literal find and single replacement, staged Save/Save As and conflict handling. UTF-8 and BOM-marked UTF-16 are supported. Remaining work includes selectable encoding/EOL on save, Shift+F4 create-by-name, rectangular blocks, regex/replace-all, bookmarks, go-to-line and reopening documents in a screen list. Plan 14 covers conversion. [Document](../src/document.rs) · [Editor](../src/editor.rs) · [Editor PTY](../tests/pty_editor.py) · [Far editor][editor] · [Save As handler][edit-save] |
+| F3 text and hex | Partial | Local files and archive members support bounded reads, horizontal scrolling, forward/backward literal search, byte jumps and syntax coloring. Shift+F8 selects the text encoding. Far also offers dump mode, selectable wrapping, text/hex-pattern and regular-expression search options, bookmarks and switching to the editor at the current position. [Viewer](../src/viewer.rs) · [Find controls](../src/viewer/find.rs) · [Encoding PTY](../tests/pty_encoding.py) · [Far viewer][viewer] · [Code-page dispatch][view-cp] |
+| F4 editor and F2 save | Partial | Edit a local text file up to 8 MiB, use linear selection, undo/redo, literal find and single replacement, staged Save/Save As and conflict handling. F2 preserves the source encoding. Save As can convert among UTF-8, UTF-16 LE/BE, Windows-1251 and CP866. Remaining work includes selectable line endings on save, Shift+F4 create-by-name, rectangular blocks, regex/replace-all, bookmarks, go-to-line and reopening documents in a screen list. [Document](../src/document.rs) · [Editor](../src/editor.rs) · [Editor PTY](../tests/pty_editor.py) · [Conversion PTY](../tests/pty_encoding.py) · [Far editor][editor] · [Save As handler][edit-save] |
 | Syntax and completion | Available | F3/F4 share 199 bundled syntax definitions. F4 supports buffer-word completion, an external highlighter and optional Rust LSP completion. These are portable services with their own interfaces. Reusing a Far editor plugin would require porting its integration. [Syntax detection](../src/syntax.rs) · [Editor services](../src/editor_plugins.rs) · [Syntax PTY](../tests/pty_syntax.py) |
 | Ctrl+Q Quick View | Partial | File and archive-member previews include text, images with zoom, PDF pages, office text, video frames and external playback. Far’s folder Quick View also totals files, subfolders and sizes. Farma has no directory statistics view. Media decoding and terminal pixel rendering are Farma capabilities with separate helper requirements. FFmpeg 9 rejects the last-frame option shipped in 0.9.0. The release suite passed with FFmpeg 7.1. [Quick View](../src/quick_view.rs) · [Video helper](../src/preview/video.rs) · [Far Quick View][qview] |
 
@@ -51,14 +51,14 @@ The tables compare user workflows. **Available** means the stated workflow has a
 
 ## Scope and implementation order
 
-1. **Finish the existing roadmap first.** Items 13–14 share the viewer/editor encoding catalog. Items 15–16 need a per-format read/write capability table. Item 17 (Git preview) and the unfinished helper diagnostic in item 2 are Farma product features. [Numbered plan](PLAN.md)
+1. **Finish the existing roadmap first.** Items 15–16 need a per-format read/write capability table. Item 17 (Git preview) and the unfinished helper diagnostic in item 2 are Farma product features. [Numbered plan](PLAN.md)
 2. **Close daily navigation gaps.** Start with in-panel fast find and folder history/shortcuts. Then add a mount picker, directory totals and Info/Tree panels. An acceptance fixture should distinguish moving the cursor, changing directory and starting a recursive search.
 3. **Broaden selection and actions.** Centralize include/exclude masks before adding advanced search or per-mask associations. Test a marked file, a different cursor file and cancellation for each operation. Document existing shortcut conflicts before offering Far-compatible alternatives.
 4. **Extend documents and plugins in dependency order.** A screen stack can preserve file position, selection and dirty buffers across F3/F4. A virtual-panel interface needs list, navigate, read and optional write operations before remote or nested panels. Use an independently installed test provider. Macro recording needs stable command identities and focus across those surfaces.
 
 Far’s Windows drive letters, UNC paths, NTFS streams, reparse points, Windows console APIs, elevation and DLL ABI need individual portability decisions. Mounted volumes, Unix permissions and symlinks, desktop openers, platform Trash and subprocess plugins are the relevant macOS/Linux interfaces. Treat remote access, registry browsing or process management supplied by a particular plugin as a separately scoped provider. Performance comparisons use far2l on the same OS. The published copy-throughput and highlighted-editor memory gates still record misses for their measured builds. [Far plugin API][sdk] · [Measured gates](benchmark-gates.md)
 
-[farma]: https://github.com/mpakus/farma/tree/v0.9.0
+[farma]: https://github.com/mpakus/farma/tree/v0.10.0
 [far]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1
 [compare]: https://github.com/FarGroup/FarManager/blob/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/far/filelist.cpp#L4403
 [panel-switch]: https://github.com/FarGroup/FarManager/blob/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/far/filepanels.cpp#L474

@@ -12,7 +12,7 @@ The supplied checkout is `Far-File-Manager/Far-Manager` at `65c7f4aab60f82b59447
 
 The collection’s root license describes muCommander. Individual headers carry different notices, including Far redistribution terms, Double Commander GPL v2 and Hexitor GPL v3 or later. Write the Rust implementation from behavior and independently authored fixtures. Before importing code, grammars, help text, icons or codecs, record the specific upstream artifact, revision, license and distribution obligations. [Collection license](../Far-Manager/LICENSE) · [Far C++ notice](../Far-Manager/editor.cpp) · [Hexitor notice](../Far-Manager/hex/editor.cpp)
 
-See the [v0.9.0 compatibility audit](far-parity.md) for the corresponding Rust entry points, user-visible differences and remaining work.
+See the [v0.10.0 compatibility audit](far-parity.md) for the corresponding Rust entry points, user-visible differences and remaining work.
 
 ## Traced workflows
 

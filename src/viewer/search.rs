@@ -23,7 +23,8 @@ impl Job {
     pub(super) fn start(
         file: &File,
         length: u64,
-        needle: String,
+        needle: Vec<u8>,
+        utf16: bool,
         split: u64,
         backwards: bool,
     ) -> io::Result<Self> {
@@ -34,7 +35,7 @@ impl Job {
         thread::Builder::new()
             .name("viewer-find".into())
             .spawn(move || {
-                let found = search(&file, length, needle.as_bytes(), split, backwards, &stop);
+                let found = search(&file, length, &needle, utf16, split, backwards, &stop);
                 let _ = send.send(found);
             })?;
         Ok(Self { cancelled, result })
@@ -62,6 +63,7 @@ fn search(
     file: &File,
     length: u64,
     needle: &[u8],
+    utf16: bool,
     split: u64,
     backwards: bool,
     cancelled: &AtomicBool,
@@ -83,15 +85,32 @@ fn search(
             let count = usize::try_from((end - start).min(CHUNK as u64)).expect("bounded chunk");
             let at = if backwards { end - count as u64 } else { start };
             let read = read_at(file, &mut buffer[..count + needle.len() - 1], at)?;
-            let found = if backwards {
+            if backwards {
                 end = at;
-                reverse.rfind(&buffer[..read])
             } else {
                 start += count as u64;
-                forward.find(&buffer[..read])
-            };
-            if let Some(index) = found {
-                return Ok(Some(at + index as u64));
+            }
+            let mut window = 0..read;
+            loop {
+                let found = if backwards {
+                    reverse.rfind(&buffer[window.clone()])
+                } else {
+                    forward.find(&buffer[window.clone()])
+                };
+                let Some(index) = found.map(|idx| window.start + idx) else {
+                    break;
+                };
+                let offset = at + index as u64;
+                if !utf16 || offset.is_multiple_of(2) {
+                    return Ok(Some(offset));
+                }
+                // A byte sequence spanning adjacent UTF-16 units isn't a text match.
+                // Keep overlapping candidates when skipping it in either direction.
+                if backwards {
+                    window.end = index + needle.len() - 1;
+                } else {
+                    window.start = index + 1;
+                }
             }
             if read < count + needle.len() - 1 {
                 return Err(io::Error::new(
@@ -110,6 +129,40 @@ mod tests {
     use std::os::unix::fs::FileExt;
 
     #[test]
+    fn cyrillic_search_spans_a_chunk_in_each_file_encoding() -> io::Result<()> {
+        use crate::encoding::Encoding;
+        for enc in [
+            Encoding::Windows1251,
+            Encoding::Cp866,
+            Encoding::Utf16LeRaw,
+            Encoding::Utf16BeRaw,
+        ] {
+            let file = tempfile::tempfile()?;
+            let needle = enc.encode("Привет")?;
+            let at = (CHUNK - if enc.utf16() { 2 } else { 1 }) as u64;
+            // Choose the length so both scans straddle the same boundary.
+            let length = (2 * CHUNK + needle.len() - 1) as u64;
+            file.set_len(length)?;
+            file.write_all_at(&needle, at)?;
+            for backwards in [false, true] {
+                assert_eq!(
+                    search(
+                        &file,
+                        length,
+                        &needle,
+                        enc.utf16(),
+                        if backwards { length } else { 0 },
+                        backwards,
+                        &AtomicBool::new(false)
+                    )?,
+                    Some(at)
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn locates_chunk_spanning_literals_in_both_directions_and_wraps() -> io::Result<()> {
         let file = tempfile::tempfile()?;
         let length = (CHUNK as u64) * 2 + 9;
@@ -120,18 +173,33 @@ mod tests {
         let b = length - needle.len() as u64 - CHUNK as u64 + 1;
         file.write_all_at(needle, a)?;
         let flag = AtomicBool::new(false);
-        assert_eq!(search(&file, length, needle, 0, false, &flag)?, Some(a));
-        assert_eq!(search(&file, length, needle, a + 1, false, &flag)?, Some(a));
-        assert_eq!(search(&file, length, needle, a, true, &flag)?, Some(a));
+        assert_eq!(
+            search(&file, length, needle, false, 0, false, &flag)?,
+            Some(a)
+        );
+        assert_eq!(
+            search(&file, length, needle, false, a + 1, false, &flag)?,
+            Some(a)
+        );
+        assert_eq!(
+            search(&file, length, needle, false, a, true, &flag)?,
+            Some(a)
+        );
         file.write_all_at(&[0; 16], a)?;
         file.write_all_at(needle, b - 1)?;
         assert_eq!(
-            search(&file, length, needle, length, true, &flag)?,
+            search(&file, length, needle, false, length, true, &flag)?,
             Some(b - 1)
         );
-        assert_eq!(search(&file, length, b"absent", length, true, &flag)?, None);
+        assert_eq!(
+            search(&file, length, b"absent", false, length, true, &flag)?,
+            None
+        );
         flag.store(true, Relaxed);
-        assert_eq!(search(&file, length, needle, length, true, &flag)?, None);
+        assert_eq!(
+            search(&file, length, needle, false, length, true, &flag)?,
+            None
+        );
         Ok(())
     }
 }

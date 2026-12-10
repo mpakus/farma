@@ -19,6 +19,7 @@ use crate::classic::{KeyBar, PANEL, SELECT};
 use crate::dialog_ui::{self, Button, CANCEL, Controls};
 use crate::document::{Document, MAX_TEXT_BYTES, Overwrite};
 use crate::editor_plugins::{Completion, EditorPlugins};
+use crate::encoding::{Encoding, Picker};
 use crate::panels::display_path;
 use crate::syntax::Highlight;
 
@@ -55,7 +56,15 @@ impl Prompt {
         let (buttons, field, initial): (&'static [Button], _, _) = match self {
             Self::Search { .. } => (&[("Find", KeyCode::Enter), CANCEL], true, 0),
             Self::Replace { .. } => (&[("Replace", KeyCode::Enter), CANCEL], true, 0),
-            Self::SaveAs => (&[("Save", KeyCode::Enter), CANCEL], true, 0),
+            Self::SaveAs => (
+                &[
+                    ("Save", KeyCode::Enter),
+                    ("Encoding", KeyCode::F(8)),
+                    CANCEL,
+                ],
+                true,
+                0,
+            ),
             Self::Unsaved => (
                 &[
                     ("Save", KeyCode::Char('y')),
@@ -101,6 +110,8 @@ pub(crate) struct Editor {
     state: u64,
     saved: u64,
     prompt: Option<Prompt>,
+    picker: Option<Picker>,
+    save_encoding: Encoding,
     prompt_state: dialog_ui::State,
     input: String,
     search: String,
@@ -115,10 +126,16 @@ pub(crate) struct Editor {
 
 impl Editor {
     pub(crate) fn open(path: PathBuf) -> io::Result<Self> {
-        let mut document = Document::open(path)?;
+        Self::open_as(path, None)
+    }
+
+    pub(crate) fn open_as(path: PathBuf, selected: Option<Encoding>) -> io::Result<Self> {
+        let mut document = Document::open_as(path, selected)?;
         let buffer = Rope::from_str(&document.take_text());
         let plugins = EditorPlugins::new(document.path(), &buffer);
         Ok(Self {
+            save_encoding: document.encoding,
+            picker: None,
             document,
             buffer,
             cursor: 0,
@@ -169,11 +186,35 @@ impl Editor {
     }
 
     pub(crate) fn has_prompt(&self) -> bool {
-        self.prompt.is_some() || !self.completions.is_empty()
+        self.picker.is_some() || self.prompt.is_some() || !self.completions.is_empty()
     }
 
     pub(crate) fn key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
+            return true;
+        }
+        if let Some(mut picker) = self.picker.take() {
+            match key.code {
+                KeyCode::Esc => {}
+                KeyCode::Enter if matches!(self.prompt, Some(Prompt::SaveAs)) => {
+                    self.save_encoding = picker.selected();
+                }
+                KeyCode::Enter => {
+                    match Self::open_as(self.document.path().to_owned(), Some(picker.selected())) {
+                        Ok(editor) => *self = editor,
+                        Err(error) => {
+                            if error.kind() == io::ErrorKind::InvalidData {
+                                self.picker = Some(picker);
+                            }
+                            self.status = i18n::format("Reload failed: {0}", &[&error]);
+                        }
+                    }
+                }
+                code => {
+                    picker.navigate(code);
+                    self.picker = Some(picker);
+                }
+            }
             return true;
         }
         if self.prompt.is_some() {
@@ -198,6 +239,14 @@ impl Editor {
         match key.code {
             KeyCode::F(2) => {
                 self.save();
+            }
+            KeyCode::F(8) if shift => {
+                if self.dirty() {
+                    self.status =
+                        i18n::tr("Save changes before reopening with another encoding").into();
+                } else {
+                    self.picker = Some(Picker::new(self.document.encoding));
+                }
             }
             KeyCode::F(7) => self.ask(Prompt::Search { replace: false }),
             KeyCode::F(3) => self.find_next(),
@@ -224,6 +273,9 @@ impl Editor {
     }
 
     pub(crate) fn paste(&mut self, text: &str) {
+        if self.picker.is_some() {
+            return;
+        }
         self.typing = false;
         if self.prompt.as_ref().is_some_and(prompt_takes_text) {
             if self.prompt_state.field_focused() {
@@ -400,6 +452,9 @@ impl Editor {
     }
 
     fn ask(&mut self, prompt: Prompt) {
+        if matches!(prompt, Prompt::SaveAs) {
+            self.save_encoding = self.document.encoding;
+        }
         self.cancel_completion();
         self.input.clear();
         self.prompt_state = dialog_ui::State::default();
@@ -424,6 +479,10 @@ impl Editor {
                 KeyCode::Char('y' | 'Y') | KeyCode::F(2) => return !self.save(),
                 _ => self.prompt = Some(Prompt::Unsaved),
             },
+            Prompt::SaveAs if key.code == KeyCode::F(8) => {
+                self.picker = Some(Picker::new(self.save_encoding));
+                self.prompt = Some(Prompt::SaveAs);
+            }
             Prompt::Overwrite(approval) => self.overwrite_key(approval, key.code),
             prompt if key.code == KeyCode::Enter => self.submit(prompt),
             prompt => {
@@ -463,9 +522,12 @@ impl Editor {
                     self.status = i18n::tr("No match").into();
                 }
             }
-            Prompt::SaveAs if !value.is_empty() => {
+            Prompt::SaveAs => {
                 let text = self.buffer.to_string();
-                match self.document.save_as(PathBuf::from(value), &text) {
+                match self
+                    .document
+                    .save_as(PathBuf::from(value), &text, self.save_encoding)
+                {
                     Ok(()) => {
                         self.plugins = EditorPlugins::new(self.document.path(), &self.buffer);
                         self.saved();
@@ -473,7 +535,7 @@ impl Editor {
                     Err(error) => self.status = i18n::format("Save As failed: {0}", &[&error]),
                 }
             }
-            Prompt::SaveAs | Prompt::Overwrite(_) | Prompt::Unsaved => {}
+            Prompt::Overwrite(_) | Prompt::Unsaved => {}
         }
     }
 
@@ -539,10 +601,21 @@ impl Editor {
                 }
             }
             KeyCode::Char('a' | 'A') => self.ask(Prompt::SaveAs),
-            KeyCode::Char('r' | 'R') => match Self::open(self.document.path().to_owned()) {
-                Ok(editor) => *self = editor,
-                Err(error) => self.status = i18n::format("Reload failed: {0}", &[&error]),
-            },
+            KeyCode::Char('r' | 'R') => {
+                let path = self.document.path().to_owned();
+                // A replacement from another program can have a new Unicode signature.
+                let reopened = Self::open(path.clone()).or_else(|error| {
+                    if error.kind() == io::ErrorKind::Unsupported {
+                        Self::open_as(path, Some(self.document.encoding))
+                    } else {
+                        Err(error)
+                    }
+                });
+                match reopened {
+                    Ok(editor) => *self = editor,
+                    Err(error) => self.status = i18n::format("Reload failed: {0}", &[&error]),
+                }
+            }
             _ => self.prompt = Some(Prompt::Overwrite(approval)),
         }
     }
@@ -693,9 +766,10 @@ impl Editor {
         .areas(title);
         frame.render_widget(
             Paragraph::new(format!(
-                " {}{marker}  {}",
+                " {}{marker}  {}  {}",
                 i18n::tr("Editor"),
-                display_path(self.document.path())
+                display_path(self.document.path()),
+                self.document.encoding.name()
             ))
             .style(SELECT),
             filename,
@@ -714,7 +788,7 @@ impl Editor {
             status,
         );
         keys.draw(frame, help);
-        if self.prompt.is_some() || !self.completions.is_empty() {
+        if self.has_prompt() {
             self.draw_popup(frame);
         } else if !inside.is_empty() {
             let visual_col = self.cursor_column(line).min(usize::from(inside.width - 1));
@@ -799,6 +873,12 @@ impl Editor {
     }
 
     pub(crate) fn click_prompt(&mut self, point: Position) -> bool {
+        if let Some(picker) = &mut self.picker {
+            if picker.click(point) {
+                return self.key(KeyCode::Enter.into());
+            }
+            return true;
+        }
         if let Some(prompt) = &self.prompt {
             if self
                 .prompt_state
@@ -817,6 +897,15 @@ impl Editor {
     }
 
     fn draw_popup(&mut self, frame: &mut Frame<'_>) {
+        if let Some(picker) = &mut self.picker {
+            let title = if matches!(self.prompt, Some(Prompt::SaveAs)) {
+                "Save encoding"
+            } else {
+                "Select source encoding"
+            };
+            picker.draw(frame, title);
+            return;
+        }
         if let Some(prompt) = &self.prompt {
             let (title, body) = match prompt {
                 Prompt::Search { replace: false } => {
@@ -828,7 +917,13 @@ impl Editor {
                 Prompt::Replace { .. } => {
                     (i18n::tr("Replacement"), i18n::tr("Replace with").to_owned())
                 }
-                Prompt::SaveAs => (i18n::tr("Save As"), i18n::tr("New path").to_owned()),
+                Prompt::SaveAs => (
+                    i18n::tr("Save As"),
+                    i18n::format(
+                        "New path (empty for current file) · F8 Encoding: {0}",
+                        &[&self.save_encoding.name()],
+                    ),
+                ),
                 Prompt::Overwrite(_) => (
                     i18n::tr("Save conflict"),
                     format!(

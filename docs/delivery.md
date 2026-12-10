@@ -13,7 +13,7 @@ The first deliverable is a Rust binary that copies a selected file between two l
 
 ## Current compatibility and release evidence
 
-The milestones above describe the original implementation sequence. The [compatibility audit](far-parity.md) compares the shipped v0.9.0 workflows with Far 3, including partial implementations and platform-specific behavior. The [numbered plan](PLAN.md) records accepted work. Performance results below apply to the builds named in the [measurement report](benchmark-gates.md).
+The milestones above describe the original implementation sequence. The [compatibility audit](far-parity.md) compares the shipped v0.10.0 workflows with Far 3, including partial implementations and platform-specific behavior. The [numbered plan](PLAN.md) records accepted work. Performance results below apply to the builds named in the [measurement report](benchmark-gates.md).
 
 The release archive includes the executable, the standalone CSV/TSV preview provider, sample configuration and dependency notices. Each archive has a SHA-256 sidecar. The clean-install suite uses a read-only prefix and a writable profile. The package metadata records the macOS deployment target or the minimum glibc symbol version. A public macOS release requires the distribution signing and notarization steps. [Packaging and clean-install instructions](install.md)
 
