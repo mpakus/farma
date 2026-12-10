@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, Metadata, OpenOptions};
@@ -44,7 +45,7 @@ pub(crate) fn apply(
     match apply_before_publish(change, cancel, mounted, || Ok(())) {
         Err(_) if cancel.load(Relaxed) => Err(io::Error::new(
             io::ErrorKind::Interrupted,
-            "ZIP write cancelled",
+            tr("ZIP write cancelled"),
         )),
         result => result,
     }
@@ -124,7 +125,7 @@ fn apply_before_publish(
         if fs::symlink_metadata(&destination).is_ok() {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
-                "ZIP already exists",
+                tr("ZIP already exists"),
             ));
         }
         None
@@ -243,9 +244,9 @@ fn collect(
     member_name(member)?;
     let metadata = fs::symlink_metadata(source)?;
     if !metadata.is_file() && !metadata.is_dir() {
-        return Err(io::Error::other(format!(
-            "ZIP writes support regular files and directories: {}",
-            display_path(source)
+        return Err(io::Error::other(crate::i18n::format(
+            "ZIP writes support regular files and directories: {0}",
+            &[&display_path(source)],
         )));
     }
     if base.is_some_and(|base| identity(base) == identity(&metadata)) {
@@ -376,9 +377,9 @@ fn write_zip(
                 writer
                     .raw_copy_file(old.by_index_raw(*index)?)
                     .map_err(|error| {
-                        io::Error::other(format!(
-                            "cannot preserve ZIP member {}: {error}",
-                            display_path(path)
+                        io::Error::other(crate::i18n::format(
+                            "cannot preserve ZIP member {0}: {1}",
+                            &[&display_path(path), &error],
                         ))
                     })?;
             }
@@ -675,14 +676,14 @@ fn same_version(before: &Metadata, now: &Metadata) -> bool {
 fn check_cancel(cancel: &AtomicBool) -> io::Result<()> {
     // Standard copy routines retry Interrupted, so a cancelled reader must use a different error.
     if cancel.load(Relaxed) {
-        Err(io::Error::other("ZIP write cancelled"))
+        Err(io::Error::other(tr("ZIP write cancelled")))
     } else {
         Ok(())
     }
 }
 
 fn invalid(message: &'static str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, message)
+    io::Error::new(io::ErrorKind::InvalidData, tr(message))
 }
 
 #[cfg(test)]

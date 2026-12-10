@@ -8,6 +8,28 @@ import json
 import struct
 import sys
 import unicodedata
+from typing import NamedTuple
+
+
+class Labels(NamedTuple):
+    title: str
+    empty: str
+    incomplete: str
+    summary: str
+    prefix_note: str
+    invalid: str
+
+
+LABELS = {
+    "en": Labels("Table preview", "Empty table", "No complete records in the first 64 KiB", "", " in first 64 KiB", "Expected a UTF-8 CSV or TSV table"),
+    "ru": Labels("Просмотр таблицы", "Таблица пуста", "В первых 64 КиБ нет полных записей", "Столбцов: {0} · Строк данных: {1}", " в первых 64 КиБ", "Ожидается таблица CSV или TSV в UTF-8"),
+    "uk": Labels("Перегляд таблиці", "Таблиця порожня", "У перших 64 КіБ немає повних записів", "Стовпців: {0} · Рядків даних: {1}", " у перших 64 КіБ", "Очікується таблиця CSV або TSV у UTF-8"),
+    "ja": Labels("表のプレビュー", "空の表です", "先頭の 64 KiB に完全なレコードがありません", "{0} 列 · データ {1} 行", "（先頭の 64 KiB）", "UTF-8 の CSV または TSV が必要です"),
+    "es": Labels("Vista previa de tabla", "Tabla vacía", "No hay registros completos en los primeros 64 KiB", "Columnas: {0} · Filas de datos: {1}", " en los primeros 64 KiB", "Se esperaba una tabla CSV o TSV en UTF-8"),
+    "de": Labels("Tabellenvorschau", "Leere Tabelle", "Keine vollständigen Datensätze in den ersten 64 KiB", "Spalten: {0} · Datenzeilen: {1}", " in den ersten 64 KiB", "CSV- oder TSV-Tabelle in UTF-8 erwartet"),
+    "it": Labels("Anteprima tabella", "Tabella vuota", "Nessun record completo nei primi 64 KiB", "Colonne: {0} · Righe di dati: {1}", " nei primi 64 KiB", "È richiesta una tabella CSV o TSV in UTF-8"),
+    "sv": Labels("Tabellförhandsvisning", "Tom tabell", "Inga fullständiga poster i de första 64 KiB", "Kolumner: {0} · Datarader: {1}", " i de första 64 KiB", "En CSV- eller TSV-tabell i UTF-8 krävs"),
+}
 
 
 def read_frame():
@@ -31,6 +53,7 @@ def cell(value):
 
 
 def preview(params):
+    labels = LABELS.get(params.get("language"), LABELS["en"])
     raw = base64.b64decode(params["data"], validate=True)
     truncated = params["truncated"]
     # An incomplete final UTF-8 character is valid at the bounded prefix boundary.
@@ -49,20 +72,22 @@ def preview(params):
         if not truncated:
             raise
     if not sample:
-        empty = "No complete records in the first 64 KiB" if truncated else "Empty table"
-        return {"heading": "Table preview", "lines": [empty]}
+        return {"heading": labels.title, "lines": [labels.incomplete if truncated else labels.empty]}
     columns = len(sample[0])
     n = max(0, count - 1)
-    suffix = " in first 64 KiB" if truncated else ""
-    column_word = "column" if columns == 1 else "columns"
-    row_word = "row" if n == 1 else "rows"
-    lines = [f"{columns} {column_word} · {n} data {row_word}{suffix}"]
+    if labels.summary:
+        summary = labels.summary.format(columns, n)
+    else:
+        column_word = "column" if columns == 1 else "columns"
+        row_word = "row" if n == 1 else "rows"
+        summary = f"{columns} {column_word} · {n} data {row_word}"
+    lines = [summary + (labels.prefix_note if truncated else "")]
     for row in sample:
         fields = [cell(value) for value in row[:8]]
         if len(row) > 8:
             fields.append("…")
         lines.append(" │ ".join(fields))
-    return {"heading": "Table preview", "lines": lines}
+    return {"heading": labels.title, "lines": lines}
 
 
 def main():
@@ -77,7 +102,8 @@ def main():
         result = preview(request["params"])
         send({"id": request["id"], "result": result})
     except (KeyError, ValueError, csv.Error):
-        send({"id": request.get("id"), "error": {"message": "Expected a UTF-8 CSV or TSV table"}})
+        labels = LABELS.get(request.get("params", {}).get("language"), LABELS["en"])
+        send({"id": request.get("id"), "error": {"message": labels.invalid}})
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+use crate::i18n;
 use std::io::{self, Read, Seek, SeekFrom};
 
 use quick_xml::NsReader;
@@ -50,24 +51,30 @@ pub(super) fn preview(
     check_zip_directory(&mut input)?;
     let mut zip = ZipArchive::new(input).map_err(io::Error::other)?;
     let (heading, name) = match kind {
-        Kind::Docx => ("DOCX preview", "word/document.xml"),
-        Kind::Odt => ("ODT preview", "content.xml"),
+        Kind::Docx => (i18n::tr("DOCX preview"), "word/document.xml"),
+        Kind::Odt => (i18n::tr("ODT preview"), "content.xml"),
     };
     let xml = zip.by_name(name).map_err(io::Error::other)?;
     if xml.size() > XML_LIMIT {
-        return Err(invalid("office document XML exceeds the preview limit"));
+        return Err(invalid(i18n::tr(
+            "office document XML exceeds the preview limit",
+        )));
     }
     let mut bytes = Vec::new();
     xml.take(XML_LIMIT + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > XML_LIMIT {
-        return Err(invalid("office document XML exceeds the preview limit"));
+        return Err(invalid(i18n::tr(
+            "office document XML exceeds the preview limit",
+        )));
     }
     let xml = std::str::from_utf8(&bytes).map_err(io::Error::other)?;
     let text = extract_text(xml, kind, budget)?;
     let mut preview = Preview::new(heading);
     preview.lines = text_lines(&text);
     if preview.lines.is_empty() {
-        preview.lines.push("No readable paragraph text".into());
+        preview
+            .lines
+            .push(i18n::tr("No readable paragraph text").into());
     }
     Ok(preview)
 }
@@ -89,11 +96,13 @@ fn check_zip_directory(input: &mut (impl Read + Seek)) -> io::Result<()> {
             let comment = u16::from_le_bytes([record[20], record[21]]);
             (record.len() == 22 + usize::from(comment)).then_some((index, record))
         })
-        .ok_or_else(|| invalid("invalid office ZIP directory"))?;
+        .ok_or_else(|| invalid(i18n::tr("invalid office ZIP directory")))?;
     let count = u16::from_le_bytes([record[10], record[11]]);
     let size = u32::from_le_bytes([record[12], record[13], record[14], record[15]]);
     if count > MAX_ENTRIES || size > MAX_ZIP_DIRECTORY {
-        return Err(invalid("office ZIP directory exceeds the preview limit"));
+        return Err(invalid(i18n::tr(
+            "office ZIP directory exceeds the preview limit",
+        )));
     }
     let offset = u64::from(u32::from_le_bytes([
         record[16], record[17], record[18], record[19],
@@ -103,7 +112,7 @@ fn check_zip_directory(input: &mut (impl Read + Seek)) -> io::Result<()> {
         || record[8..10] != record[10..12]
         || end != length - tail_len + record_offset as u64
     {
-        return Err(invalid("unsupported office ZIP directory layout"));
+        return Err(invalid(i18n::tr("unsupported office ZIP directory layout")));
     }
     input.seek(SeekFrom::Start(offset))?;
     for _ in 0..count {
@@ -114,11 +123,13 @@ fn check_zip_directory(input: &mut (impl Read + Seek)) -> io::Result<()> {
             .map(|bytes| i64::from(u16::from_le_bytes([bytes[0], bytes[1]])))
             .sum();
         if !header.starts_with(b"PK\x01\x02") || input.seek(SeekFrom::Current(variable))? > end {
-            return Err(invalid("invalid office ZIP directory header"));
+            return Err(invalid(i18n::tr("invalid office ZIP directory header")));
         }
     }
     if input.stream_position()? != end {
-        return Err(invalid("unexpected records in the office ZIP directory"));
+        return Err(invalid(i18n::tr(
+            "unexpected records in the office ZIP directory",
+        )));
     }
     input.rewind()
 }
@@ -182,7 +193,9 @@ fn extract_text(xml: &str, kind: Kind, budget: &Budget<'_>) -> io::Result<String
                     push_text(&mut result, text);
                 }
             }
-            Event::DocType(_) => return Err(invalid("document XML DTDs are unsupported")),
+            Event::DocType(_) => {
+                return Err(invalid(i18n::tr("document XML DTDs are unsupported")));
+            }
             Event::Eof => break,
             _ => {}
         }

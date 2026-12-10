@@ -1,3 +1,4 @@
+use crate::i18n;
 use std::env;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Seek};
@@ -108,11 +109,18 @@ pub(crate) fn open_player(path: &Path) -> io::Result<Child> {
         .unwrap_or_default()
         .to_ascii_lowercase();
     if Container::detect(file.fill_buf()?, &extension).is_none() {
-        return Err(invalid("Select a supported local video for playback"));
+        return Err(invalid(i18n::tr(
+            "Select a supported local video for playback",
+        )));
     }
     let player = match env::var_os("FARMA_PLAYER") {
         Some(program) if Path::new(&program).is_absolute() => program,
-        Some(_) => return Err(invalid("FARMA_PLAYER must be an absolute executable path")),
+        Some(_) => {
+            return Err(invalid(&i18n::format(
+                "{0} must be an absolute executable path",
+                &[&"FARMA_PLAYER"],
+            )));
+        }
         None => if cfg!(target_os = "macos") {
             "open"
         } else {
@@ -130,9 +138,9 @@ pub(crate) fn open_player(path: &Path) -> io::Result<Child> {
         .map_err(|e| {
             io::Error::new(
                 e.kind(),
-                format!(
-                    "Could not open player {}: {e}",
-                    Path::new(&player).display()
+                i18n::format(
+                    "Could not open player {0}: {1}",
+                    &[&Path::new(&player).display(), &e],
                 ),
             )
         })
@@ -145,7 +153,7 @@ pub(super) fn render(
     budget: &Budget<'_>,
 ) -> io::Result<Preview> {
     let scratch = super::tools::scratch()?;
-    let mut preview = Preview::new("Video preview");
+    let mut preview = Preview::new(i18n::tr("Video preview"));
     let mut frame = VideoFrame {
         seconds: 0.0,
         duration: None,
@@ -164,18 +172,18 @@ pub(super) fn render(
             frame.frame_interval = info.interval;
             frame.seconds = frame.position(seek);
             if let Some(codec) = info.codec {
-                preview.lines.push(format!("Codec: {codec}"));
+                preview.lines.push(i18n::format("Codec: {0}", &[&codec]));
             }
             if let Some((width, height)) = info.dimensions {
                 preview.lines.push(dimensions(width, height));
                 if u64::from(width) * u64::from(height) > 16_000_000 {
-                    preview.lines.push("Video frame exceeds the preview decode limit".into());
+                    preview.lines.push(i18n::tr("Video frame exceeds the preview decode limit").into());
                     preview.video = Some(frame);
                     return Ok(preview);
                 }
             }
             if let Some(duration) = frame.duration {
-                preview.lines.push(format!("Duration: {duration:.1} s"));
+                preview.lines.push(i18n::format("Duration: {0} s", &[&format_args!("{duration:.1}")]));
             }
         }
         Err(error) => {
@@ -185,15 +193,17 @@ pub(super) fn render(
     }
     frame.seconds = frame.position(seek);
     let last = matches!(seek, VideoSeek::End) && frame.duration.is_some();
-    let label = if last { " (end)" } else { "" };
-    preview
-        .lines
-        .push(format!("Position: {:.3} s{label}", frame.seconds));
+    let position = format_args!("{:.3}", frame.seconds).to_string();
+    preview.lines.push(if last {
+        i18n::format("Position: {0} s (end)", &[&position])
+    } else {
+        i18n::format("Position: {0} s", &[&position])
+    });
     preview.video = Some(frame);
     if matches!(seek, VideoSeek::Middle | VideoSeek::End) && frame.duration.is_none() {
         preview
             .lines
-            .push("Duration unavailable for this seek".into());
+            .push(i18n::tr("Duration unavailable for this seek").into());
         return Ok(preview);
     }
     file.rewind()?;
@@ -219,7 +229,7 @@ fn parse_info(bytes: &[u8]) -> io::Result<VideoInfo> {
     let stream = info["streams"]
         .as_array()
         .and_then(|streams| streams.first())
-        .ok_or_else(|| invalid("video has no readable video stream"))?;
+        .ok_or_else(|| invalid(i18n::tr("video has no readable video stream")))?;
     let dimension = |key: &str| u32::try_from(stream[key].as_u64()?).ok();
     let duration = [&stream["duration"], &info["format"]["duration"]]
         .iter()
@@ -310,14 +320,14 @@ fn poster(
             .take(output_limit as u64 + 1)
             .read_to_end(&mut bytes)?;
         if bytes.len() > output_limit {
-            return Err(invalid("last frame exceeds the preview limit"));
+            return Err(invalid(i18n::tr("last frame exceeds the preview limit")));
         }
         bytes
     } else {
         bytes
     };
     if bytes.is_empty() {
-        return Err(invalid("No video frame at this position"));
+        return Err(invalid(i18n::tr("No video frame at this position")));
     }
     budget.check()?;
     let image = helper_image(bytes, edge, native)?;

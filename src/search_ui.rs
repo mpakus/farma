@@ -1,12 +1,13 @@
 //! The panel search keeps its results while a viewer, editor or copy dialog is open.
+use crate::i18n;
 use std::collections::BTreeSet;
-use std::fmt::Write as _;
 use std::path::PathBuf;
+use unicode_width::UnicodeWidthStr;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::widgets::Paragraph;
+use ratatui::widgets::{Paragraph, Wrap};
 
 use crate::dialog_ui::{self, State};
 use crate::panels::{display_path, tail};
@@ -96,17 +97,20 @@ impl Search {
             Phase::Finished(summary) if summary.cancelled => "Stopped",
             Phase::Finished(_) => "Finished",
         };
-        let mut text = format!("{state} · {} found", self.paths.len());
+        let mut text = i18n::format("{0} · {1} found", &[&i18n::tr(state), &self.paths.len()]);
         if let Phase::Finished(summary) = &self.phase {
             if summary.skipped > 0 {
-                let _ = write!(text, " · {} skipped", summary.skipped);
+                text.push_str(" · ");
+                text.push_str(&i18n::format("{0} skipped", &[&summary.skipped]));
             }
             if summary.truncated {
-                text.push_str(" · result limit reached");
+                text.push_str(" · ");
+                text.push_str(i18n::tr("result limit reached"));
             }
         }
         if !self.marked.is_empty() {
-            let _ = write!(text, " · {} marked", self.marked.len());
+            text.push_str(" · ");
+            text.push_str(&i18n::format("{0} marked", &[&self.marked.len()]));
         }
         text
     }
@@ -221,17 +225,31 @@ impl Search {
     }
 
     fn draw_form(&mut self, frame: &mut Frame<'_>) {
-        let area = dialog_ui::surface(frame, "Find file", 76, 13, dialog_ui::NORMAL);
-        let [root, fields, notice, keys] = Layout::vertical([
+        let area = dialog_ui::surface(frame, i18n::tr("Find file"), 76, 13, dialog_ui::NORMAL);
+        let notice_text = if self.error.is_empty() {
+            i18n::tr("* and ? match names. Leave the mask blank for all files.")
+        } else {
+            &self.error
+        };
+        let hint_text = i18n::tr("Enter Search  Tab Next field  Esc Cancel");
+        let wrapped_rows = |text: &str| {
+            let cells = text.width();
+            let width = usize::from(area.width.max(1));
+            u16::try_from(cells.div_ceil(width).max(1) + usize::from(cells > width))
+                .unwrap_or(u16::MAX)
+        };
+        let hint_rows = wrapped_rows(hint_text).min(area.height.saturating_sub(3).max(1));
+        let notice_rows = wrapped_rows(notice_text).min(area.height.saturating_sub(4 + hint_rows));
+        let [root, fields, notice_area, keys] = Layout::vertical([
             Constraint::Length(u16::from(area.height >= 5)),
             Constraint::Min(2),
-            Constraint::Length(u16::from(area.height >= 6)),
-            Constraint::Length(1),
+            Constraint::Length(notice_rows),
+            Constraint::Length(hint_rows),
         ])
         .areas(area);
         frame.render_widget(Paragraph::new(display_path(&self.root)), root);
         let fields: [Rect; 2] = Layout::vertical([Constraint::Ratio(1, 2); 2]).areas(fields);
-        for (i, (label, row)) in ["File mask", "Containing text"]
+        for (i, (label, row)) in [i18n::tr("File mask"), i18n::tr("Containing text")]
             .iter()
             .zip(fields)
             .enumerate()
@@ -239,7 +257,7 @@ impl Search {
             let [label_area, input_area] = if row.height > 1 {
                 Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(row)
             } else {
-                let width = u16::try_from(label.len() + 1)
+                let width = u16::try_from(label.width() + 1)
                     .unwrap_or(0)
                     .min(row.width / 2);
                 Layout::horizontal([Constraint::Length(width), Constraint::Min(0)]).areas(row)
@@ -247,21 +265,22 @@ impl Search {
             frame.render_widget(Paragraph::new(*label), label_area);
             self.inputs[i].draw_input(frame, &self.fields[i], input_area, self.focus == i);
         }
-        let notice_text = if self.error.is_empty() {
-            "* and ? match names. Leave the mask blank for all files."
-        } else {
-            &self.error
-        };
-        frame.render_widget(Paragraph::new(notice_text), notice);
         frame.render_widget(
-            Paragraph::new("Enter Search  Tab Next field  Esc Cancel"),
-            keys,
+            Paragraph::new(notice_text).wrap(Wrap { trim: true }),
+            notice_area,
         );
+        frame.render_widget(Paragraph::new(hint_text).wrap(Wrap { trim: true }), keys);
     }
 
     fn draw_results(&mut self, frame: &mut Frame<'_>) {
         let height = frame.area().height.saturating_sub(2).max(8);
-        let area = dialog_ui::surface(frame, "Search results", 100, height, dialog_ui::NORMAL);
+        let area = dialog_ui::surface(
+            frame,
+            i18n::tr("Search results"),
+            100,
+            height,
+            dialog_ui::NORMAL,
+        );
         let hint = if matches!(
             self.phase,
             Phase::Running {
@@ -285,8 +304,9 @@ impl Search {
             "Ctrl+N New",
             hint,
         ] {
+            let label = i18n::tr(label);
             if width != 0 {
-                if width + 2 + label.len() > usize::from(area.width) {
+                if width + 2 + label.width() > usize::from(area.width) {
                     shortcuts.push('\n');
                     width = 0;
                 } else {
@@ -295,7 +315,7 @@ impl Search {
                 }
             }
             shortcuts.push_str(label);
-            width += label.len();
+            width += label.width();
         }
         let key_rows = u16::try_from(shortcuts.lines().count())
             .unwrap_or(1)

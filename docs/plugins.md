@@ -60,7 +60,7 @@ extensions = ["csv", "tsv"]
 Each request uses a fresh process and a two-second deadline. Frames use UTF-8 JSON preceded by a four-byte, unsigned big-endian length, with a 1 MiB maximum. Write only frames to stdout. The host closes the pipes, terminates the process group and reaps the process on completion, cancellation or timeout.
 
 1. Farma sends `{"method":"hello","major":1}`. The plugin replies with `{"major":1}`.
-2. Farma sends one `preview.render` frame. The payload includes a display-safe leaf name, lowercase extension, total byte length, base64-encoded prefix of up to 64 KiB and a flag indicating whether more bytes exist. It uses the same input contract for local files and archive members.
+2. Farma sends one `preview.render` frame. The optional `language` field carries the active interface language code so providers can localize their own headings. The payload includes a display-safe leaf name, lowercase extension, total byte length, base64-encoded prefix of up to 64 KiB and a flag indicating whether more bytes exist. It uses the same input contract for local files and archive members.
 3. Reply with the request ID and either a text result or an error. The heading allows 128 characters. The result accepts up to 160 lines of 512 characters each and 32 KiB total line content. Terminal controls, embedded line separators and directional overrides are rejected. Put one line in each array element.
 
 ```json

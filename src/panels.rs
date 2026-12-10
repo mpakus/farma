@@ -18,6 +18,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::archive::{self, Archive};
 use crate::classic::{EXEC, FILE, FOLDER, FRAME, HEADER, MARK, PANEL, SELECT, local_time};
+use crate::i18n::{self, tr};
 
 pub(crate) mod compare;
 mod listing;
@@ -235,10 +236,10 @@ impl Panel {
     pub(crate) fn reveal(&mut self, file: &Path) -> io::Result<()> {
         let parent = file
             .parent()
-            .ok_or_else(|| io::Error::other("Missing parent directory"))?;
+            .ok_or_else(|| io::Error::other(tr("Missing parent directory")))?;
         let name = file
             .file_name()
-            .ok_or_else(|| io::Error::other("Missing result filename"))?;
+            .ok_or_else(|| io::Error::other(tr("Missing result filename")))?;
         let mut listing = self.listing.clone();
         if !matches_mask(&listing.filter, name) {
             listing.filter.clear();
@@ -253,7 +254,7 @@ impl Panel {
             .ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::NotFound,
-                    format!("Result no longer exists: {}", display_path(file)),
+                    i18n::format("Result no longer exists: {0}", &[&display_path(file)]),
                 )
             })?;
         if self.local_directory() != Some(parent) {
@@ -389,18 +390,18 @@ impl Panel {
                 mode = if mount.archive.is_zip() {
                     "ZIP"
                 } else {
-                    "read-only"
+                    tr("read-only")
                 }
             )
         } else {
             display_path(&self.path)
         };
         if self.listing.sort != SortBy::Name || self.listing.descending {
-            let column = match self.listing.sort {
+            let column = tr(match self.listing.sort {
                 SortBy::Name => "Name",
                 SortBy::Size => "Size",
                 SortBy::Modified => "Date",
-            };
+            });
             let arrow = if self.listing.descending {
                 '↓'
             } else {
@@ -409,7 +410,7 @@ impl Panel {
             let _ = write!(title, " [{column}{arrow}]");
         }
         if !self.listing.show_hidden {
-            title.push_str(" [no dotfiles]");
+            let _ = write!(title, " [{}]", tr("no dotfiles"));
         }
         if !self.listing.filter.is_empty() {
             let _ = write!(
@@ -476,7 +477,13 @@ impl Panel {
             };
             let name = display_name(&entry.name);
             let clipped = name.width() > usize::from(columns[0]);
-            let values = [name.as_str(), &details.size, &details.date, &details.time];
+            // Metadata is cached while the language can change between frames.
+            let size = match entry.kind {
+                EntryKind::Parent => tr("Up"),
+                EntryKind::Directory => tr("Folder"),
+                _ => details.size.as_str(),
+            };
+            let values = [name.as_str(), size, &details.date, &details.time];
             frame
                 .buffer_mut()
                 .set_style(Rect::new(inner.x, y, inner.width, 1), style);
@@ -538,7 +545,7 @@ impl Panel {
                 x += 1;
             }
             frame.render_widget(
-                Line::styled(label, HEADER).centered(),
+                Line::styled(tr(label), HEADER).centered(),
                 Rect::new(x, inner.y, width, 1),
             );
             x += width;
@@ -578,7 +585,7 @@ impl Panel {
         }
         let row = Rect::new(area.x + 1, y, area.width - 2, 1);
         if !self.marks.is_empty() {
-            let summary = format!(" {} selected ", self.marks.len());
+            let summary = format!(" {} ", i18n::format("{0} selected", &[&self.marks.len()]));
             frame.render_widget(Line::from(Span::styled(summary, MARK)).centered(), row);
         }
         if let Some(entry) = self.entries.get(self.cursor) {
@@ -647,8 +654,7 @@ impl Details {
             _ => FILE,
         };
         let size = match kind {
-            EntryKind::Parent => "Up".into(),
-            EntryKind::Directory => "Folder".into(),
+            EntryKind::Parent | EntryKind::Directory => String::new(),
             _ => metadata
                 .map(fs::Metadata::len)
                 .or_else(|| member.map(|info| info.size))

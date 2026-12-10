@@ -1,3 +1,4 @@
+use crate::i18n;
 use std::fs::File;
 use std::io;
 use std::ops::Range;
@@ -43,7 +44,9 @@ impl Job {
         match self.result.try_recv() {
             Ok(result) => Some(result),
             Err(TryRecvError::Empty) => None,
-            Err(TryRecvError::Disconnected) => Some(Err(io::Error::other("Search worker stopped"))),
+            Err(TryRecvError::Disconnected) => {
+                Some(Err(io::Error::other(i18n::tr("Search worker stopped"))))
+            }
         }
     }
 }
@@ -93,7 +96,7 @@ fn search(
             if read < count + needle.len() - 1 {
                 return Err(io::Error::new(
                     io::ErrorKind::UnexpectedEof,
-                    "File changed during search",
+                    i18n::tr("File changed during search"),
                 ));
             }
         }

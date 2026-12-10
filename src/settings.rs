@@ -7,6 +7,7 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
+use crate::i18n::{self, Language};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde::{Deserialize, Serialize};
 
@@ -162,25 +163,31 @@ impl Chord {
     }
 
     fn parse(input: &str) -> io::Result<Self> {
-        let input = input.trim().to_ascii_lowercase();
-        let mut parts = input.split('+').peekable();
+        let mut parts = input.trim().split('+').peekable();
         let mut modifiers = KeyModifiers::NONE;
-        let key = loop {
+        let raw_key = loop {
             let part = parts.next().unwrap_or_default().trim();
             if parts.peek().is_none() {
                 break part;
             }
-            let flag = match part {
+            let flag = match part.to_ascii_lowercase().as_str() {
                 "ctrl" | "control" => KeyModifiers::CONTROL,
                 "alt" => KeyModifiers::ALT,
                 "shift" => KeyModifiers::SHIFT,
-                _ => return Err(invalid(format!("unknown key modifier {part:?}"))),
+                _ => {
+                    return Err(invalid(i18n::format(
+                        "unknown key modifier {0}",
+                        &[&format!("{part:?}")],
+                    )));
+                }
             };
             if modifiers.contains(flag) {
-                return Err(invalid("repeated key modifier"));
+                return Err(invalid(i18n::tr("repeated key modifier")));
             }
             modifiers.insert(flag);
         };
+        let normalized = raw_key.to_ascii_lowercase();
+        let key = normalized.as_str();
         let code = match key {
             "esc" | "escape" => KeyCode::Esc,
             "tab" => KeyCode::Tab,
@@ -202,7 +209,7 @@ impl Chord {
                 let mut chars = key.chars();
                 if let (Some(ch), None) = (chars.next(), chars.next()) {
                     if ch.is_control() {
-                        return Err(invalid("invalid key character"));
+                        return Err(invalid(i18n::tr("invalid key character")));
                     }
                     KeyCode::Char(ch)
                 } else if let Some(number) = key
@@ -212,7 +219,10 @@ impl Chord {
                 {
                     KeyCode::F(number)
                 } else {
-                    return Err(invalid(format!("unknown key {key:?}")));
+                    return Err(invalid(i18n::format(
+                        "unknown key {0}",
+                        &[&format!("{raw_key:?}")],
+                    )));
                 }
             }
         };
@@ -231,22 +241,29 @@ impl ContextMap {
         let mut overrides = HashMap::new();
         for (id, keys) in raw {
             let Some(action) = actions.iter().find(|action| action.0 == id) else {
-                return Err(invalid(format!("unknown action {}.{id}", context.name())));
+                return Err(invalid(i18n::format(
+                    "unknown action {0}",
+                    &[&format!("{}.{id}", context.name())],
+                )));
             };
             let mut parsed = Vec::new();
             for text in keys.as_slice() {
-                let chord = Chord::parse(text)
-                    .map_err(|error| invalid(format!("{}.{id}: {error}", context.name())))?;
+                let chord = Chord::parse(text).map_err(|error| {
+                    invalid(i18n::format(
+                        "{0}: {1}",
+                        &[&format!("{}.{id}", context.name()), &error],
+                    ))
+                })?;
                 let help = matches!(context, Context::Panels)
                     && chord.0 == KeyCode::Char('?')
                     && !chord
                         .1
                         .intersects(KeyModifiers::ALT | KeyModifiers::CONTROL);
                 if (chord.reserved() && chord.0 != KeyCode::Esc) || help {
-                    return Err(invalid(format!("{text} is reserved")));
+                    return Err(invalid(i18n::format("{0} is reserved", &[text])));
                 }
                 if chord.0 == KeyCode::Esc && action.2.first() != Some(&"Esc") {
-                    return Err(invalid("Esc is reserved for cancel or close"));
+                    return Err(invalid(i18n::tr("Esc is reserved for cancel or close")));
                 }
                 if matches!(context, Context::Editor)
                     && matches!(chord.0, KeyCode::Char(_))
@@ -254,12 +271,14 @@ impl ContextMap {
                         .1
                         .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
                 {
-                    return Err(invalid("editor commands need Ctrl, Alt, or a non-text key"));
+                    return Err(invalid(i18n::tr(
+                        "editor commands need Ctrl, Alt, or a non-text key",
+                    )));
                 }
                 if claims.insert(chord, id.as_str()).is_some() {
-                    return Err(invalid(format!(
-                        "duplicate shortcut {text} in [{}]",
-                        context.name()
+                    return Err(invalid(i18n::format(
+                        "duplicate shortcut {0} in [{1}]",
+                        &[text, &context.name()],
                     )));
                 }
                 parsed.push((chord, text.as_str()));
@@ -355,7 +374,7 @@ type Bindings = BTreeMap<String, KeyNames>;
 struct RawSettings {
     remember_panels: bool,
     quick_view: bool,
-    user_menu: BTreeMap<String, String>,
+    user_menu: Option<BTreeMap<String, String>>,
     panels: Bindings,
     editor: Bindings,
     viewer: Bindings,
@@ -366,11 +385,7 @@ impl Default for RawSettings {
         Self {
             remember_panels: true,
             quick_view: false,
-            user_menu: BTreeMap::from([
-                ("Current directory".to_owned(), "pwd".to_owned()),
-                ("Disk space".to_owned(), "df -h .".to_owned()),
-                ("List all files".to_owned(), "ls -la".to_owned()),
-            ]),
+            user_menu: None,
             panels: Bindings::new(),
             editor: Bindings::new(),
             viewer: Bindings::new(),
@@ -382,10 +397,24 @@ pub(crate) struct Settings {
     pub(crate) remember_panels: bool,
     pub(crate) quick_view: bool,
     pub(crate) keymap: Keymap,
-    pub(crate) user_menu: BTreeMap<String, String>,
+    user_menu: Option<BTreeMap<String, String>>,
 }
 
 impl Settings {
+    pub(crate) fn user_menu(&self) -> Vec<(&str, &str)> {
+        if let Some(commands) = &self.user_menu {
+            return commands
+                .iter()
+                .map(|(name, command)| (name.as_str(), command.as_str()))
+                .collect();
+        }
+        vec![
+            (i18n::tr("Current directory"), "pwd"),
+            (i18n::tr("Disk space"), "df -h ."),
+            (i18n::tr("List all files"), "ls -la"),
+        ]
+    }
+
     fn compile(raw: &RawSettings) -> io::Result<Self> {
         Ok(Self {
             remember_panels: raw.remember_panels,
@@ -435,7 +464,7 @@ impl Profile {
             Ok(Some(Some(value))) => value,
             Ok(_) => defaults()?,
             Err(error) => {
-                warning = Some(format!("Settings ignored ({error})"));
+                warning = Some(i18n::format("Settings ignored ({0})", &[&error]));
                 defaults()?
             }
         };
@@ -445,7 +474,9 @@ impl Profile {
             match load_at(path, decode_state) {
                 Ok(value) => value.unwrap_or_default(),
                 Err(error) => {
-                    warning.get_or_insert_with(|| format!("Session state ignored ({error})"));
+                    warning.get_or_insert_with(|| {
+                        i18n::format("Session state ignored ({0})", &[&error])
+                    });
                     State::default()
                 }
             }
@@ -476,7 +507,7 @@ impl Profile {
         };
         let parent = path
             .parent()
-            .ok_or_else(|| invalid("session state path has no parent directory"))?;
+            .ok_or_else(|| invalid(i18n::tr("session state path has no parent directory")))?;
         DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -513,16 +544,55 @@ fn load_at<T>(path: &Path, parse: impl FnOnce(&[u8]) -> io::Result<T>) -> io::Re
             Err(error) => return Err(error),
         };
         if !file.metadata()?.is_file() {
-            return Err(invalid("a regular profile file is required"));
+            return Err(invalid(i18n::tr("a regular profile file is required")));
         }
         let mut bytes = Vec::new();
         let read = file.take(MAX_PROFILE_BYTES + 1).read_to_end(&mut bytes)?;
         if read as u64 > MAX_PROFILE_BYTES {
-            return Err(invalid("profile file exceeds 64 KiB"));
+            return Err(invalid(i18n::tr("profile file exceeds 64 KiB")));
         }
         parse(&bytes).map(Some)
     })();
-    result.map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))
+    result.map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            i18n::format("{0}: {1}", &[&path.display(), &error]),
+        )
+    })
+}
+
+fn language_path() -> Option<PathBuf> {
+    profile_paths()
+        .0
+        .map(|config| config.with_file_name("language"))
+}
+
+pub(crate) fn preferred_language() -> Language {
+    language_path()
+        .and_then(|path| {
+            load_at(&path, |bytes| {
+                let code = std::str::from_utf8(bytes).map_err(invalid)?;
+                Language::from_code(code.trim())
+                    .ok_or_else(|| invalid(i18n::tr("unknown language code")))
+            })
+            .ok()
+            .flatten()
+        })
+        .unwrap_or_else(Language::system)
+}
+
+pub(crate) fn save_language(language: Language) -> io::Result<()> {
+    let path = language_path().ok_or_else(|| invalid(i18n::tr("Profile directory unavailable")))?;
+    let parent = path.parent().expect("language file has a parent");
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(parent)?;
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    writeln!(temporary, "{}", language.code())?;
+    temporary.as_file().sync_all()?;
+    temporary.persist(path).map_err(|e| e.error)?;
+    Ok(())
 }
 
 pub(crate) fn profile_paths() -> (Option<PathBuf>, Option<PathBuf>) {

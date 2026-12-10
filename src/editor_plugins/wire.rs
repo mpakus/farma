@@ -1,3 +1,4 @@
+use crate::i18n;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
@@ -33,7 +34,7 @@ impl Format {
 
     fn packet(self, payload: &[u8]) -> io::Result<Vec<u8>> {
         if payload.len() > self.frame_limit() {
-            return Err(io::Error::other("plugin request too large"));
+            return Err(io::Error::other(i18n::tr("plugin request too large")));
         }
         let length = u32::try_from(payload.len()).map_err(io::Error::other)?;
         let mut bytes = match self {
@@ -54,11 +55,12 @@ impl Format {
             Self::Lsp => read_content_length(input)?,
         };
         if length == 0 || length > self.frame_limit() {
-            return Err(io::Error::other("invalid plugin message length"));
+            return Err(io::Error::other(i18n::tr("invalid plugin message length")));
         }
         let mut bytes = vec![0; length];
         input.read_exact(&mut bytes)?;
-        serde_json::from_slice(&bytes).map_err(|_| io::Error::other("invalid plugin JSON"))
+        serde_json::from_slice(&bytes)
+            .map_err(|_| io::Error::other(i18n::tr("invalid plugin JSON")))
     }
 }
 
@@ -69,7 +71,9 @@ fn read_content_length(input: &mut impl BufRead) -> io::Result<usize> {
     loop {
         line.clear();
         if bounded.read_line(&mut line)? == 0 || !line.ends_with("\r\n") {
-            return Err(io::Error::other("invalid language server frame header"));
+            return Err(io::Error::other(i18n::tr(
+                "invalid language server frame header",
+            )));
         }
         if line == "\r\n" {
             break;
@@ -78,12 +82,14 @@ fn read_content_length(input: &mut impl BufRead) -> io::Result<usize> {
             && name.eq_ignore_ascii_case("content-length")
         {
             if length.is_some() {
-                return Err(io::Error::other("multiple language server content lengths"));
+                return Err(io::Error::other(i18n::tr(
+                    "multiple language server content lengths",
+                )));
             }
             length = value.trim().parse::<usize>().ok();
         }
     }
-    length.ok_or_else(|| io::Error::other("missing language server content length"))
+    length.ok_or_else(|| io::Error::other(i18n::tr("missing language server content length")))
 }
 
 pub(crate) struct Process {
@@ -185,7 +191,7 @@ impl Process {
                 Ok(0) => {
                     return Err(io::Error::new(
                         io::ErrorKind::WriteZero,
-                        "plugin pipe closed",
+                        i18n::tr("plugin pipe closed"),
                     ));
                 }
                 Ok(written) => remaining = &remaining[written..],
@@ -205,7 +211,7 @@ impl Process {
                 Ok(reply) => return reply,
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => {
-                    return Err(io::Error::other("plugin stopped"));
+                    return Err(io::Error::other(i18n::tr("plugin stopped")));
                 }
             }
         }
@@ -234,13 +240,13 @@ fn check(deadline: Instant, stop: &impl Fn() -> bool) -> io::Result<()> {
     if stop() {
         return Err(io::Error::new(
             io::ErrorKind::Interrupted,
-            "plugin request cancelled",
+            i18n::tr("plugin request cancelled"),
         ));
     }
     if Instant::now() >= deadline {
         return Err(io::Error::new(
             io::ErrorKind::TimedOut,
-            "plugin did not respond in time",
+            i18n::tr("plugin did not respond in time"),
         ));
     }
     Ok(())

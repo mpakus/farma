@@ -4,6 +4,7 @@ use ratatui::prelude::{Frame, Position, Rect};
 use ratatui::widgets::{List, ListItem, ListState, Paragraph};
 
 use crate::dialog_ui;
+use crate::i18n::{self, tr};
 
 use crate::settings::{Context, HelpBinding, Keymap};
 
@@ -78,7 +79,7 @@ impl Help {
         };
         let area = dialog_ui::surface(
             frame,
-            &format!("Help · {label}"),
+            &i18n::format("Help · {0}", &[&tr(label)]),
             70,
             u16::try_from(self.bindings.len() + 5).unwrap_or(32),
             crate::classic::SELECT,
@@ -92,13 +93,36 @@ impl Help {
             } else {
                 &binding.keys
             };
-            ListItem::new(format!("  {:<22} {}", keys, binding.label))
+            ListItem::new(format!("  {:<22} {}", keys, tr(binding.label)))
         });
         let list = List::new(items).highlight_style(dialog_ui::LIST_CURSOR);
         frame.render_stateful_widget(list, commands, &mut self.list);
         frame.render_widget(
-            Paragraph::new("↑/↓ Select  Enter Run  Esc Back"),
+            Paragraph::new(tr("↑/↓ Select  Enter Run  Esc Back")),
             instructions,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_keymap_action_has_help_in_all_interface_languages() -> std::io::Result<()> {
+        let profile = crate::settings::Profile::load()?;
+        for context in [Context::Panels, Context::Editor, Context::Viewer] {
+            for binding in profile.settings.keymap.actions(context) {
+                assert!(
+                    i18n::has_message(binding.label),
+                    "missing help for {}",
+                    binding.id
+                );
+                for language in i18n::Language::ALL {
+                    assert!(!language.translate(binding.label).trim().is_empty());
+                }
+            }
+        }
+        Ok(())
     }
 }

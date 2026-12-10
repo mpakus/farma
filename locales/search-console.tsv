@@ -1,0 +1,29 @@
+Stopping	Остановка	Зупинення	停止中	Deteniendo	Wird angehalten	Arresto in corso	Stoppar
+Searching	Поиск	Пошук	検索中	Buscando	Suche läuft	Ricerca in corso	Söker
+Failed	Ошибка	Помилка	失敗	Falló	Fehlgeschlagen	Non riuscita	Misslyckades
+Stopped	Остановлено	Зупинено	停止済み	Detenida	Angehalten	Interrotta	Stoppad
+Finished	Завершено	Завершено	完了	Finalizada	Abgeschlossen	Completata	Klar
+{0} · {1} found	{0} · найдено: {1}	{0} · знайдено: {1}	{0} · {1} 件見つかりました	{0} · encontrados: {1}	{0} · {1} gefunden	{0} · trovati: {1}	{0} · {1} träffar
+{0} skipped	пропущено: {0}	пропущено: {0}	{0} 件スキップ	omitidos: {0}	{0} übersprungen	saltati: {0}	{0} överhoppade
+result limit reached	достигнут предел результатов	досягнуто ліміту результатів	結果の上限に達しました	se alcanzó el límite de resultados	Trefferlimit erreicht	raggiunto il limite dei risultati	maximalt antal träffar uppnått
+{0} marked	отмечено: {0}	позначено: {0}	{0} 件選択	marcados: {0}	{0} markiert	selezionati: {0}	{0} markerade
+Find file	Поиск файлов	Пошук файлів	ファイル検索	Buscar archivos	Dateien suchen	Cerca file	Sök filer
+File mask	Маска файлов	Маска файлів	ファイルマスク	Patrón de archivo	Dateimuster	Maschera file	Filmönster
+Containing text	Содержащие текст	Містять текст	含まれる文字列	Texto contenido	Enthaltener Text	Testo contenuto	Innehåller text
+* and ? match names. Leave the mask blank for all files.	* и ? задают маску имени. Пустая маска — все файлы.	* та ? задають маску назви. Порожня маска — усі файли.	名前には * と ? を使用できます。空欄にするとすべてのファイルが対象です。	Usa * y ? en los nombres. Deja el patrón vacío para buscar en todos los archivos.	* und ? stehen für Teile des Namens. Ohne Muster werden alle Dateien durchsucht.	Usa * e ? per i nomi. Lascia la maschera vuota per cercare in tutti i file.	Använd * och ? i namnmönstret. Lämna tomt för alla filer.
+Enter Search  Tab Next field  Esc Cancel	Enter Поиск  Tab Следующее поле  Esc Отмена	Enter Пошук  Tab Наступне поле  Esc Скасувати	Enter 検索  Tab 次の欄  Esc キャンセル	Enter Buscar  Tab Siguiente campo  Esc Cancelar	Enter Suchen  Tab Nächstes Feld  Esc Abbrechen	Enter Cerca  Tab Campo seguente  Esc Annulla	Enter Sök  Tab Nästa fält  Esc Avbryt
+Search results	Результаты поиска	Результати пошуку	検索結果	Resultados de búsqueda	Suchergebnisse	Risultati della ricerca	Sökresultat
+Esc Stop	Esc Остановить	Esc Зупинити	Esc 停止	Esc Detener	Esc Anhalten	Esc Interrompi	Esc Stoppa
+Esc Close	Esc Закрыть	Esc Закрити	Esc 閉じる	Esc Cerrar	Esc Schließen	Esc Chiudi	Esc Stäng
+F3 View	F3 Просмотр	F3 Перегляд	F3 表示	F3 Ver	F3 Ansehen	F3 Visualizza	F3 Visa
+F4 Edit	F4 Правка	F4 Редагувати	F4 編集	F4 Editar	F4 Bearbeiten	F4 Modifica	F4 Redigera
+F5 Copy	F5 Копировать	F5 Копіювати	F5 コピー	F5 Copiar	F5 Kopieren	F5 Copia	F5 Kopiera
+Space Mark	Пробел Отметить	Пробіл Позначити	Space 選択	Espacio Marcar	Leertaste Markieren	Spazio Seleziona	Mellanslag Markera
+Enter Go to	Enter Перейти	Enter Перейти	Enter 移動	Enter Ir a	Enter Gehe zu	Enter Vai a	Enter Gå till
+Tab Panels	Tab Панели	Tab Панелі	Tab パネル	Tab Paneles	Tab Fenster	Tab Pannelli	Tab Paneler
+Ctrl+N New	Ctrl+N Новый поиск	Ctrl+N Новий пошук	Ctrl+N 新規	Ctrl+N Nueva	Ctrl+N Neu	Ctrl+N Nuova	Ctrl+N Ny
+Search worker stopped unexpectedly	Поиск неожиданно прерван	Пошук несподівано перервано	検索処理が予期せず停止しました	La búsqueda se detuvo inesperadamente	Die Suche wurde unerwartet beendet	La ricerca si è interrotta inaspettatamente	Sökningen avbröts oväntat
+Search root is no longer a directory	Исходный путь поиска больше не является каталогом	Початковий шлях пошуку більше не є каталогом	検索元がディレクトリではなくなりました	La ruta de búsqueda ya no es un directorio	Der Suchpfad ist kein Verzeichnis mehr	Il percorso di ricerca non è più una directory	Sökvägen är inte längre en katalog
+Shell: {0}	Оболочка: {0}	Оболонка: {0}	シェル: {0}	Intérprete: {0}	Shell: {0}	Shell: {0}	Skal: {0}
+Shell output: {0}	Вывод оболочки: {0}	Вивід оболонки: {0}	シェル出力: {0}	Salida del intérprete: {0}	Shell-Ausgabe: {0}	Output della shell: {0}	Skalutdata: {0}
+Farma is not the foreground process	Farma не является активным процессом терминала	Farma не є активним процесом термінала	Farma はフォアグラウンドプロセスではありません	Farma no es el proceso en primer plano	Farma ist nicht der Vordergrundprozess	Farma non è il processo in primo piano	Farma är inte förgrundsprocessen

@@ -1,3 +1,4 @@
+use crate::i18n;
 use std::env;
 use std::io::{self, Write};
 use std::sync::Arc;
@@ -28,7 +29,7 @@ impl Zoom {
     }
 
     pub(super) fn label(self) -> &'static str {
-        ["Fit", "2×", "4×", "8×"][usize::from(self.0)]
+        [i18n::tr("Fit"), "2×", "4×", "8×"][usize::from(self.0)]
     }
 }
 

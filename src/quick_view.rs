@@ -1,3 +1,4 @@
+use crate::i18n;
 pub(crate) mod images;
 
 use std::io;
@@ -178,15 +179,15 @@ impl QuickView {
 
     pub(crate) fn play(&mut self) -> io::Result<()> {
         let Some(source) = &self.source else {
-            return Err(io::Error::other("Select a video in Quick View."));
+            return Err(io::Error::other(i18n::tr("Select a video in Quick View.")));
         };
         if !matches!(&self.result, Some(Ok(preview)) if preview.video.is_some()) {
-            return Err(io::Error::other("Select a video in Quick View."));
+            return Err(io::Error::other(i18n::tr("Select a video in Quick View.")));
         }
         if source.archive.is_some() {
-            return Err(io::Error::other(
+            return Err(io::Error::other(i18n::tr(
                 "Extract the video with F5 before playback.",
-            ));
+            )));
         }
         self.players.push(preview::open_player(&source.path)?);
         Ok(())
@@ -202,12 +203,12 @@ impl QuickView {
             Ok(None) => true,
             Ok(Some(status)) => {
                 if !status.success() {
-                    error = Some(format!("Video player exited with {status}"));
+                    error = Some(i18n::format("Video player exited with {0}", &[&status]));
                 }
                 false
             }
             Err(e) => {
-                error = Some(format!("Video player: {e}"));
+                error = Some(i18n::format("Video player: {0}", &[&e]));
                 false
             }
         });
@@ -271,11 +272,11 @@ impl QuickView {
             .border_type(ratatui::widgets::BorderType::Double)
             .style(crate::classic::PANEL)
             .title_alignment(ratatui::layout::Alignment::Center)
-            .title(" Quick view ");
+            .title(format!(" {} ", i18n::tr("Quick view")));
         let mut inner = block.inner(area);
         frame.render_widget(block, area);
         let Some(source) = &self.source else {
-            frame.render_widget(Paragraph::new("Select a file to preview."), inner);
+            frame.render_widget(Paragraph::new(i18n::tr("Select a file to preview.")), inner);
             return;
         };
         let title = source.path.file_name().map_or_else(
@@ -292,16 +293,20 @@ impl QuickView {
                         preview.heading,
                         self.zoom.label()
                     )));
-                    Some("Alt+=/- Zoom  Alt+0 Fit")
+                    Some(i18n::tr("Alt+=/- Zoom  Alt+0 Fit"))
                 } else {
                     lines.push(Line::from(crate::status_line(&preview.heading)));
                     preview
                         .video
-                        .map(|_| "[ ] Step  Alt+1/2/3 Seek  Ctrl+P Play")
+                        .map(|_| i18n::tr("[ ] Step  Alt+1/2/3 Seek  Ctrl+P Play"))
                 };
                 if let Some(hint) = hint.filter(|_| inner.height >= 6) {
-                    inner.height -= 1;
-                    let footer = Rect::new(inner.x, inner.bottom(), inner.width, 1);
+                    let hint = crate::classic::action_hints(hint, inner.width);
+                    let rows = u16::try_from(hint.height())
+                        .unwrap_or(1)
+                        .min(inner.height - 3);
+                    inner.height -= rows;
+                    let footer = Rect::new(inner.x, inner.bottom(), inner.width, rows);
                     frame.render_widget(Paragraph::new(hint).style(crate::classic::HEADER), footer);
                 }
                 let limit = if preview.thumbnail.is_some() {
@@ -336,7 +341,7 @@ impl QuickView {
                 }
             }
             Some(Err(error)) => lines.push(Line::from(crate::status_line(&error.to_string()))),
-            None => lines.push(Line::from("Loading preview…")),
+            None => lines.push(Line::from(i18n::tr("Loading preview…"))),
         }
         frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
     }

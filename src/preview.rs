@@ -1,3 +1,4 @@
+use crate::i18n;
 mod office;
 mod tools;
 mod video;
@@ -69,14 +70,14 @@ impl Preview {
 
 pub(crate) fn open_local(path: &Path) -> io::Result<File> {
     if !fs::metadata(path)?.is_file() {
-        return Err(invalid("preview requires a regular file"));
+        return Err(invalid(i18n::tr("preview requires a regular file")));
     }
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK)
         .open(path)?;
     if !file.metadata()?.is_file() {
-        return Err(invalid("preview requires a regular file"));
+        return Err(invalid(i18n::tr("preview requires a regular file")));
     }
     Ok(file)
 }
@@ -113,7 +114,7 @@ pub(crate) fn render(
             .windows(5)
             .any(|header| header == b"%PDF-")
         {
-            return Err(invalid("invalid PDF header"));
+            return Err(invalid(i18n::tr("invalid PDF header")));
         }
         let input = LimitedFile::new(file, length, 160 * MIB, &budget)?;
         return tools::pdf(input, page, &budget);
@@ -125,15 +126,15 @@ pub(crate) fn render(
     if let Some(kind) = video::Container::detect(prefix, &extension) {
         return video::render(file.into_inner(), kind, seek, &budget);
     }
-    let mut preview = if prefix.contains(&0)
-        || std::str::from_utf8(prefix).is_err_and(|err| err.error_len().is_some())
-    {
-        Preview::new("File preview")
+    let binary = prefix.contains(&0)
+        || std::str::from_utf8(prefix).is_err_and(|err| err.error_len().is_some());
+    let mut preview = if binary {
+        Preview::new(i18n::tr("File preview"))
     } else {
-        Preview::new("Text preview")
+        Preview::new(i18n::tr("Text preview"))
     };
-    preview.lines.push(format!("{length} bytes"));
-    if preview.heading == "Text preview" {
+    preview.lines.push(i18n::format("{0} bytes", &[&length]));
+    if !binary {
         let mut text = Vec::new();
         file.take(TEXT_LIMIT as u64).read_to_end(&mut text)?;
         preview
@@ -148,13 +149,14 @@ fn still_image(
     format: ImageFormat,
     budget: &Budget<'_>,
 ) -> io::Result<Preview> {
-    let mut preview = Preview::new(match format {
-        ImageFormat::Png => "PNG image",
-        ImageFormat::Jpeg => "JPEG image",
-        ImageFormat::Gif => "GIF image",
-        ImageFormat::WebP => "WebP image",
-        _ => return Err(invalid("unsupported image format")),
-    });
+    let kind = match format {
+        ImageFormat::Png => "PNG",
+        ImageFormat::Jpeg => "JPEG",
+        ImageFormat::Gif => "GIF",
+        ImageFormat::WebP => "WebP",
+        _ => return Err(invalid(i18n::tr("unsupported image format"))),
+    };
+    let mut preview = Preview::new(&i18n::format("{0} image", &[&kind]));
     preview.still_image = true;
     let mut reader = ImageReader::with_format(file, format);
     reader.limits(image_limits(12_000, 160 * MIB));
@@ -164,7 +166,7 @@ fn still_image(
     if u64::from(width) * u64::from(height) > 16_000_000 || decoder.total_bytes() > 128 * MIB {
         preview
             .lines
-            .push("Image exceeds the preview decode limit".into());
+            .push(i18n::tr("Image exceeds the preview decode limit").into());
         return Ok(preview);
     }
     let image = DynamicImage::from_decoder(decoder).map_err(io::Error::other)?;
@@ -187,7 +189,9 @@ fn helper_image(output: Vec<u8>, max_edge: u32, native: bool) -> io::Result<Thum
     ));
     let image = reader.decode().map_err(io::Error::other)?;
     if image.width() > max_edge || image.height() > max_edge {
-        return Err(invalid("helper thumbnail exceeds the pixel limit"));
+        return Err(invalid(i18n::tr(
+            "helper thumbnail exceeds the pixel limit",
+        )));
     }
     thumbnail(image, max_edge, native)
 }
@@ -236,7 +240,7 @@ fn thumbnail(image: DynamicImage, limit: u32, native: bool) -> io::Result<Thumbn
 }
 
 fn dimensions(width: u32, height: u32) -> String {
-    format!("Dimensions: {width} × {height}")
+    i18n::format("Dimensions: {0} × {1}", &[&width, &height])
 }
 
 fn text_lines(text: &str) -> Vec<String> {
@@ -267,11 +271,14 @@ impl Budget<'_> {
         if self.cancel.load(Relaxed) {
             return Err(io::Error::new(
                 io::ErrorKind::Interrupted,
-                "preview cancelled",
+                i18n::tr("preview cancelled"),
             ));
         }
         if Instant::now() >= self.deadline {
-            return Err(io::Error::new(io::ErrorKind::TimedOut, "preview timed out"));
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                i18n::tr("preview timed out"),
+            ));
         }
         Ok(())
     }
@@ -290,7 +297,10 @@ impl<'a, R> LimitedFile<'a, R> {
         if length > limit {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("file exceeds the {} MiB preview input limit", limit / MIB),
+                i18n::format(
+                    "file exceeds the {0} MiB preview input limit",
+                    &[&(limit / MIB)],
+                ),
             ));
         }
         Ok(Self {
@@ -317,7 +327,7 @@ impl<R: Read> Read for LimitedFile<'_, R> {
             return Ok(0);
         }
         if self.remaining == 0 {
-            return Err(invalid("preview input read limit exceeded"));
+            return Err(invalid(i18n::tr("preview input read limit exceeded")));
         }
         let limit = self.remaining.min(self.length - self.position);
         let length = output
@@ -339,7 +349,7 @@ impl<R: Seek> Seek for LimitedFile<'_, R> {
             SeekFrom::Current(offset) => self.position.checked_add_signed(offset),
         }
         .filter(|position| *position <= self.length)
-        .ok_or_else(|| invalid("preview read position is outside the file"))?;
+        .ok_or_else(|| invalid(i18n::tr("preview read position is outside the file")))?;
         self.position = self.input.seek(SeekFrom::Start(position))?;
         Ok(self.position)
     }

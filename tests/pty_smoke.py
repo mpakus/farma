@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import termios
 import time
+import unicodedata
 
 
 ROWS, COLS = 32, 140
@@ -41,9 +42,24 @@ def render_screen(output):
                     col = 0
                 elif ch == "\n":
                     row += 1
-                elif ch.isprintable() and row < ROWS and col < COLS:
-                    rows[row][col] = ch
-                    col += 1
+                elif ch.isprintable() and row < ROWS:
+                    if unicodedata.combining(ch):
+                        if col > 0:
+                            prior = min(col, COLS) - 1
+                            if rows[row][prior] == "" and prior > 0:
+                                prior -= 1
+                            rows[row][prior] += ch
+                        continue
+                    width = 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+                    if col + width <= COLS:
+                        if rows[row][col] == "" and col > 0:
+                            rows[row][col - 1] = " "
+                        if col + width < COLS and rows[row][col + width] == "":
+                            rows[row][col + width] = " "
+                        rows[row][col] = ch
+                        if width == 2:
+                            rows[row][col + 1] = ""
+                    col += width
     return "\n".join("".join(row).rstrip() for row in rows)
 
 
@@ -119,7 +135,7 @@ def launch(binary, left=None, right=None, *, env=None, cwd=None):
             stdin=slave,
             stdout=slave,
             stderr=slave,
-            env={**os.environ, "TERM": "xterm-256color", "FARMA_HOME": profile, **(env or {})},
+            env={**os.environ, "TERM": "xterm-256color", "LC_ALL": "C", "FARMA_HOME": profile, **(env or {})},
             cwd=cwd,
             start_new_session=True,
         ) as process:

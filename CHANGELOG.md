@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.0 · 2026-12-10
+
+- Options → Language switches the interface immediately and remembers the selection in the profile. English, Russian, Ukrainian, Japanese, Spanish, German, Italian and Swedish are available.
+
 ## v0.7.0 · 2026-12-09
 
 - Ctrl+Alt+D compares local or archive panels by size and modification time, or by file contents. Both panels mark differences for review and F5 copying. Esc cancels the comparison and keeps the previous marks.

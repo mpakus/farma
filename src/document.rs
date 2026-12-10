@@ -1,3 +1,4 @@
+use crate::i18n;
 use std::ffi::CStr;
 use std::fs::{self, File, Metadata, OpenOptions, Permissions};
 use std::io::{self, BufWriter, Read, Write};
@@ -57,7 +58,7 @@ impl Document {
             || !same_version(&base, &input.metadata()?)
             || !same_version(&base, &fs::symlink_metadata(&target)?)
         {
-            return Err(conflict("file changed while opening"));
+            return Err(conflict(i18n::tr("file changed while opening")));
         }
         let (encoding, text) = decode(bytes)?;
         Ok(Self {
@@ -84,7 +85,7 @@ impl Document {
 
     pub(crate) fn save(&mut self, text: &str) -> io::Result<()> {
         if self.base.nlink() > 1 {
-            return Err(conflict("save would detach this hard link"));
+            return Err(conflict(i18n::tr("save would detach this hard link")));
         }
         self.replace(text, &self.base.clone())
     }
@@ -100,7 +101,9 @@ impl Document {
     pub(crate) fn overwrite(&mut self, approval: Overwrite, text: &str) -> io::Result<()> {
         let Overwrite { target, base } = approval;
         if target != self.target {
-            return Err(conflict("save target no longer matches the confirmation"));
+            return Err(conflict(i18n::tr(
+                "save target no longer matches the confirmation",
+            )));
         }
         self.replace(text, &base)
     }
@@ -108,13 +111,15 @@ impl Document {
     fn current_target(&self) -> io::Result<File> {
         let resolved = fs::canonicalize(&self.path).map_err(|error| {
             if error.kind() == io::ErrorKind::NotFound {
-                conflict("the original file is missing; use Save As")
+                conflict(i18n::tr("the original file is missing; use Save As"))
             } else {
                 error
             }
         })?;
         if resolved != self.target {
-            return Err(conflict("file link changed; reload or use Save As"));
+            return Err(conflict(i18n::tr(
+                "file link changed; reload or use Save As",
+            )));
         }
         open_regular(&self.target, true)
     }
@@ -122,12 +127,12 @@ impl Document {
     fn replace(&mut self, text: &str, expected: &Metadata) -> io::Result<()> {
         let original = self.current_target()?;
         if !same_version(expected, &original.metadata()?) {
-            return Err(conflict("file changed on disk"));
+            return Err(conflict(i18n::tr("file changed on disk")));
         }
         if expected.mode() & 0o7000 != 0 {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
-                "refusing to replace a file with special mode bits; use Save As",
+                i18n::tr("refusing to replace a file with special mode bits; use Save As"),
             ));
         }
         let parent = self.target.parent().expect("regular file has a parent");
@@ -137,7 +142,7 @@ impl Document {
         staged.as_file().sync_all()?;
         check_parent(parent, &directory)?;
         if !same_version(expected, &self.current_target()?.metadata()?) {
-            return Err(conflict("file changed while saving"));
+            return Err(conflict(i18n::tr("file changed while saving")));
         }
         let published = staged.persist(&self.target).map_err(|error| error.error)?;
         self.base = published.metadata()?;
@@ -156,7 +161,7 @@ impl Document {
         if matches!(name, None | Some(b"" | b"." | b"..")) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "enter a file name",
+                i18n::tr("enter a file name"),
             ));
         }
         let path = self
@@ -164,12 +169,12 @@ impl Document {
             .parent()
             .expect("regular file has a parent")
             .join(path);
-        let parent = path
-            .parent()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid save path"))?;
-        let name = path
-            .file_name()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "enter a file name"))?;
+        let parent = path.parent().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, i18n::tr("invalid save path"))
+        })?;
+        let name = path.file_name().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, i18n::tr("enter a file name"))
+        })?;
         let actual_parent = fs::canonicalize(parent)?;
         let target = actual_parent.join(name);
         let (mut staged, directory) = start_stage(&actual_parent)?;
@@ -177,7 +182,9 @@ impl Document {
         staged.as_file().sync_all()?;
         check_parent(&actual_parent, &directory)?;
         if fs::canonicalize(parent)? != actual_parent {
-            return Err(conflict("destination directory link changed while saving"));
+            return Err(conflict(i18n::tr(
+                "destination directory link changed while saving",
+            )));
         }
         let published = staged
             .persist_noclobber(&target)
@@ -193,7 +200,9 @@ impl Document {
 
 fn open_regular(path: &Path, writable: bool) -> io::Result<File> {
     if !fs::symlink_metadata(path)?.is_file() {
-        return Err(invalid("F4 requires a regular text file; use F3 to view"));
+        return Err(invalid(i18n::tr(
+            "F4 requires a regular text file; use F3 to view",
+        )));
     }
     let file = OpenOptions::new()
         .read(true)
@@ -201,7 +210,9 @@ fn open_regular(path: &Path, writable: bool) -> io::Result<File> {
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .open(path)?;
     if !file.metadata()?.is_file() {
-        return Err(invalid("file was replaced by a non-regular entry"));
+        return Err(invalid(i18n::tr(
+            "file was replaced by a non-regular entry",
+        )));
     }
     Ok(file)
 }
@@ -223,7 +234,9 @@ fn check_parent(parent: &Path, directory: &File) -> io::Result<()> {
     if (before.dev(), before.ino()) == (now.dev(), now.ino()) {
         Ok(())
     } else {
-        Err(conflict("destination directory changed while saving"))
+        Err(conflict(i18n::tr(
+            "destination directory changed while saving",
+        )))
     }
 }
 
@@ -257,7 +270,7 @@ pub(crate) fn preserve_metadata(
     let names_len = match flistxattr_query(original) {
         Ok(0) | Err(Errno::NOTSUP) => return Ok(()),
         Ok(size) if size <= MAX_METADATA_BYTES => size,
-        Ok(_) => return Err(invalid("file metadata exceeds the save limit")),
+        Ok(_) => return Err(invalid(i18n::tr("file metadata exceeds the save limit"))),
         Err(error) => return Err(error.into()),
     };
     let mut remaining = MAX_METADATA_BYTES - names_len;
@@ -268,17 +281,17 @@ pub(crate) fn preserve_metadata(
         if name == c"security.capability" {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
-                "refusing to replace a file with execution capabilities; use Save As",
+                i18n::tr("refusing to replace a file with execution capabilities; use Save As"),
             ));
         }
         let size = fgetxattr_query(original, name)?;
         if size > remaining {
-            return Err(invalid("file metadata exceeds the save limit"));
+            return Err(invalid(i18n::tr("file metadata exceeds the save limit")));
         }
         let mut value = vec![0; size.max(1)];
         let used = fgetxattr(original, name, &mut value[..])?;
         if used > size {
-            return Err(conflict("file metadata changed while saving"));
+            return Err(conflict(i18n::tr("file metadata changed while saving")));
         }
         fsetxattr(staged, name, &value[..used], XattrFlags::empty())?;
         remaining -= size;
@@ -296,7 +309,7 @@ fn decode(mut bytes: Vec<u8>) -> io::Result<(Encoding, String)> {
         };
         let mut pairs = bytes[2..].chunks_exact(2);
         if !pairs.remainder().is_empty() {
-            return Err(invalid("invalid UTF-16; use F3 to view"));
+            return Err(invalid(i18n::tr("invalid UTF-16; use F3 to view")));
         }
         let units: Vec<_> = pairs
             .by_ref()
@@ -308,8 +321,8 @@ fn decode(mut bytes: Vec<u8>) -> io::Result<(Encoding, String)> {
                 }
             })
             .collect();
-        let text =
-            String::from_utf16(&units).map_err(|_| invalid("invalid UTF-16; use F3 to view"))?;
+        let text = String::from_utf16(&units)
+            .map_err(|_| invalid(i18n::tr("invalid UTF-16; use F3 to view")))?;
         (encoding, text)
     } else {
         let encoding = if bytes.starts_with(&[0xef, 0xbb, 0xbf]) {
@@ -319,7 +332,7 @@ fn decode(mut bytes: Vec<u8>) -> io::Result<(Encoding, String)> {
             Encoding::Utf8
         };
         let text = String::from_utf8(bytes)
-            .map_err(|_| invalid("unsupported text encoding; use F3 to view"))?;
+            .map_err(|_| invalid(i18n::tr("unsupported text encoding; use F3 to view")))?;
         (encoding, text)
     };
     check_text(&text)?;
@@ -367,9 +380,9 @@ fn check_text(text: &str) -> io::Result<()> {
         .chars()
         .any(|ch| ch.is_control() && !matches!(ch, '\t' | '\r' | '\n' | '\x0c'))
     {
-        return Err(invalid(
+        return Err(invalid(i18n::tr(
             "text contains unsupported control characters; use F3 to view",
-        ));
+        )));
     }
     Ok(())
 }
@@ -392,7 +405,9 @@ fn conflict(message: &'static str) -> io::Error {
 }
 
 fn size_error() -> io::Error {
-    invalid("file exceeds the 8 MiB editor limit; use F3 to view")
+    invalid(i18n::tr(
+        "file exceeds the 8 MiB editor limit; use F3 to view",
+    ))
 }
 
 #[cfg(test)]

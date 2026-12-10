@@ -93,6 +93,8 @@ def verify_install(args):
                 if not (plugin / "plugin.toml").is_file() or not os.access(plugin / "preview.py", os.X_OK):
                     raise RuntimeError("Packaged table preview plugin is missing or not executable")
                 suites.append("pty_compare_plugins.py")
+            if major_minor >= (0, 8):
+                suites.append("pty_language.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:

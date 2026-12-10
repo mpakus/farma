@@ -1,3 +1,4 @@
+use crate::i18n;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
@@ -248,6 +249,7 @@ pub(crate) fn draw(
     let mut buttons = Vec::new();
     let (mut x, mut y): (u16, u16) = (0, 0);
     for (index, (label, _)) in controls.buttons.iter().enumerate() {
+        let label = i18n::tr(label);
         let default = controls.initial.saturating_sub(usize::from(controls.field));
         let label = if index == default {
             format!("{{ {label} }}")
@@ -321,14 +323,14 @@ fn trash_prompt(sources: &[std::path::PathBuf]) -> String {
     let selection = if sources.len() == 1 {
         crate::panels::display_path(&sources[0])
     } else {
-        format!("{} selected items", sources.len())
+        i18n::format("{0} selected items", &[&sources.len()])
     };
     let recovery = if cfg!(target_os = "macos") {
-        "Recover items from Trash in Finder."
+        i18n::tr("Recover items from Trash in Finder.")
     } else {
-        "Recover items from Trash in your file manager."
+        i18n::tr("Recover items from Trash in your file manager.")
     };
-    format!("Move {selection} to Trash?\n{recovery}")
+    i18n::format("Move {0} to Trash?\n{1}", &[&selection, &recovery])
 }
 
 impl crate::Dialog {
@@ -444,17 +446,17 @@ impl crate::Dialog {
         use crate::{Dialog, NamedAction, Operation, display_path};
         let (title, body, field, warning) = match self {
             Dialog::Compare => (
-                "Compare folders",
-                "Compare visible entries by name and mark differences in both panels.\nChoose Contents to compare file bytes. Matching folders are skipped.".into(),
+                i18n::tr("Compare folders"),
+                i18n::tr("Compare visible entries by name and mark differences in both panels.\nChoose Contents to compare file bytes. Matching folders are skipped.").into(),
                 None,
                 false,
             ),
             Dialog::Mask { mark, input } => (
-                if *mark { "Mark by mask" } else { "Filter" },
+                if *mark { i18n::tr("Mark by mask") } else { i18n::tr("Filter") },
                 if *mark {
-                    "Mark visible files matching this mask (* and ?)."
+                    i18n::tr("Mark visible files matching this mask (* and ?).")
                 } else {
-                    "File mask (* and ?). Leave blank to show all files."
+                    i18n::tr("File mask (* and ?). Leave blank to show all files.")
                 }
                 .to_owned(),
                 Some(input.as_str()),
@@ -466,17 +468,18 @@ impl crate::Dialog {
                 destination,
                 ..
             } => {
-                let mut message = format!("{} {} item(s) to", operation.label(), sources.len());
+                let (title, prompt) = if matches!(operation, Operation::Move) {
+                    ("Move selection", "Move {0} item(s) to")
+                } else {
+                    ("Copy selection", "Copy {0} item(s) to")
+                };
+                let mut message = i18n::format(prompt, &[&sources.len()]);
                 let field = self.field();
                 if field.is_none() {
                     message = format!("{message}\n{}", display_path(destination));
                 }
                 (
-                    if matches!(operation, Operation::Move) {
-                        "Move selection"
-                    } else {
-                        "Copy selection"
-                    },
+                    i18n::tr(title),
                     message,
                     field,
                     false,
@@ -484,22 +487,18 @@ impl crate::Dialog {
             }
             Dialog::Name { action, input } => (
                 match action {
-                    NamedAction::Rename { .. } => "Rename selection",
-                    NamedAction::Directory(_) => "Create directory",
-                    NamedAction::CreateZip { .. } => "Create ZIP",
+                    NamedAction::Rename { .. } => i18n::tr("Rename selection"),
+                    NamedAction::Directory(_) => i18n::tr("Create directory"),
+                    NamedAction::CreateZip { .. } => i18n::tr("Create ZIP"),
                 },
-                "New name".to_owned(),
+                i18n::tr("New name").to_owned(),
                 Some(input.as_str()),
                 false,
             ),
-            Dialog::Trash(sources) => ("Move to Trash", trash_prompt(sources), None, false),
+            Dialog::Trash(sources) => (i18n::tr("Move to Trash"), trash_prompt(sources), None, false),
             Dialog::Delete(sources) => (
-                "Permanently delete",
-                format!(
-                    "Delete {} item(s), including directory contents?\n{}",
-                    sources.len(),
-                    display_path(&sources[0])
-                ),
+                i18n::tr("Permanently delete"),
+                i18n::format("Delete {0} item(s), including directory contents?\n{1}", &[&sources.len(), &display_path(&sources[0])]),
                 None,
                 true,
             ),
@@ -507,34 +506,22 @@ impl crate::Dialog {
                 Change::Add {
                     sources, directory, ..
                 } => (
-                    "Update ZIP",
-                    format!(
-                        "Add {} item(s) to {}!/{}?\nMatching files will be replaced.",
-                        sources.len(),
-                        display_path(archive.path()),
-                        display_path(directory)
-                    ),
+                    i18n::tr("Update ZIP"),
+                    i18n::format("Add {0} item(s) to {1}!/{2}?\nMatching files will be replaced.", &[&sources.len(), &display_path(archive.path()), &display_path(directory)]),
                     None,
                     false,
                 ),
                 Change::Delete { members, .. } => (
-                    "Delete from ZIP",
-                    format!(
-                        "Permanently remove {} item(s) from {}?",
-                        members.len(),
-                        display_path(archive.path())
-                    ),
+                    i18n::tr("Delete from ZIP"),
+                    i18n::format("Permanently remove {0} item(s) from {1}?", &[&members.len(), &display_path(archive.path())]),
                     None,
                     true,
                 ),
                 Change::Create { .. } => return,
             },
             Dialog::Collision { target, .. } => (
-                "Destination exists",
-                format!(
-                    "Replace the existing destination?\n{}",
-                    display_path(target)
-                ),
+                i18n::tr("Destination exists"),
+                i18n::format("Replace the existing destination?\n{0}", &[&display_path(target)]),
                 None,
                 true,
             ),
@@ -546,6 +533,19 @@ impl crate::Dialog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selection_dialogs_have_translations_for_every_button() {
+        for dialog in [
+            crate::Dialog::Compare,
+            crate::Dialog::Trash(Vec::new()),
+            crate::Dialog::Delete(Vec::new()),
+        ] {
+            for (label, _) in dialog.controls().buttons {
+                assert!(i18n::has_message(label), "missing dialog action {label}");
+            }
+        }
+    }
 
     #[test]
     fn enter_activates_the_focused_button() {

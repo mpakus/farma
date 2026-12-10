@@ -61,7 +61,9 @@ impl SearchJob {
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     return Some(SearchSummary {
-                        error: Some("Search worker stopped unexpectedly".to_owned()),
+                        error: Some(
+                            crate::i18n::tr("Search worker stopped unexpectedly").to_owned(),
+                        ),
                         ..SearchSummary::default()
                     });
                 }
@@ -106,7 +108,8 @@ fn scan(
         };
         if entry.depth() == 0 {
             if !entry.file_type().is_dir() {
-                summary.error = Some("Search root is no longer a directory".to_owned());
+                summary.error =
+                    Some(crate::i18n::tr("Search root is no longer a directory").to_owned());
                 break;
             }
             continue;

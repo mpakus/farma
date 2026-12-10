@@ -1,3 +1,4 @@
+use crate::i18n;
 mod lsp;
 mod syntax;
 pub(crate) mod wire;
@@ -29,13 +30,13 @@ pub(crate) static LSP_STATUS: LazyLock<ServiceStatus> = LazyLock::new(Arc::defau
 
 fn remember(slot: &ServiceStatus, outcome: Result<(), &io::Error>) {
     let status = match outcome {
-        Ok(()) => "Last request succeeded".into(),
+        Ok(()) => i18n::tr("Last request succeeded").into(),
         Err(e) if e.kind() == io::ErrorKind::Interrupted => return,
         Err(e) => {
             let reason: String = e.to_string().chars().take(200).collect();
-            format!(
-                "Last request failed · {}",
-                crate::panels::display_path(Path::new(&reason))
+            i18n::format(
+                "Last request failed · {0}",
+                &[&crate::panels::display_path(Path::new(&reason))],
             )
         }
     };
@@ -70,17 +71,24 @@ impl Program {
             return Ok(None);
         }
         if !executable.is_absolute() {
-            return Err(io::Error::other(format!(
-                "{key} requires an absolute executable path"
+            return Err(io::Error::other(i18n::format(
+                "{0} requires an absolute executable path",
+                &[&key],
             )));
         }
         let args = match env::var(format!("{key}_ARGS")) {
             Ok(text) if text.len() <= 16 * 1024 => serde_json::from_str::<Vec<String>>(&text)
                 .map_err(|_| {
-                    io::Error::other(format!("{key}_ARGS requires a JSON string array"))
+                    io::Error::other(i18n::format(
+                        "{0}_ARGS requires a JSON string array",
+                        &[&key],
+                    ))
                 })?,
             Ok(_) | Err(env::VarError::NotUnicode(_)) => {
-                return Err(io::Error::other(format!("{key}_ARGS is invalid")));
+                return Err(io::Error::other(i18n::format(
+                    "{0}_ARGS is invalid",
+                    &[&key],
+                )));
             }
             Err(env::VarError::NotPresent) => Vec::new(),
         };
@@ -105,11 +113,14 @@ impl EditorPlugins {
         let syntax = syntax::EditorSyntax::detect(path, buffer).and_then(syntax::EditorSyntax::new);
         let highlighter = Program::configured("FARMA_HIGHLIGHTER");
         let lsp = Program::configured("FARMA_LSP");
-        let mut status = "Buffer completion".to_owned();
-        for (name, plugin) in [("highlighter", &highlighter), ("LSP", &lsp)] {
+        let mut status = i18n::tr("Buffer completion").to_owned();
+        for (name, plugin) in [
+            (i18n::tr("highlighter configured"), &highlighter),
+            (i18n::tr("LSP configured"), &lsp),
+        ] {
             match plugin {
                 Ok(Some(_)) => {
-                    let _ = write!(status, " · {name} configured");
+                    let _ = write!(status, " · {name}");
                 }
                 Err(error) => {
                     let _ = write!(status, " · {error}");
@@ -182,7 +193,7 @@ impl EditorPlugins {
                 Ok(job) => self.highlight_job = Some(job),
                 Err(error) => {
                     remember(&HIGHLIGHT_STATUS, Err(&error));
-                    self.status = format!("Highlighter unavailable · {error}");
+                    self.status = i18n::format("Highlighter unavailable · {0}", &[&error]);
                     self.highlighter = None;
                 }
             }
@@ -195,12 +206,13 @@ impl EditorPlugins {
     pub(crate) fn complete(&mut self, text: &str, offset: usize, revision: u64) -> Vec<Completion> {
         self.cancel();
         if text.len() > MAX_EDITOR_TEXT || !text.is_char_boundary(offset) {
-            "Completion paused for large buffers".clone_into(&mut self.status);
+            i18n::tr("Completion paused for large buffers").clone_into(&mut self.status);
             return Vec::new();
         }
         let fallback = buffer_completion(text, offset);
         if text.len() > MAX_PLUGIN_TEXT {
-            "Buffer completion · LSP paused for large buffers".clone_into(&mut self.status);
+            i18n::tr("Buffer completion · LSP paused for large buffers")
+                .clone_into(&mut self.status);
             return fallback;
         }
         if self.server.is_none()
@@ -210,7 +222,7 @@ impl EditorPlugins {
                 Ok(worker) => self.server = Some(worker),
                 Err(error) => {
                     remember(&LSP_STATUS, Err(&error));
-                    self.status = format!("LSP unavailable · {error}");
+                    self.status = i18n::format("LSP unavailable · {0}", &[&error]);
                 }
             }
         }
@@ -224,9 +236,10 @@ impl EditorPlugins {
             };
             if worker.requests.try_send(request).is_ok() {
                 self.completion = Some((revision, offset, cancel));
-                "LSP completing · Buffer suggestions available".clone_into(&mut self.status);
+                i18n::tr("LSP completing · Buffer suggestions available")
+                    .clone_into(&mut self.status);
             } else {
-                "Language server busy · Buffer completion".clone_into(&mut self.status);
+                i18n::tr("Language server busy · Buffer completion").clone_into(&mut self.status);
             }
         }
         fallback
@@ -235,7 +248,7 @@ impl EditorPlugins {
     pub(crate) fn cancel(&mut self) {
         if let Some((_, _, cancel)) = self.completion.take() {
             cancel.store(true, Ordering::Relaxed);
-            "Buffer completion".clone_into(&mut self.status);
+            i18n::tr("Buffer completion").clone_into(&mut self.status);
         }
     }
 
@@ -265,11 +278,12 @@ impl EditorPlugins {
                 Err(TryRecvError::Disconnected) => {
                     remember(
                         &LSP_STATUS,
-                        Err(&io::Error::other("language server stopped")),
+                        Err(&io::Error::other(i18n::tr("language server stopped"))),
                     );
                     let pending = self.completion.take();
                     self.server = None;
-                    "Language server stopped · Buffer completion".clone_into(&mut self.status);
+                    i18n::tr("Language server stopped · Buffer completion")
+                        .clone_into(&mut self.status);
                     return pending.map(|(revision, offset, _)| CompletionReply {
                         revision,
                         offset,
@@ -291,15 +305,17 @@ impl EditorPlugins {
             self.completion = None;
             let items = match event.result {
                 Ok(items) if !items.is_empty() => {
-                    "LSP completion".clone_into(&mut self.status);
+                    i18n::tr("LSP completion").clone_into(&mut self.status);
                     items
                 }
                 Ok(_) => {
-                    "LSP returned no suggestions · Buffer completion".clone_into(&mut self.status);
+                    i18n::tr("LSP returned no suggestions · Buffer completion")
+                        .clone_into(&mut self.status);
                     Vec::new()
                 }
                 Err(error) => {
-                    self.status = format!("LSP unavailable · {error} · Buffer completion");
+                    self.status =
+                        i18n::format("LSP unavailable · {0} · Buffer completion", &[&error]);
                     Vec::new()
                 }
             };
@@ -319,7 +335,7 @@ impl EditorPlugins {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => {
-                let error = io::Error::other("process stopped");
+                let error = io::Error::other(i18n::tr("process stopped"));
                 remember(&HIGHLIGHT_STATUS, Err(&error));
                 Err(error)
             }
@@ -331,12 +347,13 @@ impl EditorPlugins {
         match result {
             Ok(spans) => {
                 self.highlighted = Some((job.view.clone(), spans));
-                if !self.status.contains("LSP complet") {
-                    "External highlighter · Buffer completion".clone_into(&mut self.status);
+                if self.completion.is_none() && self.status != i18n::tr("LSP completion") {
+                    i18n::tr("External highlighter · Buffer completion")
+                        .clone_into(&mut self.status);
                 }
             }
             Err(error) => {
-                self.status = format!("Highlighter unavailable · {error}");
+                self.status = i18n::format("Highlighter unavailable · {0}", &[&error]);
                 self.highlighter = None;
             }
         }
@@ -458,7 +475,7 @@ fn external_highlight(
     let stopped = || stop.load(Ordering::Relaxed);
     process.send(&json!({"method": "hello", "major": 1}), deadline, &stopped)?;
     if process.receive(deadline, &stopped)?["major"] != 1 {
-        return Err(io::Error::other("incompatible protocol"));
+        return Err(io::Error::other(i18n::tr("incompatible protocol")));
     }
     process.send(
         &json!({
@@ -473,9 +490,11 @@ fn external_highlight(
         &stopped,
     )?;
     let reply: ResultFrame = serde_json::from_value(process.receive(deadline, &stopped)?)
-        .map_err(|_| io::Error::other("invalid highlight response"))?;
+        .map_err(|_| io::Error::other(i18n::tr("invalid highlight response")))?;
     if reply.revision != view.revision || reply.spans.len() > MAX_SPANS {
-        return Err(io::Error::other("invalid highlight revision or span count"));
+        return Err(io::Error::other(i18n::tr(
+            "invalid highlight revision or span count",
+        )));
     }
     let spans: Vec<_> = reply
         .spans
@@ -493,7 +512,7 @@ fn external_highlight(
         .windows(2)
         .any(|pair| pair[0].range.end > pair[1].range.start)
     {
-        return Err(io::Error::other("invalid highlight byte ranges"));
+        return Err(io::Error::other(i18n::tr("invalid highlight byte ranges")));
     }
     Ok(spans
         .into_iter()

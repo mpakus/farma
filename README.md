@@ -129,6 +129,12 @@ In an F5 or F6 dialog, Shift+Tab from the default button to edit the destination
 
 [Interface reference and port coverage](docs/classic-ui.md)
 
+## Interface language in v0.8.0
+
+Open **F9 → Options → Language**, select the language by its native name and press **Enter**. The panels update immediately. Farma remembers the choice in the `language` file beside `config.toml`, independently of the saved panel locations. With a new profile, Farma uses the active message locale, falling back to English.
+
+English · Русский · Українська · 日本語 · Español · Deutsch · Italiano · Svenska
+
 ## Settings and keymaps
 
 Copy [the sample configuration](config/farma.toml) as `config.toml` in your profile directory. Set `FARMA_HOME` to an absolute directory to use a separate profile. With the defaults, macOS uses `~/Library/Application Support/Farma`. Linux reads settings from `$XDG_CONFIG_HOME/farma` and writes session state to `$XDG_STATE_HOME/farma`, falling back to `~/.config/farma` and `~/.local/state/farma`.

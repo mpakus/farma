@@ -1,6 +1,7 @@
 //! Compare the two visible listings. Only the UI thread commits the two sets of marks.
 use super::{Archive, Entry, EntryKind, Listing, Panel, display_path};
 use crate::archive::MemberTime;
+use crate::i18n::tr;
 use rustix::fs::{
     AtFlags, FileType, Mode as FileMode, OFlags, Stat, fstat, open, openat, readlinkat, statat,
 };
@@ -81,7 +82,9 @@ impl CompareJob {
         let result = match self.result.try_recv() {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return None,
-            Err(TryRecvError::Disconnected) => Err(io::Error::other("comparison worker stopped")),
+            Err(TryRecvError::Disconnected) => {
+                Err(io::Error::other(tr("comparison worker stopped")))
+            }
         };
         Some(check_cancel(&self.cancel).and(result).and_then(|marks| {
             if !self
@@ -90,7 +93,9 @@ impl CompareJob {
                 .zip(panels.iter())
                 .all(|(view, panel)| view.current(panel))
             {
-                return Err(io::Error::other("panels or marks changed; compare again"));
+                return Err(io::Error::other(tr(
+                    "panels or marks changed; compare again",
+                )));
             }
             let counts = marks.each_ref().map(Marks::len);
             for (panel, marks) in panels.iter_mut().zip(marks) {
@@ -111,7 +116,7 @@ fn check_cancel(cancel: &AtomicBool) -> io::Result<()> {
     if cancel.load(Relaxed) {
         Err(io::Error::new(
             io::ErrorKind::Interrupted,
-            "comparison cancelled",
+            tr("comparison cancelled"),
         ))
     } else {
         Ok(())
@@ -119,9 +124,9 @@ fn check_cancel(cancel: &AtomicBool) -> io::Result<()> {
 }
 
 fn changed(path: &Path) -> io::Error {
-    io::Error::other(format!(
-        "{} changed; refresh the panels and compare again",
-        display_path(path)
+    io::Error::other(crate::i18n::format(
+        "{0} changed; refresh the panels and compare again",
+        &[&display_path(path)],
     ))
 }
 
@@ -337,9 +342,9 @@ fn equivalent(
         EntryKind::File if left_item.size != right_item.size => Ok(false),
         EntryKind::File if mode == Mode::Metadata => match (left_item.time, right_item.time) {
             (Some(x), Some(y)) => Ok(x.matches(y)),
-            _ => Err(io::Error::other(
+            _ => Err(io::Error::other(tr(
                 "modification time unavailable; use Contents",
-            )),
+            ))),
         },
         EntryKind::File => {
             if let (Some(x), Some(y)) = (left_item.stat.as_ref(), right_item.stat.as_ref())

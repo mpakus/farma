@@ -23,8 +23,12 @@ mod platform {
     fn trash_url(path: &Path) -> io::Result<Option<PathBuf>> {
         let is_dir = fs::symlink_metadata(path)?.is_dir();
         autoreleasepool(|_| {
-            let url = NSURL::from_path(path, is_dir, None)
-                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid file URL"))?;
+            let url = NSURL::from_path(path, is_dir, None).ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    crate::i18n::tr("invalid file URL"),
+                )
+            })?;
             let mut destination = None;
             NSFileManager::defaultManager()
                 .trashItemAtURL_resultingItemURL_error(&url, Some(&mut destination))
@@ -94,7 +98,9 @@ mod platform {
                     .filter(|p| p.is_absolute())
                     .map(|p| p.join(".local/share"))
             })
-            .ok_or_else(|| io::Error::other("home Trash location is unavailable"))?;
+            .ok_or_else(|| {
+                io::Error::other(crate::i18n::tr("home Trash location is unavailable"))
+            })?;
         let mounts = mount_points(&fs::read("/proc/self/mountinfo")?);
         move_with(path, &data_home, &mounts)
     }
@@ -136,7 +142,9 @@ mod platform {
             .filter(|m| path.starts_with(m))
             .max_by_key(|m| m.as_os_str().len())
             .map(PathBuf::as_path)
-            .ok_or_else(|| io::Error::other("cannot determine filesystem mount point"))
+            .ok_or_else(|| {
+                io::Error::other(crate::i18n::tr("cannot determine filesystem mount point"))
+            })
     }
 
     // XDG_DATA_HOME need not exist yet and any of its existing ancestors may be a symlink.
@@ -148,7 +156,9 @@ mod platform {
                 Err(e) => return Err(e),
             }
         }
-        Err(io::Error::other("cannot resolve the home Trash location"))
+        Err(io::Error::other(crate::i18n::tr(
+            "cannot resolve the home Trash location",
+        )))
     }
 
     fn dir_flags() -> OFlags {
@@ -176,7 +186,7 @@ mod platform {
         if meta.uid() != geteuid().as_raw() || meta.mode() & 0o077 != 0 {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
-                "Trash directory must be owned by you and private (mode 0700)",
+                crate::i18n::tr("Trash directory must be owned by you and private (mode 0700)"),
             ));
         }
         Ok(dir)
@@ -184,9 +194,9 @@ mod platform {
 
     fn outside_trash(source: &Path, trash: &Path) -> io::Result<()> {
         if source.starts_with(trash) || trash.starts_with(source) {
-            return Err(io::Error::other(
+            return Err(io::Error::other(crate::i18n::tr(
                 "the selected path contains or belongs to the Trash",
-            ));
+            )));
         }
         Ok(())
     }
@@ -197,7 +207,9 @@ mod platform {
         let shared_name = OsStr::new(".Trash");
         let shared_path = root.join(shared_name);
         if source == shared_path {
-            return Err(io::Error::other("cannot move the shared Trash directory"));
+            return Err(io::Error::other(crate::i18n::tr(
+                "cannot move the shared Trash directory",
+            )));
         }
         outside_trash(source, &shared_path.join(uid.to_string()))?;
         let private_name = format!(".Trash-{uid}");
@@ -217,7 +229,7 @@ mod platform {
         let invalid = || {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "expected a file or directory name",
+                crate::i18n::tr("expected a file or directory name"),
             )
         };
         let absolute = std::path::absolute(path)?;
@@ -235,9 +247,9 @@ mod platform {
         )?;
         let root = volume(&source, mounts)?;
         if mounts.iter().any(|mount| mount.starts_with(&source)) {
-            return Err(io::Error::other(
+            return Err(io::Error::other(crate::i18n::tr(
                 "cannot move a mount point or its parent to Trash",
-            ));
+            )));
         }
         let data_home = resolve_home(data_home)?;
         let (trash, original) = if root == volume(&data_home, mounts)? {
@@ -346,7 +358,9 @@ mod platform {
                 file.sync_data()?;
                 let current = statat(parent, leaf, AtFlags::SYMLINK_NOFOLLOW)?;
                 if (current.st_dev, current.st_ino) != (selected.st_dev, selected.st_ino) {
-                    return Err(io::Error::other("source changed before move to Trash"));
+                    return Err(io::Error::other(crate::i18n::tr(
+                        "source changed before move to Trash",
+                    )));
                 }
                 // Never replace an existing item or copy/delete across a mount boundary.
                 Ok(renameat_with(
@@ -367,7 +381,7 @@ mod platform {
                 }
             }
         }
-        Err(io::Error::other("no available Trash name"))
+        Err(io::Error::other(crate::i18n::tr("no available Trash name")))
     }
 
     #[cfg(test)]

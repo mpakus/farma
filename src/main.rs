@@ -7,6 +7,7 @@ mod document;
 mod editor;
 mod editor_plugins;
 mod help;
+mod i18n;
 mod panels;
 mod plugin_menu;
 mod plugins;
@@ -22,7 +23,6 @@ mod zip_write;
 
 use std::env;
 use std::ffi::OsString;
-use std::fmt::Write as _;
 use std::io::{self, IsTerminal};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -70,32 +70,52 @@ enum Operation {
 impl Operation {
     fn label(self) -> &'static str {
         match self {
-            Self::Copy => "Copy",
-            Self::Move => "Move",
-            Self::Trash => "Trash",
-            Self::Delete => "Delete",
-            Self::Zip => "ZIP",
+            Self::Copy => i18n::tr("Copy"),
+            Self::Move => i18n::tr("Move"),
+            Self::Trash => i18n::tr("Trash"),
+            Self::Delete => i18n::tr("Delete"),
+            Self::Zip => i18n::tr("ZIP"),
         }
     }
 
     fn progress(self) -> &'static str {
         match self {
-            Self::Copy => "Copying",
-            Self::Move => "Moving",
-            Self::Trash => "Moving to Trash",
-            Self::Delete => "Deleting",
-            Self::Zip => "Writing ZIP",
+            Self::Copy => i18n::tr("Copying"),
+            Self::Move => i18n::tr("Moving"),
+            Self::Trash => i18n::tr("Moving to Trash"),
+            Self::Delete => i18n::tr("Deleting"),
+            Self::Zip => i18n::tr("Writing ZIP"),
         }
     }
 
-    fn completed(self) -> &'static str {
-        match self {
-            Self::Copy => "copied",
-            Self::Move => "moved",
-            Self::Trash => "trashed",
-            Self::Delete => "deleted",
-            Self::Zip => "changed",
-        }
+    fn cancelling(self) -> &'static str {
+        i18n::tr(match self {
+            Self::Copy => "Cancelling copy",
+            Self::Move => "Cancelling move",
+            Self::Trash => "Cancelling trash",
+            Self::Delete => "Cancelling delete",
+            Self::Zip => "Cancelling zip",
+        })
+    }
+
+    fn summary(self, report: &Report) -> String {
+        let cancelled = report.cancelled && (!matches!(self, Self::Zip) || report.copied == 0);
+        let template = match (self, cancelled) {
+            (Self::Copy, false) => "Copy finished · {0} copied · {1} skipped · {2} errors",
+            (Self::Copy, true) => "Copy cancelled · {0} copied · {1} skipped · {2} errors",
+            (Self::Move, false) => "Move finished · {0} moved · {1} skipped · {2} errors",
+            (Self::Move, true) => "Move cancelled · {0} moved · {1} skipped · {2} errors",
+            (Self::Trash, false) => "Trash finished · {0} trashed · {1} skipped · {2} errors",
+            (Self::Trash, true) => "Trash cancelled · {0} trashed · {1} skipped · {2} errors",
+            (Self::Delete, false) => "Delete finished · {0} deleted · {1} skipped · {2} errors",
+            (Self::Delete, true) => "Delete cancelled · {0} deleted · {1} skipped · {2} errors",
+            (Self::Zip, false) => "ZIP finished · {0} changed · {1} skipped · {2} errors",
+            (Self::Zip, true) => "ZIP cancelled · {0} changed · {1} skipped · {2} errors",
+        };
+        i18n::format(
+            template,
+            &[&report.copied, &report.skipped, &report.errors.len()],
+        )
     }
 }
 
@@ -261,23 +281,22 @@ impl App {
                 if self.status.is_empty()
                     && let Some(find) = self.find.as_ref().filter(|f| !f.visible)
                 {
-                    return format!("{} · Find files to resume", find.ui.status());
+                    return i18n::format("{0} · Find files to resume", &[&find.ui.status()]);
                 }
                 self.status.clone()
             },
             |(operation, job)| {
                 if job.cancel.load(Relaxed) {
-                    format!("Cancelling {}", operation.label().to_ascii_lowercase())
+                    operation.cancelling().into()
                 } else if matches!(
                     operation,
                     Operation::Trash | Operation::Delete | Operation::Zip
                 ) {
                     operation.progress().into()
                 } else {
-                    format!(
-                        "{} · {} bytes written",
-                        operation.progress(),
-                        job.bytes.load(Relaxed)
+                    i18n::format(
+                        "{0} · {1} bytes written",
+                        &[&operation.progress(), &job.bytes.load(Relaxed)],
                     )
                 }
             },
@@ -421,9 +440,8 @@ impl App {
         if context == Context::Panels
             && key.modifiers == KeyModifiers::ALT
             && let KeyCode::Char(ch) = key.code
-            && let Some(group) = classic::GROUPS
-                .iter()
-                .position(|label| label.starts_with(ch.to_ascii_uppercase()))
+            && !help::shortcut(key, context)
+            && let Some(group) = classic::group_shortcut(ch)
         {
             self.open_menu(group);
             return true;
@@ -461,7 +479,7 @@ impl App {
         if let Some(comparison) = &self.comparing {
             if key.code == KeyCode::Esc || control_c(key) {
                 comparison.cancel();
-                self.status = "Cancelling comparison…".into();
+                self.status = i18n::tr("Cancelling comparison…").into();
             }
             return Some(key.code != KeyCode::F(10));
         }
@@ -503,7 +521,7 @@ impl App {
         if let Some(opening) = &self.opening {
             if key.code == KeyCode::Esc {
                 opening.cancel.store(true, Relaxed);
-                self.status = "Cancelling open…".into();
+                self.status = i18n::tr("Cancelling open…").into();
             }
             return true;
         }
@@ -573,7 +591,7 @@ impl App {
             KeyCode::Enter => {
                 if let Some(path) = self.panels[self.active].archive_candidate() {
                     if self.job.is_none() {
-                        self.status = format!("Opening archive {}", display_path(&path));
+                        self.status = i18n::format("Opening archive {0}", &[&display_path(&path)]);
                         self.open(move |cancel| Archive::open(path, cancel).map(Opened::Archive));
                     }
                 } else {
@@ -678,7 +696,11 @@ impl App {
         self.menu = Some(classic::Menu::new(
             group,
             &self.profile.settings.keymap,
-            self.profile.settings.user_menu.keys().cloned(),
+            self.profile
+                .settings
+                .user_menu()
+                .into_iter()
+                .map(|(name, _)| name.to_owned()),
         ));
     }
 
@@ -708,6 +730,23 @@ impl App {
         };
         let side = usize::from(menu.group == 4);
         match menu.command() {
+            Some(Command::Language) => {
+                self.menu = Some(classic::Menu::languages(i18n::Language::active()));
+            }
+            Some(Command::SetLanguage(language)) => match settings::save_language(language) {
+                Ok(()) => {
+                    language.activate();
+                    self.footers = Footers::new(&self.profile.settings.keymap);
+                    self.quick_view.reload_plugins();
+                    self.status.clear();
+                }
+                Err(error) => {
+                    self.status = i18n::format(
+                        "Could not save language: {0}",
+                        &[&status_line(&error.to_string())],
+                    );
+                }
+            },
             Some(Command::Binding(id)) => {
                 if matches!(menu.group, 0 | 4) {
                     self.active = side;
@@ -763,11 +802,12 @@ impl App {
             Some(Command::Recall(index)) => self.console.recall(index),
             Some(Command::User(index)) => {
                 if !self.console.running()
-                    && let Some(command) = self.profile.settings.user_menu.values().nth(index)
+                    && let Some((_, command)) =
+                        self.profile.settings.user_menu().into_iter().nth(index)
                 {
                     self.console_panel = self.active;
                     self.console.submit(
-                        command.clone(),
+                        command.to_owned(),
                         self.panels[self.active].last_local_directory(),
                     );
                 }
@@ -876,7 +916,7 @@ impl App {
             (KeyCode::Char('p'), KeyModifiers::CONTROL) => {
                 self.status = self.quick_view.play().map_or_else(
                     |e| status_line(&e.to_string()),
-                    |()| "Opened video in external player.".into(),
+                    |()| i18n::tr("Opened video in external player.").into(),
                 );
             }
             _ => return false,
@@ -900,7 +940,7 @@ impl App {
                 visible: true,
             });
         } else {
-            self.status = "Find files starts in a local directory.".into();
+            self.status = i18n::tr("Find files starts in a local directory.").into();
         }
     }
 
@@ -923,7 +963,8 @@ impl App {
                 Err(err) => find.ui.set_error(status_line(&err.to_string())),
             },
             Action::Copy(_) | Action::View(_) | Action::Edit(_) if self.job.is_some() => {
-                find.ui.set_error("A file operation is in progress.".into());
+                find.ui
+                    .set_error(i18n::tr("A file operation is in progress.").into());
             }
             Action::Copy(paths) => {
                 self.transfer_sources(Operation::Copy, None, paths);
@@ -943,14 +984,14 @@ impl App {
     fn open_viewer(&mut self) {
         let panel = &self.panels[self.active];
         let Some(path) = panel.file_to_view() else {
-            self.status = "Select a file to view.".into();
+            self.status = i18n::tr("Select a file to view.").into();
             return;
         };
         self.view_path(path, panel.archive());
     }
 
     fn view_path(&mut self, path: PathBuf, archive: Option<Arc<Archive>>) {
-        self.status = format!("Opening {}", display_path(&path));
+        self.status = i18n::format("Opening {0}", &[&display_path(&path)]);
         self.open(move |cancel| {
             if let Some(archive) = archive {
                 let title = format!("{}!/{}", display_path(archive.path()), display_path(&path));
@@ -965,18 +1006,18 @@ impl App {
     fn open_editor(&mut self) {
         let panel = &self.panels[self.active];
         if panel.local_directory().is_none() {
-            self.status = "Use F5 to extract before editing.".into();
+            self.status = i18n::tr("Use F5 to extract before editing.").into();
             return;
         }
         let Some(path) = panel.file_to_view() else {
-            self.status = "Select a local text file to edit.".into();
+            self.status = i18n::tr("Select a local text file to edit.").into();
             return;
         };
         self.edit_path(path);
     }
 
     fn edit_path(&mut self, path: PathBuf) {
-        self.status = format!("Opening editor for {}", display_path(&path));
+        self.status = i18n::format("Opening editor for {0}", &[&display_path(&path)]);
         self.open(move |_| Editor::open(path).map(Box::new).map(Opened::Editor));
     }
 
@@ -1012,15 +1053,15 @@ impl App {
             .take()
             .is_some_and(|opening| opening.cancel.load(Relaxed))
         {
-            self.status = "Open cancelled.".into();
+            self.status = i18n::tr("Open cancelled.").into();
             return;
         }
         match opened {
             Ok(Opened::Archive(archive)) => {
                 self.status = if archive.is_zip() {
-                    "ZIP archive · F3 View · F5 Extract · F8 Delete".into()
+                    i18n::tr("ZIP archive · F3 View · F5 Extract · F8 Delete").into()
                 } else {
-                    "Read-only archive · F3 View · F5 Extract to the other panel".into()
+                    i18n::tr("Read-only archive · F3 View · F5 Extract to the other panel").into()
                 };
                 self.panels[self.active].mount(archive);
             }
@@ -1055,9 +1096,9 @@ impl App {
         let target = &self.panels[self.active ^ 1];
         if let Some((mounted, directory)) = target.zip_directory() {
             if !matches!(operation, Operation::Copy) || archive.is_some() {
-                self.status = "Use F5 from a local panel to add files to a ZIP.".into();
+                self.status = i18n::tr("Use F5 from a local panel to add files to a ZIP.").into();
             } else if sources.is_empty() {
-                self.status = "Select a file or directory to add.".into();
+                self.status = i18n::tr("Select a file or directory to add.").into();
             } else {
                 self.dialog = Some(Dialog::Zip {
                     archive: Arc::clone(mounted),
@@ -1071,15 +1112,16 @@ impl App {
             return;
         }
         let Some(destination) = target.local_directory() else {
-            self.status = "The destination archive is read-only.".into();
+            self.status = i18n::tr("The destination archive is read-only.").into();
             return;
         };
         if archive.is_some() && matches!(operation, Operation::Move) {
-            self.status = "Moving archive members is unavailable. Use F5 to extract.".into();
+            self.status =
+                i18n::tr("Moving archive members is unavailable. Use F5 to extract.").into();
             return;
         }
         if sources.is_empty() {
-            self.status = "Select a file or directory.".into();
+            self.status = i18n::tr("Select a file or directory.").into();
             return;
         }
         self.dialog = Some(Dialog::Transfer {
@@ -1095,15 +1137,15 @@ impl App {
         let panel = &self.panels[self.active];
         let Some(parent) = panel.local_directory() else {
             self.status = if panel.zip_directory().is_some() {
-                "Rename a local copy and use F5 to add it to the ZIP.".into()
+                i18n::tr("Rename a local copy and use F5 to add it to the ZIP.").into()
             } else {
-                "The archive is read-only.".into()
+                i18n::tr("The archive is read-only.").into()
             };
             return;
         };
         let mut sources = panel.sources();
         if sources.len() != 1 {
-            self.status = "Select one item to rename.".into();
+            self.status = i18n::tr("Select one item to rename.").into();
             return;
         }
         let source = sources.remove(0);
@@ -1123,9 +1165,9 @@ impl App {
                 input: String::new(),
             });
         } else if self.panels[self.active].zip_directory().is_some() {
-            self.status = "Use F5 to add a local directory to the ZIP.".into();
+            self.status = i18n::tr("Use F5 to add a local directory to the ZIP.").into();
         } else {
-            self.status = "The archive is read-only.".into();
+            self.status = i18n::tr("The archive is read-only.").into();
         }
     }
 
@@ -1133,12 +1175,12 @@ impl App {
         let panel = &self.panels[self.active];
         let zip = panel.zip_directory();
         if panel.local_directory().is_none() && zip.is_none() {
-            self.status = "The archive is read-only.".into();
+            self.status = i18n::tr("The archive is read-only.").into();
             return;
         }
         let sources = panel.sources();
         if sources.is_empty() {
-            self.status = "Select a file or directory to delete.".into();
+            self.status = i18n::tr("Select a file or directory to delete.").into();
         } else if let Some((archive, _)) = zip {
             self.dialog = Some(Dialog::Zip {
                 archive: Arc::clone(archive),
@@ -1159,7 +1201,7 @@ impl App {
         if let (Some(_), Some(destination)) = (source.local_directory(), target.local_directory()) {
             let sources = source.sources();
             if sources.is_empty() {
-                self.status = "Select a file or directory to archive.".into();
+                self.status = i18n::tr("Select a file or directory to archive.").into();
             } else {
                 self.dialog = Some(Dialog::Name {
                     action: NamedAction::CreateZip {
@@ -1170,7 +1212,7 @@ impl App {
                 });
             }
         } else {
-            self.status = "Creating a ZIP requires two local panels.".into();
+            self.status = i18n::tr("Creating a ZIP requires two local panels.").into();
         }
     }
 
@@ -1237,7 +1279,7 @@ impl App {
             } if matches!(key.code, KeyCode::Enter | KeyCode::Char('y' | 'Y')) => {
                 let destination = match draft {
                     Some(input) if input.is_empty() => {
-                        self.status = "Enter a destination directory.".into();
+                        self.status = i18n::tr("Enter a destination directory.").into();
                         return;
                     }
                     Some(input) => self.panels[self.active].last_local_directory().join(input),
@@ -1304,9 +1346,11 @@ impl App {
         match CompareJob::start(&self.panels, mode) {
             Ok(comparison) => {
                 self.comparing = Some(comparison);
-                self.status = "Comparing folders…  Esc cancels".into();
+                self.status = i18n::tr("Comparing folders…  Esc cancels").into();
             }
-            Err(error) => self.status = format!("Compare: {}", status_line(&error.to_string())),
+            Err(error) => {
+                self.status = i18n::format("Compare: {0}", &[&status_line(&error.to_string())]);
+            }
         }
     }
 
@@ -1316,9 +1360,9 @@ impl App {
             let result = panel.set_filter(input);
             self.navigation_result(result);
         } else if input.is_empty() {
-            self.status = "Enter a file mask. Use * for all files.".into();
+            self.status = i18n::tr("Enter a file mask. Use * for all files.").into();
         } else {
-            self.status = format!("{} matching files marked", panel.mark_mask(&input));
+            self.status = i18n::format("{0} matching files marked", &[&panel.mark_mask(&input)]);
         }
     }
 
@@ -1331,15 +1375,18 @@ impl App {
             ),
             NamedAction::Directory(parent) => match copy::mkdir(&parent, &name) {
                 Ok(()) => {
-                    self.status = format!("Created directory {}", display_path(&parent.join(name)));
+                    self.status = i18n::format(
+                        "Created directory {0}",
+                        &[&display_path(&parent.join(name))],
+                    );
                     if let Some(error) = self.refresh_panels() {
                         self.navigation_result(Err(error));
                     }
                 }
                 Err(error) => {
-                    self.status = format!(
-                        "Could not create directory: {}",
-                        status_line(&error.to_string())
+                    self.status = i18n::format(
+                        "Could not create directory: {0}",
+                        &[&status_line(&error.to_string())],
                     );
                 }
             },
@@ -1352,7 +1399,7 @@ impl App {
                     || name == ".."
                     || name.as_encoded_bytes().contains(&b'/')
                 {
-                    self.status = "Enter one ZIP file name.".into();
+                    self.status = i18n::tr("Enter one ZIP file name.").into();
                     return;
                 }
                 let mut name = name;
@@ -1391,7 +1438,10 @@ impl App {
     fn start_job(&mut self, operation: Operation, job: io::Result<Job>) {
         match job {
             Ok(job) => self.job = Some((operation, job)),
-            Err(error) => self.status = format!("{} could not start: {error}", operation.label()),
+            Err(error) => {
+                self.status =
+                    i18n::format("{0} could not start: {1}", &[&operation.label(), &error]);
+            }
         }
     }
 
@@ -1409,13 +1459,14 @@ impl App {
         {
             self.comparing = None;
             self.status = match result {
-                Ok([left, right]) => {
-                    format!("Compare finished · {left} left marked · {right} right marked")
-                }
+                Ok([left, right]) => i18n::format(
+                    "Compare finished · {0} left marked · {1} right marked",
+                    &[&left, &right],
+                ),
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {
-                    "Comparison cancelled".into()
+                    i18n::tr("Comparison cancelled").into()
                 }
-                Err(error) => format!("Compare: {}", status_line(&error.to_string())),
+                Err(error) => i18n::format("Compare: {0}", &[&status_line(&error.to_string())]),
             };
         }
         let Some((_, job)) = &self.job else {
@@ -1464,21 +1515,7 @@ impl App {
         self.quick_view.invalidate();
         let refresh_error = self.refresh_panels().or(archive_error);
         self.status = if let Some(report) = report {
-            let action = if report.cancelled
-                && (!matches!(operation, Operation::Zip) || report.copied == 0)
-            {
-                "cancelled"
-            } else {
-                "finished"
-            };
-            let mut status = format!(
-                "{} {action} · {} {} · {} skipped · {} errors",
-                operation.label(),
-                report.copied,
-                operation.completed(),
-                report.skipped,
-                report.errors.len()
-            );
+            let mut status = operation.summary(&report);
             if let Some(detail) = report.errors.first().or_else(|| report.notes.first()) {
                 self.console
                     .record_report(&status, report.errors.iter().chain(&report.notes));
@@ -1489,22 +1526,23 @@ impl App {
                     .actions(Context::Panels)
                     .find(|binding| binding.id == "console" && !binding.keys.is_empty())
                 {
-                    let _ = write!(status, " · {} for details", binding.keys);
+                    status.push_str(" · ");
+                    status.push_str(&i18n::format("{0} for details", &[&binding.keys]));
                 }
                 status.push('\n');
                 status.push_str(&status_line(detail));
             } else if let Some(error) = refresh_error {
-                let _ = write!(
-                    status,
-                    "\nRefresh failed: {}",
-                    status_line(&error.to_string())
-                );
+                status.push('\n');
+                status.push_str(&i18n::format(
+                    "Refresh failed: {0}",
+                    &[&status_line(&error.to_string())],
+                ));
             }
             status
         } else {
-            format!(
-                "{} worker stopped unexpectedly. Review the panels.",
-                operation.label()
+            i18n::format(
+                "{0} worker stopped unexpectedly. Review the panels.",
+                &[&operation.label()],
             )
         };
     }
@@ -1529,7 +1567,10 @@ impl App {
             .each_ref()
             .map(|panel| panel.last_local_directory().to_path_buf());
         if let Err(error) = self.profile.save(paths) {
-            eprintln!("Farma could not save panel locations: {error}");
+            eprintln!(
+                "{}",
+                i18n::format("Farma could not save panel locations: {0}", &[&error])
+            );
         }
     }
 }
@@ -1562,13 +1603,13 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
             drop(input);
             let result = launch.run(terminal).await;
             input = EventStream::new();
-            match result {
+            app.status = match result {
                 Err(error) => {
-                    app.status = format!("Terminal shell: {}", status_line(&error.to_string()));
+                    i18n::format("Terminal shell: {0}", &[&status_line(&error.to_string())])
                 }
-                Ok(status) if !status.success() => app.status = format!("Shell {status}"),
-                Ok(_) => app.status.clear(),
-            }
+                Ok(status) if !status.success() => i18n::format("Shell {0}", &[&status]),
+                Ok(_) => String::new(),
+            };
             if let Some(error) = app.refresh_panels() {
                 app.navigation_result(Err(error));
             }
@@ -1652,15 +1693,20 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> io::Result<()> {
     let mut args = env::args_os().skip(1).peekable();
+    if !matches!(
+        args.peek().and_then(|arg| arg.to_str()),
+        Some("-V" | "--version")
+    ) {
+        settings::preferred_language().activate();
+    }
     match args.peek().and_then(|arg| arg.to_str()) {
         Some("-h" | "--help") => {
             println!(
-                "{USAGE}{}",
-                concat!(
-                    "\n\nF1 or Alt+H opens contextual help.\n",
-                    "Set FARMA_HOME to choose the directory for config.toml and state.json.\n",
-                    "Run farma --version to print the installed version.",
-                )
+                "{}\n\n{}\n{}\n{}",
+                i18n::tr(USAGE),
+                i18n::tr("F1 or Alt+H opens contextual help."),
+                i18n::tr("Set FARMA_HOME to choose the profile directory."),
+                i18n::tr("Run farma --version to print the installed version.")
             );
             return Ok(());
         }
@@ -1676,12 +1722,12 @@ async fn main() -> io::Result<()> {
     }
     let [left, right] = [args.next(), args.next()];
     if args.next().is_some() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, USAGE));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, i18n::tr(USAGE)));
     }
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
             io::ErrorKind::NotConnected,
-            "A terminal is required.",
+            i18n::tr("A terminal is required."),
         ));
     }
     let profile = Profile::load()?;

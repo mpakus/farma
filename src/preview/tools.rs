@@ -1,3 +1,4 @@
+use crate::i18n;
 use std::env;
 use std::fs::{self, Permissions};
 use std::io::{self, Read, Write as _};
@@ -23,7 +24,7 @@ const WAIT_INTERVAL: Duration = Duration::from_millis(10);
 
 pub(super) fn pdf(input: impl Read, page: usize, budget: &Budget<'_>) -> io::Result<Preview> {
     let (scratch, path) = spool(input, "document.pdf")?;
-    let mut preview = Preview::new("PDF preview");
+    let mut preview = Preview::new(i18n::tr("PDF preview"));
     let count = match run(
         "PDFINFO",
         "pdfinfo",
@@ -45,8 +46,8 @@ pub(super) fn pdf(input: impl Read, page: usize, budget: &Budget<'_>) -> io::Res
     .map(|pages| pages.min(MAX_PDF_PAGE));
     let page = page.clamp(1, count.unwrap_or(MAX_PDF_PAGE));
     let label = count.map_or_else(
-        || format!("Page {page}"),
-        |count| format!("Page {page} of {count}"),
+        || i18n::format("Page {0}", &[&page]),
+        |count| i18n::format("Page {0} of {1}", &[&page, &count]),
     );
     preview.lines.insert(0, label);
     preview.page = Some(Page {
@@ -152,8 +153,9 @@ pub(super) fn run(
     let mut command = match env::var_os(&variable) {
         Some(executable) if executable.is_empty() => return Err(missing(default)),
         Some(executable) if !Path::new(&executable).is_absolute() => {
-            return Err(invalid(&format!(
-                "{variable} must be an absolute executable path"
+            return Err(invalid(&i18n::format(
+                "{0} must be an absolute executable path",
+                &[&variable],
             )));
         }
         Some(executable) => Command::new(executable),
@@ -171,7 +173,10 @@ pub(super) fn run(
         if error.kind() == io::ErrorKind::NotFound {
             missing(default)
         } else {
-            io::Error::new(error.kind(), format!("{default} could not start: {error}"))
+            io::Error::new(
+                error.kind(),
+                i18n::format("{0} could not start: {1}", &[&default, &error]),
+            )
         }
     })?;
     let mut child = Running(child, false);
@@ -187,8 +192,9 @@ pub(super) fn run(
             Ok(0) => break,
             Ok(read) if output.len() + read <= limit => output.extend_from_slice(&bytes[..read]),
             Ok(_) => {
-                return Err(invalid(&format!(
-                    "{default} output exceeds the preview limit"
+                return Err(invalid(&i18n::format(
+                    "{0} output exceeds the preview limit",
+                    &[&default],
                 )));
             }
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => thread::sleep(WAIT_INTERVAL),
@@ -205,7 +211,10 @@ pub(super) fn run(
             return if status.success() {
                 Ok(output)
             } else {
-                Err(io::Error::other(format!("{default} failed ({status})")))
+                Err(io::Error::other(i18n::format(
+                    "{0} failed ({1})",
+                    &[&default, &status],
+                )))
             };
         }
         thread::sleep(WAIT_INTERVAL);
@@ -213,7 +222,10 @@ pub(super) fn run(
 }
 
 fn missing(tool: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::NotFound, format!("{tool} not installed"))
+    io::Error::new(
+        io::ErrorKind::NotFound,
+        i18n::format("{0} not installed", &[&tool]),
+    )
 }
 
 #[allow(unsafe_code)]
@@ -265,7 +277,9 @@ fn check_resident_memory(pid: u32) -> io::Result<()> {
         )
     };
     if filled == size && unsafe { info.assume_init() }.pti_resident_size > 512 * MIB {
-        return Err(invalid("decoder exceeded the preview memory limit"));
+        return Err(invalid(i18n::tr(
+            "decoder exceeded the preview memory limit",
+        )));
     }
     Ok(())
 }

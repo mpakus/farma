@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, Metadata, OpenOptions};
@@ -308,13 +309,13 @@ fn exchange(
             if cancel.load(Relaxed) {
                 return Err(io::Error::new(
                     io::ErrorKind::Interrupted,
-                    "archive cancelled",
+                    tr("archive cancelled"),
                 ));
             }
             if Instant::now() >= deadline {
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
-                    "archive worker timed out",
+                    tr("archive worker timed out"),
                 ));
             }
             match receive.recv_timeout(Duration::from_millis(30)) {
@@ -827,7 +828,7 @@ fn scratch_directory() -> io::Result<TempDir> {
 }
 
 fn invalid(message: &'static str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, message)
+    io::Error::new(io::ErrorKind::InvalidData, tr(message))
 }
 
 #[cfg(test)]

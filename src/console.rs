@@ -226,7 +226,9 @@ impl Console {
             .line(format!("{}>{command}", display_path(cwd)));
         match Job::start(&command, cwd) {
             Ok(job) => self.job = Some(job),
-            Err(error) => self.transcript.line(format!("Shell: {error}")),
+            Err(error) => self
+                .transcript
+                .line(crate::i18n::format("Shell: {0}", &[&error])),
         }
         self.remember(command);
     }
@@ -355,7 +357,8 @@ impl Console {
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                 Err(error) => {
-                    self.transcript.line(format!("Shell output: {error}"));
+                    self.transcript
+                        .line(crate::i18n::format("Shell output: {0}", &[&error]));
                     break;
                 }
             }
@@ -374,7 +377,9 @@ impl Console {
                     Ok(Some(status)) if !status.success() => {
                         self.transcript.line(status.to_string());
                     }
-                    Err(error) => self.transcript.line(format!("Shell: {error}")),
+                    Err(error) => self
+                        .transcript
+                        .line(crate::i18n::format("Shell: {0}", &[&error])),
                     _ => {}
                 }
             }

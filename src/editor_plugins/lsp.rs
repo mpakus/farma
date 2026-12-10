@@ -1,3 +1,4 @@
+use crate::i18n;
 use std::fmt::Write as _;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
@@ -157,9 +158,9 @@ impl Session {
             .as_str()
             .unwrap_or("utf-16");
         if encoding != "utf-16" {
-            return Err(io::Error::other(
+            return Err(io::Error::other(i18n::tr(
                 "unsupported language server position encoding",
-            ));
+            )));
         }
         session.notify("initialized", &json!({}), deadline, stop)?;
         Ok(session)
@@ -218,7 +219,7 @@ impl Session {
                 if stop() {
                     return Err(io::Error::new(
                         io::ErrorKind::Interrupted,
-                        "completion cancelled",
+                        i18n::tr("completion cancelled"),
                     ));
                 }
                 thread::sleep(wire::TICK);
@@ -279,8 +280,9 @@ impl Session {
             }
             if reply["id"] == id {
                 if !reply["error"].is_null() {
-                    return Err(io::Error::other(format!(
-                        "language server rejected {method}"
+                    return Err(io::Error::other(i18n::format(
+                        "language server rejected {0}",
+                        &[&method],
                     )));
                 }
                 return Ok(reply["result"].take());

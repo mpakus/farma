@@ -1,3 +1,4 @@
+use crate::i18n;
 use crossterm::event::KeyCode;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
@@ -53,12 +54,18 @@ impl PluginMenu {
 
     pub(crate) fn draw(&mut self, frame: &mut Frame, plugins: &[PluginInfo]) {
         let rows = u16::try_from(plugins.len().clamp(1, 9)).expect("at most nine rows");
-        let inner = dialog_ui::surface(frame, "Plugins", 84, rows + 12, dialog_ui::NORMAL);
+        let inner =
+            dialog_ui::surface(frame, i18n::tr("Plugins"), 84, rows + 12, dialog_ui::NORMAL);
+        let full_hints = crate::classic::action_hints(
+            i18n::tr("↑/↓ Select  ←/→ Details  F5 Reload  Esc Close"),
+            inner.width,
+        );
+        let hint_height = u16::try_from(full_hints.height()).unwrap_or(1);
         let [listing, _, details, footer] = Layout::vertical([
             Constraint::Length(rows.min(inner.height.saturating_sub(6).max(1))),
             Constraint::Length(1),
             Constraint::Min(1),
-            Constraint::Length(1),
+            Constraint::Length(hint_height),
         ])
         .areas(inner);
         self.area = listing;
@@ -77,16 +84,18 @@ impl PluginMenu {
             });
             let list = List::new(rows).highlight_style(dialog_ui::SELECTED);
             frame.render_stateful_widget(list, listing, &mut self.list);
-            let text = format!(
-                "ID       {}\nFormats  {}\nStatus   {}\nSource   {}",
-                if info.id.is_empty() { "—" } else { &info.id },
-                if info.formats.is_empty() {
-                    "—"
-                } else {
-                    &info.formats
-                },
-                info.status,
-                info.source
+            let text = i18n::format(
+                "ID       {0}\nFormats  {1}\nStatus   {2}\nSource   {3}",
+                &[
+                    &if info.id.is_empty() { "—" } else { &info.id },
+                    &if info.formats.is_empty() {
+                        "—"
+                    } else {
+                        &info.formats
+                    },
+                    &info.status,
+                    &info.source,
+                ],
             );
             let lines = detail_lines(&text, usize::from(details.width));
             self.max_scroll = u16::try_from(lines.len())
@@ -100,15 +109,15 @@ impl PluginMenu {
         } else {
             self.max_scroll = 0;
             frame.render_widget(
-                Paragraph::new("No plugins found.").wrap(Wrap { trim: true }),
+                Paragraph::new(i18n::tr("No plugins found.")).wrap(Wrap { trim: true }),
                 listing,
             );
-            frame.render_widget(Paragraph::new("Install a preview plugin in the plugins directory beside config.toml, then press F5.").wrap(Wrap { trim: true }), details);
+            frame.render_widget(Paragraph::new(i18n::tr("Install a preview plugin in the plugins directory beside config.toml, then press F5.")).wrap(Wrap { trim: true }), details);
         }
         let keys = if self.max_scroll > 0 {
-            "↑/↓ Select  ←/→ Details  F5 Reload  Esc Close"
+            full_hints
         } else {
-            "↑/↓ Select  F5 Reload  Esc Close"
+            crate::classic::action_hints(i18n::tr("↑/↓ Select  F5 Reload  Esc Close"), inner.width)
         };
         frame.render_widget(Paragraph::new(keys).centered(), footer);
     }

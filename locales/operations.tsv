@@ -1,0 +1,45 @@
+Copy	Копировать	Копіювати	コピー	Copiar	Kopieren	Copia	Kopiera
+Move	Переместить	Перемістити	移動	Mover	Verschieben	Sposta	Flytta
+Trash	В корзину	До смітника	ゴミ箱へ	A la papelera	In den Papierkorb	Nel cestino	Till papperskorgen
+Delete	Удалить	Видалити	削除	Eliminar	Löschen	Elimina	Radera
+ZIP	ZIP	ZIP	ZIP	ZIP	ZIP	ZIP	ZIP
+Copying	Копирование	Копіювання	コピー中	Copiando	Kopieren läuft	Copia in corso	Kopierar
+Moving	Перемещение	Переміщення	移動中	Moviendo	Verschieben läuft	Spostamento in corso	Flyttar
+Moving to Trash	Перемещение в корзину	Переміщення до смітника	ゴミ箱へ移動中	Moviendo a la papelera	Verschieben in den Papierkorb	Spostamento nel cestino	Flyttar till papperskorgen
+Deleting	Удаление	Видалення	削除中	Eliminando	Löschen läuft	Eliminazione in corso	Raderar
+Writing ZIP	Запись ZIP	Запис ZIP	ZIP に書き込み中	Escribiendo ZIP	ZIP wird geschrieben	Scrittura ZIP in corso	Skriver ZIP
+Cancel	Отмена	Скасувати	キャンセル	Cancelar	Abbrechen	Annulla	Avbryt
+Size and time	Размер и время	Розмір і час	サイズと日時	Tamaño y fecha	Größe und Zeit	Dimensione e data	Storlek och tid
+Contents	Содержимое	Вміст	内容	Contenido	Inhalt	Contenuto	Innehåll
+Rename	Переименовать	Перейменувати	名前変更	Renombrar	Umbenennen	Rinomina	Byt namn
+OK	ОК	Гаразд	OK	Aceptar	OK	OK	OK
+Update	Обновить	Оновити	更新	Actualizar	Aktualisieren	Aggiorna	Uppdatera
+Overwrite	Заменить	Замінити	上書き	Sobrescribir	Überschreiben	Sovrascrivi	Skriv över
+Skip	Пропустить	Пропустити	スキップ	Omitir	Überspringen	Salta	Hoppa över
+Compare folders	Сравнить папки	Порівняти теки	フォルダーを比較	Comparar carpetas	Ordner vergleichen	Confronta cartelle	Jämför mappar
+Compare visible entries by name and mark differences in both panels.\nChoose Contents to compare file bytes. Matching folders are skipped.	Сравнить видимые элементы по имени и отметить различия в обеих панелях.\nВыберите «Содержимое» для побайтового сравнения файлов. Одноимённые папки пропускаются.	Порівняти видимі елементи за назвою та позначити відмінності на обох панелях.\nВиберіть «Вміст» для побайтового порівняння. Однойменні теки пропускаються.	表示中の項目を名前で比較し、両パネルで相違点に印を付けます。\nファイルをバイト単位で比較するには「内容」を選びます。同名のフォルダーはスキップします。	Compara por nombre los elementos visibles y marca las diferencias en ambos paneles.\nElige Contenido para comparar los archivos byte a byte. Se omiten las carpetas con el mismo nombre.	Sichtbare Einträge nach Namen vergleichen und Unterschiede in beiden Fenstern markieren.\n„Inhalt“ vergleicht Dateien byteweise. Gleichnamige Ordner werden übersprungen.	Confronta per nome gli elementi visibili e segna le differenze in entrambi i pannelli.\nScegli Contenuto per confrontare i file byte per byte. Le cartelle con lo stesso nome vengono saltate.	Jämför synliga poster efter namn och markera skillnader i båda panelerna.\nVälj Innehåll för att jämföra filerna byte för byte. Mappar med samma namn hoppas över.
+Mark by mask	Отметить по маске	Позначити за маскою	マスクで選択	Marcar por patrón	Nach Muster markieren	Seleziona per maschera	Markera efter mönster
+Filter	Фильтр	Фільтр	フィルター	Filtrar	Filter	Filtro	Filter
+Mark visible files matching this mask (* and ?).	Отметить видимые файлы по маске (* и ?).	Позначити видимі файли за маскою (* та ?).	マスク（* と ?）に一致する表示中のファイルを選択します。	Marca los archivos visibles que coinciden con el patrón (* y ?).	Sichtbare Dateien markieren, die dem Muster entsprechen (* und ?).	Seleziona i file visibili che corrispondono alla maschera (* e ?).	Markera synliga filer som matchar mönstret (* och ?).
+File mask (* and ?). Leave blank to show all files.	Маска файлов (* и ?). Оставьте поле пустым, чтобы показать все файлы.	Маска файлів (* та ?). Залиште поле порожнім, щоб показати всі файли.	ファイルマスク（* と ?）。空欄にするとすべてのファイルを表示します。	Patrón de archivo (* y ?). Déjalo vacío para ver todos los archivos.	Dateimuster (* und ?). Leer lassen, um alle Dateien anzuzeigen.	Maschera file (* e ?). Lascia vuoto per mostrare tutti i file.	Filmönster (* och ?). Lämna tomt för att visa alla filer.
+Move selection	Переместить выбранное	Перемістити вибране	選択項目を移動	Mover selección	Auswahl verschieben	Sposta selezione	Flytta markerade
+Copy selection	Копировать выбранное	Копіювати вибране	選択項目をコピー	Copiar selección	Auswahl kopieren	Copia selezione	Kopiera markerade
+Rename selection	Переименовать выбранное	Перейменувати вибране	選択項目の名前変更	Renombrar selección	Auswahl umbenennen	Rinomina selezione	Byt namn på markerat
+Create directory	Создать каталог	Створити каталог	ディレクトリの作成	Crear directorio	Verzeichnis erstellen	Crea directory	Skapa katalog
+Create ZIP	Создать ZIP	Створити ZIP	ZIP を作成	Crear ZIP	ZIP erstellen	Crea ZIP	Skapa ZIP
+New name	Новое имя	Нова назва	新しい名前	Nombre nuevo	Neuer Name	Nuovo nome	Nytt namn
+Move to Trash	Переместить в корзину	Перемістити до смітника	ゴミ箱へ移動	Mover a la papelera	In den Papierkorb verschieben	Sposta nel cestino	Flytta till papperskorgen
+Permanently delete	Удалить безвозвратно	Видалити назавжди	完全に削除	Eliminar definitivamente	Endgültig löschen	Elimina definitivamente	Radera permanent
+Update ZIP	Обновить ZIP	Оновити ZIP	ZIP を更新	Actualizar ZIP	ZIP aktualisieren	Aggiorna ZIP	Uppdatera ZIP
+Delete from ZIP	Удалить из ZIP	Видалити із ZIP	ZIP から削除	Eliminar del ZIP	Aus ZIP löschen	Elimina dallo ZIP	Ta bort från ZIP
+Destination exists	Назначение уже существует	Об’єкт призначення вже існує	同名の項目があります	El destino ya existe	Ziel bereits vorhanden	La destinazione esiste già	Målet finns redan
+{0} selected items	выбранные элементы ({0})	вибрані елементи ({0})	選択した {0} 件の項目	{0} elementos seleccionados	{0} ausgewählte Einträge	{0} elementi selezionati	{0} markerade objekt
+Recover items from Trash in Finder.	Восстановить элементы можно из корзины в Finder.	Елементи можна відновити зі смітника у Finder.	Finder のゴミ箱から復元できます。	Puedes restaurar los elementos desde la papelera del Finder.	Die Objekte lassen sich im Finder aus dem Papierkorb wiederherstellen.	Puoi ripristinare gli elementi dal cestino nel Finder.	Du kan återställa objekten från papperskorgen i Finder.
+Recover items from Trash in your file manager.	Восстановить элементы можно из корзины в файловом менеджере.	Елементи можна відновити зі смітника у файловому менеджері.	ファイルマネージャーのゴミ箱から復元できます。	Puedes restaurar los elementos desde la papelera de tu gestor de archivos.	Die Objekte lassen sich im Dateimanager aus dem Papierkorb wiederherstellen.	Puoi ripristinare gli elementi dal cestino del gestore di file.	Du kan återställa objekten från papperskorgen i din filhanterare.
+Move {0} to Trash?\n{1}	Переместить {0} в корзину?\n{1}	Перемістити {0} до смітника?\n{1}	{0} をゴミ箱に移動しますか？\n{1}	¿Mover {0} a la papelera?\n{1}	{0} in den Papierkorb verschieben?\n{1}	Spostare {0} nel cestino?\n{1}	Flytta {0} till papperskorgen?\n{1}
+Copy {0} item(s) to	Копировать элементы ({0}) в каталог	Копіювати елементи ({0}) до каталогу	{0} 件の項目のコピー先	Copiar {0} elemento(s) en	{0} Einträge kopieren nach	Copia {0} elementi in	Kopiera {0} objekt till
+Move {0} item(s) to	Переместить элементы ({0}) в каталог	Перемістити елементи ({0}) до каталогу	{0} 件の項目の移動先	Mover {0} elemento(s) a	{0} Einträge verschieben nach	Sposta {0} elementi in	Flytta {0} objekt till
+Delete {0} item(s), including directory contents?\n{1}	Безвозвратно удалить выбранные элементы ({0}), включая содержимое каталогов?\n{1}	Видалити назавжди вибрані елементи ({0}), включно з вмістом каталогів?\n{1}	ディレクトリの内容を含む {0} 件の項目を完全に削除しますか？\n{1}	¿Eliminar definitivamente {0} elemento(s), incluido el contenido de los directorios?\n{1}	{0} Einträge einschließlich aller Verzeichnisinhalte endgültig löschen?\n{1}	Eliminare definitivamente {0} elementi, incluso il contenuto delle directory?\n{1}	Radera {0} objekt permanent, inklusive katalogernas innehåll?\n{1}
+Add {0} item(s) to {1}!/{2}?\nMatching files will be replaced.	Добавить элементы ({0}) в {1}!/{2}?\nОдноимённые файлы будут заменены.	Додати елементи ({0}) до {1}!/{2}?\nОднойменні файли буде замінено.	{0} 件の項目を {1}!/{2} に追加しますか？\n同名のファイルは置き換えられます。	¿Añadir {0} elemento(s) a {1}!/{2}?\nSe reemplazarán los archivos con el mismo nombre.	{0} Einträge zu {1}!/{2} hinzufügen?\nGleichnamige Dateien werden ersetzt.	Aggiungere {0} elementi a {1}!/{2}?\nI file con lo stesso nome verranno sostituiti.	Lägg till {0} objekt i {1}!/{2}?\nFiler med samma namn ersätts.
+Permanently remove {0} item(s) from {1}?	Безвозвратно удалить элементы ({0}) из {1}?	Видалити назавжди елементи ({0}) з {1}?	{1} から {0} 件の項目を完全に削除しますか？	¿Eliminar definitivamente {0} elemento(s) de {1}?	{0} Einträge endgültig aus {1} entfernen?	Eliminare definitivamente {0} elementi da {1}?	Ta bort {0} objekt permanent från {1}?
+Replace the existing destination?\n{0}	Заменить существующий объект?\n{0}	Замінити наявний об’єкт?\n{0}	既存の項目を置き換えますか？\n{0}	¿Reemplazar el destino existente?\n{0}	Vorhandenes Ziel ersetzen?\n{0}	Sostituire la destinazione esistente?\n{0}	Ersätt det befintliga målet?\n{0}

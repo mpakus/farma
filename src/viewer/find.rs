@@ -1,3 +1,4 @@
+use crate::i18n;
 use std::mem;
 use std::ops::Range;
 
@@ -47,10 +48,12 @@ impl Prompt {
 
     pub(super) fn draw(&mut self, frame: &mut Frame<'_>) {
         let (title, hint) = match self.kind {
-            Input::Find | Input::FindBackward => ("Find text", "Case-sensitive text"),
+            Input::Find | Input::FindBackward => {
+                (i18n::tr("Find text"), i18n::tr("Case-sensitive text"))
+            }
             Input::Offset => (
-                "Go to byte",
-                "Zero-based byte offset in decimal or 0x hexadecimal",
+                i18n::tr("Go to byte"),
+                i18n::tr("Zero-based byte offset in decimal or 0x hexadecimal"),
             ),
         };
         dialog_ui::draw(
@@ -91,13 +94,13 @@ impl Find {
         let searching = self.job.is_some();
         self.clear_location();
         if searching {
-            self.message = Some("File changed during search".into());
+            self.message = Some(i18n::tr("File changed during search").into());
         }
     }
 
     pub(super) fn status(&self, offset: u64, length: u64) -> String {
         if self.job.is_some() {
-            return "Searching…  Esc Stop".into();
+            return i18n::tr("Searching…  Esc Stop").into();
         }
         if let Some(text) = &self.message {
             return text.clone();
@@ -106,8 +109,11 @@ impl Find {
             Some(Target {
                 offset,
                 matched: true,
-            }) => format!("Match at byte {offset} of {length}"),
-            target => format!("Byte {} of {length}", target.map_or(offset, |t| t.offset)),
+            }) => i18n::format("Match at byte {0} of {1}", &[&offset, &length]),
+            target => i18n::format(
+                "Byte {0} of {1}",
+                &[&target.map_or(offset, |t| t.offset), &length],
+            ),
         }
     }
 
@@ -240,7 +246,7 @@ impl Viewer {
             {
                 match prompt.kind {
                     Input::Find | Input::FindBackward if prompt.value.is_empty() => {
-                        prompt.error = Some("Enter text to find");
+                        prompt.error = Some(i18n::tr("Enter text to find"));
                         return;
                     }
                     Input::Find | Input::FindBackward => {
@@ -254,7 +260,7 @@ impl Viewer {
                         let Some(offset) = parse_offset(&prompt.value)
                             .filter(|&at| at <= self.source.length.saturating_sub(1))
                         else {
-                            prompt.error = Some("Enter a byte offset within this file");
+                            prompt.error = Some(i18n::tr("Enter a byte offset within this file"));
                             return;
                         };
                         self.error = self
@@ -287,7 +293,7 @@ impl Viewer {
         match (key.code, key.modifiers) {
             (KeyCode::Esc, _) if self.has_pending() => {
                 self.find.job = None;
-                self.find.message = Some("Search stopped".into());
+                self.find.message = Some(i18n::tr("Search stopped").into());
             }
             (KeyCode::F(7), KeyModifiers::NONE) | (KeyCode::Char('f'), KeyModifiers::CONTROL) => {
                 self.find.open(Input::Find);
@@ -344,7 +350,7 @@ impl Viewer {
                         .err()
                         .map(|e| e.to_string());
                 }
-                Ok(None) => self.find.message = Some("Text not found".into()),
+                Ok(None) => self.find.message = Some(i18n::tr("Text not found").into()),
                 Err(e) => self.error = Some(e.to_string()),
             }
         }
@@ -378,7 +384,7 @@ impl Viewer {
                 if count <= len && self.source.length > 0 {
                     return Err(io::Error::new(
                         io::ErrorKind::UnexpectedEof,
-                        "File changed during seek",
+                        i18n::tr("File changed during seek"),
                     ));
                 }
                 let before = safe_text(&source_line(&bytes[..len], self.offset)).width();

@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io;
@@ -34,7 +35,7 @@ pub(crate) fn start_move(
         if sources.len() != 1 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "select one entry to rename",
+                tr("select one entry to rename"),
             ));
         }
     }
@@ -63,7 +64,7 @@ fn validate_leaf(name: &OsStr) -> io::Result<()> {
     if name.is_empty() || name == "." || name == ".." || name.as_bytes().contains(&b'/') {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "enter a single file or directory name",
+            tr("enter a single file or directory name"),
         ));
     }
     Ok(())
@@ -80,10 +81,10 @@ fn open_directory(path: &Path) -> io::Result<File> {
 fn open_parent(path: &Path) -> io::Result<(File, &OsStr)> {
     let parent = path
         .parent()
-        .ok_or_else(|| io::Error::other("missing parent directory"))?;
+        .ok_or_else(|| io::Error::other(tr("missing parent directory")))?;
     let name = path
         .file_name()
-        .ok_or_else(|| io::Error::other("missing file name"))?;
+        .ok_or_else(|| io::Error::other(tr("missing file name")))?;
     validate_leaf(name)?;
     Ok((open_directory(parent)?, name))
 }
@@ -151,10 +152,9 @@ impl Worker {
         let directory = open_directory(&destination)?;
         for (index, source) in sources.iter().enumerate() {
             if self.cancelled() {
-                self.report.notes.push(format!(
-                    "{} selected item(s) not started, beginning with {}",
-                    sources.len() - index,
-                    display_path(source)
+                self.report.notes.push(crate::i18n::format(
+                    "{0} selected item(s) not started, beginning with {1}",
+                    &[&(sources.len() - index), &display_path(source)],
                 ));
                 break;
             }
@@ -194,21 +194,21 @@ impl Worker {
                     if !same_version(&original, &stat_entry(&parent, name)?)
                         || !same_version(existing, &stat_entry(directory, target_name)?)
                     {
-                        return Err(io::Error::other("entry changed before rename"));
+                        return Err(io::Error::other(tr("entry changed before rename")));
                     }
                     renameat(&parent, name, directory, target_name)?;
                     self.report.copied += 1;
                     return Ok(());
                 }
-                return Err(io::Error::other(
+                return Err(io::Error::other(tr(
                     "source and destination are the same entry",
-                ));
+                )));
             }
             let source_is_dir = FileType::from_raw_mode(original.st_mode) == FileType::Directory;
             if source_is_dir != (FileType::from_raw_mode(existing.st_mode) == FileType::Directory) {
-                return Err(io::Error::other(
+                return Err(io::Error::other(tr(
                     "cannot replace a directory with a file or vice versa",
-                ));
+                )));
             }
             if !self
                 .resolve_conflict(&target)
@@ -220,13 +220,13 @@ impl Worker {
         }
         self.check_cancel().map_err(retained_if_cancelled)?;
         if !same_version(&original, &stat_entry(&parent, name)?) {
-            return Err(io::Error::other("source changed before move"));
+            return Err(io::Error::other(tr("source changed before move")));
         }
         if !same_destination(
             existing.as_ref(),
             optional_stat(directory, target_name)?.as_ref(),
         ) {
-            return Err(io::Error::other("destination changed before move"));
+            return Err(io::Error::other(tr("destination changed before move")));
         }
         let result = if existing.is_some() {
             renameat(&parent, name, directory, target_name)
@@ -277,9 +277,9 @@ impl Worker {
             );
         }
         if !matches!(kind, FileType::RegularFile | FileType::Symlink) {
-            return Err(io::Error::other(
+            return Err(io::Error::other(tr(
                 "cross-filesystem moves support regular files and symlinks. Source retained",
-            ));
+            )));
         }
         let sparse = kind == FileType::RegularFile
             && original.st_blocks.saturating_mul(512) < original.st_size;
@@ -288,15 +288,15 @@ impl Worker {
             || original.st_mode & 0o7000 != 0
             || has_extended_attributes(source)?
         {
-            return Err(io::Error::other(
+            return Err(io::Error::other(tr(
                 "cross-filesystem move cannot preserve this entry's layout or attributes. Source retained",
-            ));
+            )));
         }
         let target_parent = fs::metadata(target.parent().expect("move destination has parent"))?;
         let target_before = metadata_if_exists(target)?;
         let source_before = fs::symlink_metadata(source)?;
         if !matches_metadata(original, &source_before) {
-            return Err(io::Error::other("source changed before move"));
+            return Err(io::Error::other(tr("source changed before move")));
         }
         let target_matches = match (existing, target_before.as_ref()) {
             (Some(before), Some(now)) => matches_metadata(before, now),
@@ -305,7 +305,7 @@ impl Worker {
         };
         let destination = fstat(destination)?;
         if !target_matches || !matches_metadata(&destination, &target_parent) {
-            return Err(io::Error::other("destination changed before move"));
+            return Err(io::Error::other(tr("destination changed before move")));
         }
         let published = if kind == FileType::Symlink {
             self.copy_symlink(
@@ -325,33 +325,41 @@ impl Worker {
             )?
         };
         if self.cancelled() {
-            return Err(io::Error::other(
+            return Err(io::Error::other(tr(
                 "copied, source retained after cancellation",
-            ));
+            )));
         }
         if !stat_entry(parent, name).is_ok_and(|now| same_version(original, &now)) {
-            return Err(io::Error::other(
+            return Err(io::Error::other(tr(
                 "copied, source retained because it changed",
-            ));
+            )));
         }
-        let copied = fs::symlink_metadata(target)
-            .map_err(|error| io::Error::other(format!("copied, source retained: {error}")))?;
+        let copied = fs::symlink_metadata(target).map_err(|error| {
+            io::Error::other(crate::i18n::format(
+                "copied, source retained: {0}",
+                &[&error],
+            ))
+        })?;
         if !super::same_entry(&published, &copied)
             || published.len() != copied.len()
             || published.mode() != copied.mode()
             || published.modified()? != copied.modified()?
         {
-            return Err(io::Error::other(
+            return Err(io::Error::other(tr(
                 "copied, source retained because the destination changed",
-            ));
+            )));
         }
         if (original.st_uid, original.st_gid) != (copied.uid(), copied.gid()) {
-            return Err(io::Error::other(
+            return Err(io::Error::other(tr(
                 "copied, source retained because its owner or group differs",
-            ));
+            )));
         }
-        unlinkat(parent, name, AtFlags::empty())
-            .map_err(|error| io::Error::other(format!("copied, source retained: {error}")))?;
+        unlinkat(parent, name, AtFlags::empty()).map_err(|error| {
+            io::Error::other(crate::i18n::format(
+                "copied, source retained: {0}",
+                &[&error],
+            ))
+        })?;
         Ok(())
     }
 
@@ -365,16 +373,16 @@ impl Worker {
     ) -> io::Result<()> {
         self.check_cancel()?;
         if depth >= 128 {
-            return Err(io::Error::other("directory nesting limit reached"));
+            return Err(io::Error::other(tr("directory nesting limit reached")));
         }
         if original.st_dev != selected_parent.st_dev {
-            return Err(io::Error::other("refusing to delete across a mount"));
+            return Err(io::Error::other(tr("refusing to delete across a mount")));
         }
         let directory = FileType::from_raw_mode(original.st_mode) == FileType::Directory;
         let flags = if directory {
             let child = open_delete_directory(parent, name)?;
             if !same_entry(&fstat(&child)?, original) {
-                return Err(io::Error::other("directory changed before delete"));
+                return Err(io::Error::other(tr("directory changed before delete")));
             }
             for entry in Dir::read_from(&child)? {
                 self.check_cancel()?;
@@ -385,7 +393,9 @@ impl Worker {
                 }
                 let stat = stat_entry(&child, name)?;
                 if stat.st_ino != entry.ino() {
-                    return Err(io::Error::other("directory entry changed before delete"));
+                    return Err(io::Error::other(tr(
+                        "directory entry changed before delete",
+                    )));
                 }
                 self.delete_entry(&child, name, &stat, original, depth + 1)
                     .map_err(|error| {
@@ -401,7 +411,7 @@ impl Worker {
         };
         self.check_cancel()?;
         if !same_entry(original, &stat_entry(parent, name)?) {
-            return Err(io::Error::other("entry changed before delete"));
+            return Err(io::Error::other(tr("entry changed before delete")));
         }
         unlinkat(parent, name, flags)?;
         self.report.copied += 1;
@@ -427,7 +437,9 @@ fn open_delete_directory(parent: &File, name: &OsStr) -> io::Result<File> {
         match openat2(parent, name, flags, Mode::empty(), ResolveFlags::NO_XDEV) {
             Ok(dir) => return Ok(File::from(dir)),
             Err(Errno::NOSYS) => {}
-            Err(Errno::XDEV) => return Err(io::Error::other("refusing to delete across a mount")),
+            Err(Errno::XDEV) => {
+                return Err(io::Error::other(tr("refusing to delete across a mount")));
+            }
             Err(error) => return Err(error.into()),
         }
     }
@@ -446,7 +458,10 @@ fn retained_if_cancelled(error: io::Error) -> io::Error {
     if error.kind() == io::ErrorKind::Interrupted {
         io::Error::new(
             error.kind(),
-            format!("source retained; move cancelled before publication: {error}"),
+            crate::i18n::format(
+                "source retained; move cancelled before publication: {0}",
+                &[&error],
+            ),
         )
     } else {
         error

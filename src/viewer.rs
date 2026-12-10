@@ -1,3 +1,4 @@
+use crate::i18n;
 mod find;
 mod search;
 
@@ -158,13 +159,13 @@ impl Viewer {
         ])
         .areas(frame.area());
         let mode = match self.source.mode {
-            Mode::Text => "Text",
-            Mode::Hex => "Hex",
+            Mode::Text => i18n::tr("Text viewer"),
+            Mode::Hex => i18n::tr("Hex viewer"),
         };
         let block = Block::bordered()
             .border_type(ratatui::widgets::BorderType::Double)
             .style(crate::classic::PANEL)
-            .title(format!(" {mode} viewer  {} ", self.source.title));
+            .title(format!(" {mode}  {} ", self.source.title));
         let inner = block.inner(body);
         self.rows = usize::from(inner.height).clamp(1, MAX_ROWS);
         self.view_width = inner.width;
@@ -183,7 +184,7 @@ impl Viewer {
         );
         let status_text = self.error.as_ref().map_or_else(
             || self.find.status(self.offset, self.source.length),
-            |error| format!("Read failed: {}", safe_text(error)),
+            |error| i18n::format("Read failed: {0}", &[&safe_text(error)]),
         );
         frame.render_widget(
             Paragraph::new(status_text).style(crate::classic::SELECT),
@@ -538,7 +539,7 @@ fn require_file(metadata: &fs::Metadata) -> io::Result<()> {
     } else {
         Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "F3 requires a regular file",
+            i18n::tr("F3 requires a regular file"),
         ))
     }
 }

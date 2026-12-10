@@ -5,6 +5,7 @@ use super::{
     open_directory, openat, optional_stat, renameat, renameat_with, same_destination, same_entry,
     same_version, stat_entry, unlinkat,
 };
+use crate::i18n::tr;
 use rustix::fs::{
     Timestamps, fchmod, futimens, llistxattr_query, readlinkat, symlinkat, utimensat,
 };
@@ -52,7 +53,7 @@ impl Entry<'_> {
                 Ok(fd) => return Ok(fd.into()),
                 Err(Errno::NOSYS) => {}
                 Err(Errno::XDEV) => {
-                    return Err(io::Error::other("refusing to cross a nested mount"));
+                    return Err(io::Error::other(tr("refusing to cross a nested mount")));
                 }
                 Err(error) => return Err(error.into()),
             }
@@ -69,7 +70,10 @@ impl Entry<'_> {
 }
 
 fn changed(path: &Path) -> io::Error {
-    io::Error::other(format!("{} changed during move", display_path(path)))
+    io::Error::other(crate::i18n::format(
+        "{0} changed during move",
+        &[&display_path(path)],
+    ))
 }
 
 struct Snapshot {
@@ -100,14 +104,14 @@ pub(super) fn run(
         src.require(original)?;
         for ancestor in target.ancestors().skip(1) {
             if same_entry(original, &fstat(open_directory(ancestor)?)?) {
-                return Err(io::Error::other("cannot move a directory into itself"));
+                return Err(io::Error::other(tr("cannot move a directory into itself")));
             }
         }
         if existing.is_some() {
             let dir = dst.open(OFlags::RDONLY | OFlags::DIRECTORY)?;
             for item in Dir::read_from(&dir)? {
                 if !matches!(item?.file_name().to_bytes(), b"." | b"..") {
-                    return Err(io::Error::other("cannot replace a nonempty directory"));
+                    return Err(io::Error::other(tr("cannot replace a nonempty directory")));
                 }
             }
         }
@@ -146,9 +150,9 @@ pub(super) fn run(
                 remove_empty_stage(&scratch, &staging)
             })();
             if let Err(cleanup) = cleanup {
-                return Err(io::Error::other(format!(
-                    "{error}; could not clean staging area {}: {cleanup}",
-                    display_path(&scratch.path)
+                return Err(io::Error::other(crate::i18n::format(
+                    "{0}; could not clean staging area {1}: {2}",
+                    &[&error, &display_path(&scratch.path), &cleanup],
                 )));
             }
             return Err(error);
@@ -158,7 +162,7 @@ pub(super) fn run(
     let (mut snapshot, scratch, staging) = prepare().map_err(|e| {
         io::Error::new(
             e.kind(),
-            format!("source retained; destination not published: {e}"),
+            crate::i18n::format("source retained; destination not published: {0}", &[&e]),
         )
     })?;
     let mut removed = 0;
@@ -175,10 +179,7 @@ pub(super) fn run(
         inspect(worker, &src, &dst, &snapshot)?;
         remove_verified(worker, &src, &dst, &snapshot, &mut removed, &|| Ok(()))
     })();
-    cleanup.map_err(|error| io::Error::new(error.kind(), format!(
-        "destination published at {}; {removed} source entries removed; remaining source retained: {error}",
-        display_path(target)
-    )))
+    cleanup.map_err(|error| io::Error::new(error.kind(), crate::i18n::format("destination published at {0}; {1} source entries removed; remaining source retained: {2}", &[&display_path(target), &removed, &error])))
 }
 
 fn open_stage<'a>(dst: &Entry<'a>) -> io::Result<(Entry<'a>, File)> {
@@ -256,12 +257,12 @@ fn stage(
 ) -> io::Result<Snapshot> {
     worker.check_cancel()?;
     if depth >= 128 {
-        return Err(io::Error::other("directory nesting limit reached"));
+        return Err(io::Error::other(tr("directory nesting limit reached")));
     }
     if original.st_dev != fstat(src.parent)?.st_dev {
-        return Err(io::Error::other(format!(
-            "nested mount at {}",
-            display_path(&src.path)
+        return Err(io::Error::other(crate::i18n::format(
+            "nested mount at {0}",
+            &[&display_path(&src.path)],
         )));
     }
     src.require(original)?;
@@ -271,9 +272,9 @@ fn stage(
             && original.st_blocks.saturating_mul(512) < original.st_size)
         || original.st_mode & 0o7000 != 0
     {
-        return Err(io::Error::other(format!(
-            "cannot preserve layout or special permissions of {}",
-            display_path(&src.path)
+        return Err(io::Error::other(crate::i18n::format(
+            "cannot preserve layout or special permissions of {0}",
+            &[&display_path(&src.path)],
         )));
     }
     let mut children = Vec::new();
@@ -316,9 +317,9 @@ fn stage(
             None
         }
         _ => {
-            return Err(io::Error::other(format!(
-                "unsupported special file {}",
-                display_path(&src.path)
+            return Err(io::Error::other(crate::i18n::format(
+                "unsupported special file {0}",
+                &[&display_path(&src.path)],
             )));
         }
     };
@@ -326,19 +327,18 @@ fn stage(
     src.require(original)?;
     let copy = dst.stat()?;
     if !matching_metadata(original, &copy) {
-        return Err(io::Error::other(format!(
-            "cannot preserve metadata of {} (mode {:o}/{:o}, uid {}/{}, gid {}/{}, mtime {}.{:09}/{}.{:09})",
-            display_path(&src.path),
-            original.st_mode,
-            copy.st_mode,
-            original.st_uid,
-            copy.st_uid,
-            original.st_gid,
-            copy.st_gid,
-            original.st_mtime,
-            original.st_mtime_nsec,
-            copy.st_mtime,
-            copy.st_mtime_nsec
+        return Err(io::Error::other(crate::i18n::format(
+            "cannot preserve metadata of {0} (mode {1}, uid {2}, gid {3}, mtime {4})",
+            &[
+                &display_path(&src.path),
+                &format_args!("{:o}/{:o}", original.st_mode, copy.st_mode),
+                &format_args!("{}/{}", original.st_uid, copy.st_uid),
+                &format_args!("{}/{}", original.st_gid, copy.st_gid),
+                &format_args!(
+                    "{}.{:09}/{}.{:09}",
+                    original.st_mtime, original.st_mtime_nsec, copy.st_mtime, copy.st_mtime_nsec
+                ),
+            ],
         )));
     }
     Ok(Snapshot {
@@ -424,7 +424,7 @@ fn stage_file(
 fn time_part(value: impl TryInto<i64>) -> io::Result<i64> {
     value
         .try_into()
-        .map_err(|_| io::Error::other("unsupported file timestamp"))
+        .map_err(|_| io::Error::other(tr("unsupported file timestamp")))
 }
 
 fn verify_bytes(worker: &mut Worker, source: &mut File, copy: &mut File) -> io::Result<()> {
@@ -438,7 +438,7 @@ fn verify_bytes(worker: &mut Worker, source: &mut File, copy: &mut File) -> io::
         }
         copy.read_exact(&mut output[..count])?;
         if count == 0 || input[..count] != output[..count] {
-            return Err(io::Error::other("copied file failed byte verification"));
+            return Err(io::Error::other(tr("copied file failed byte verification")));
         }
     }
 }
@@ -565,9 +565,9 @@ fn copy_attributes(
     let names = attribute_names(source)?;
     let copied = attribute_names(target)?;
     if !copied.is_subset(&names) {
-        return Err(io::Error::other(
+        return Err(io::Error::other(tr(
             "destination inherited different extended attributes",
-        ));
+        )));
     }
     for name in &names {
         let bytes = name.as_bytes();
@@ -585,10 +585,9 @@ fn copy_attributes(
                             | b"com.apple.quarantine"
                     )));
         if !writable {
-            return Err(io::Error::other(format!(
-                "cannot preserve extended attribute {} of {}",
-                display_path(Path::new(name)),
-                display_path(source)
+            return Err(io::Error::other(crate::i18n::format(
+                "cannot preserve extended attribute {0} of {1}",
+                &[&display_path(Path::new(name)), &display_path(source)],
             )));
         }
         if let Some(fd) = output {
@@ -610,7 +609,9 @@ fn attribute_names(path: &Path) -> io::Result<std::collections::BTreeSet<OsStrin
         Err(error) => return Err(error.into()),
     };
     if size > 64 * 1024 {
-        return Err(io::Error::other("extended attribute name list too large"));
+        return Err(io::Error::other(tr(
+            "extended attribute name list too large",
+        )));
     }
     let mut names = vec![0; size];
     if size > 0 && rustix::fs::llistxattr(path, &mut names[..])? != size {
@@ -627,7 +628,7 @@ fn attribute_value(path: &Path, name: &OsStr) -> io::Result<Vec<u8>> {
     use rustix::fs::{lgetxattr, lgetxattr_query};
     let size = lgetxattr_query(path, name)?;
     if size > 16 * 1024 * 1024 {
-        return Err(io::Error::other("extended attribute exceeds 16 MiB"));
+        return Err(io::Error::other(tr("extended attribute exceeds 16 MiB")));
     }
     let mut value = vec![0; size];
     if lgetxattr(path, name, &mut value[..])? != size {
@@ -654,9 +655,9 @@ fn check_acl_flags(source: &Path, original: &Stat) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     if acl != 0 || original.st_flags != 0 {
-        return Err(io::Error::other(format!(
-            "cannot preserve ACL or BSD flags of {}",
-            display_path(source)
+        return Err(io::Error::other(crate::i18n::format(
+            "cannot preserve ACL or BSD flags of {0}",
+            &[&display_path(source)],
         )));
     }
     Ok(())

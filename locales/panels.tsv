@@ -1,0 +1,97 @@
+Left	Левая	Ліва	左	Izquierda	Links	Sinistra	Vänster
+Files	Файлы	Файли	ファイル	Archivos	Dateien	File	Filer
+Commands	Команды	Команди	コマンド	Comandos	Befehle	Comandi	Kommandon
+Options	Параметры	Параметри	設定	Opciones	Optionen	Opzioni	Inställningar
+Right	Правая	Права	右	Derecha	Rechts	Destra	Höger
+Language	Язык	Мова	言語	Idioma	Sprache	Lingua	Språk
+Help	Справка	Довідка	ヘルプ	Ayuda	Hilfe	Aiuto	Hjälp
+ConfMn	Меню	Меню	メニュー	Menú	Menü	Menu	Meny
+UserMn	МенюП	МенюК	利用者	MenúUs	BenMen	MenuUt	AnvMen
+RenMov	Перем	Перем	移動	Mover	Versch	Sposta	Flytta
+MkFold	Папка	Тека	新規	MkDir	Ordner	Cart.	Mapp
+Next	Далее	Далі	次へ	Sig.	Weiter	Succ.	Nästa
+Hex	HEX	HEX	16進	Hex	Hex	Hex	Hex
+Full	Полный вид	Повний вигляд	詳細表示	Vista completa	Vollansicht	Vista completa	Detaljerad vy
+Names only	Только имена	Лише назви	名前のみ	Solo nombres	Nur Namen	Solo nomi	Endast namn
+Quick view	Быстрый просмотр	Швидкий перегляд	クイックビュー	Vista previa	Schnellansicht	Anteprima	Förhandsvisning
+Reread	Обновить	Оновити	再読み込み	Actualizar	Neu einlesen	Aggiorna	Läs om
+Sort by name	По имени	За назвою	名前順	Ordenar por nombre	Nach Namen sortieren	Ordina per nome	Sortera efter namn
+Sort by time	По времени	За часом	更新日時順	Ordenar por fecha	Nach Zeit sortieren	Ordina per data	Sortera efter tid
+Sort by size	По размеру	За розміром	サイズ順	Ordenar por tamaño	Nach Größe sortieren	Ordina per dimensione	Sortera efter storlek
+Show hidden	Показать скрытые	Показати приховані	隠しファイルを表示	Mostrar ocultos	Versteckte anzeigen	Mostra nascosti	Visa dolda
+View	Просмотр	Перегляд	表示	Ver	Ansehen	Visualizza	Visa
+Edit	Правка	Правка	編集	Editar	Ändern	Modifica	Redigera
+Rename or move	Переименовать или переместить	Перейменувати або перемістити	名前変更または移動	Renombrar o mover	Umbenennen oder verschieben	Rinomina o sposta	Byt namn eller flytta
+Rename in place	Переименовать на месте	Перейменувати на місці	その場で名前変更	Renombrar en esta carpeta	Im selben Ordner umbenennen	Rinomina nella stessa cartella	Byt namn i samma mapp
+Make folder	Создать папку	Створити теку	フォルダーを作成	Crear carpeta	Ordner erstellen	Crea cartella	Skapa mapp
+Delete (Trash for local files)	Удалить (локальные файлы в корзину)	Видалити (локальні файли до смітника)	削除（ローカルファイルはごみ箱へ）	Eliminar (archivos locales a la papelera)	Löschen (lokale Dateien in den Papierkorb)	Elimina (file locali nel cestino)	Radera (lokala filer till papperskorgen)
+Quit	Выход	Вихід	終了	Salir	Beenden	Esci	Avsluta
+User menu	Меню пользователя	Меню користувача	ユーザーメニュー	Menú de usuario	Benutzermenü	Menu utente	Användarmeny
+Swap panels	Поменять панели местами	Поміняти панелі місцями	パネルを入れ替え	Intercambiar paneles	Fenster tauschen	Scambia pannelli	Byt plats på panelerna
+Show or hide panels	Показать или скрыть панели	Показати або приховати панелі	パネルの表示切替	Mostrar u ocultar paneles	Fenster ein- oder ausblenden	Mostra o nascondi pannelli	Visa eller dölj paneler
+Reread panels	Обновить панели	Оновити панелі	パネルを再読み込み	Actualizar paneles	Fenster neu einlesen	Aggiorna pannelli	Läs om panelerna
+Terminal shell	Командная оболочка	Командна оболонка	シェルを開く	Abrir intérprete de comandos	Shell öffnen	Apri shell	Öppna kommandoskal
+Run line in terminal	Выполнить строку в терминале	Виконати рядок у терміналі	入力行を端末で実行	Ejecutar línea en el terminal	Zeile im Terminal ausführen	Esegui riga nel terminale	Kör raden i terminalen
+Command history	История команд	Історія команд	コマンド履歴	Historial de comandos	Befehlsverlauf	Cronologia comandi	Kommandohistorik
+Find files	Найти файлы	Знайти файли	ファイルを検索	Buscar archivos	Dateien suchen	Cerca file	Sök filer
+Plugins	Плагины	Модулі	プラグイン	Complementos	Erweiterungen	Estensioni	Insticksprogram
+Panel key bindings	Клавиши панелей	Клавіші панелей	パネルのキー割り当て	Atajos de los paneles	Tastenbelegung der Fenster	Scorciatoie dei pannelli	Panelernas kortkommandon
+(empty)	(пусто)	(порожньо)	（空）	(vacío)	(leer)	(vuoto)	(tomt)
+Panels	Панели	Панелі	パネル	Paneles	Fenster	Pannelli	Paneler
+Editor	Редактор	Редактор	エディター	Editor	Editor	Editor	Redigerare
+Viewer	Просмотр	Переглядач	ビューアー	Visor	Betrachter	Visualizzatore	Visare
+Help · {0}	Справка · {0}	Довідка · {0}	ヘルプ · {0}	Ayuda · {0}	Hilfe · {0}	Aiuto · {0}	Hjälp · {0}
+↑/↓ Select  Enter Run  Esc Back	↑/↓ Выбор  Enter Выполнить  Esc Назад	↑/↓ Вибір  Enter Виконати  Esc Назад	↑/↓ 選択  Enter 実行  Esc 戻る	↑/↓ Seleccionar  Enter Ejecutar  Esc Volver	↑/↓ Wählen  Enter Ausführen  Esc Zurück	↑/↓ Seleziona  Enter Esegui  Esc Indietro	↑/↓ Välj  Enter Kör  Esc Tillbaka
+Name	Имя	Назва	名前	Nombre	Name	Nome	Namn
+Size	Размер	Розмір	サイズ	Tamaño	Größe	Dim.	Storlek
+Date	Дата	Дата	日付	Fecha	Datum	Data	Datum
+Time	Время	Час	時刻	Hora	Zeit	Ora	Tid
+read-only	только чтение	лише читання	読み取り専用	solo lectura	schreibgeschützt	sola lettura	skrivskyddad
+no dotfiles	без скрытых	без прихованих	隠しファイルなし	sin archivos ocultos	ohne Punktdateien	senza file nascosti	utan punktfiler
+{0} selected	Выделено: {0}	Позначено: {0}	{0} 件選択	Selección: {0}	Markiert: {0}	Selezionati: {0}	Markerade: {0}
+Folder	Папка	Тека	フォルダー	Carpeta	Ordner	Cartella	Mapp
+Up	Вверх	Угору	上	Arriba	Aufwärts	Su	Upp
+Down	Вниз	Униз	下	Abajo	Abwärts	Giù	Ned
+Switch panel	Перейти на другую панель	Перейти до іншої панелі	パネルを切り替え	Cambiar de panel	Fenster wechseln	Cambia pannello	Växla panel
+First entry	Первая запись	Перший елемент	先頭の項目	Primera entrada	Erster Eintrag	Prima voce	Första posten
+Last entry	Последняя запись	Останній елемент	末尾の項目	Última entrada	Letzter Eintrag	Ultima voce	Sista posten
+Page up	Страница вверх	Сторінка вгору	前のページ	Página anterior	Seite hoch	Pagina precedente	Sida upp
+Page down	Страница вниз	Сторінка вниз	次のページ	Página siguiente	Seite herunter	Pagina successiva	Sida ned
+Open	Открыть	Відкрити	開く	Abrir	Öffnen	Apri	Öppna
+Parent directory	Родительская папка	Батьківська тека	親フォルダー	Carpeta superior	Übergeordneter Ordner	Cartella superiore	Överordnad mapp
+Mark	Выделить	Позначити	選択切替	Marcar	Markieren	Seleziona	Markera
+Mark and advance	Выделить и перейти дальше	Позначити й перейти далі	選択して次へ	Marcar y avanzar	Markieren und weiter	Seleziona e avanza	Markera och gå vidare
+Menu bar	Строка меню	Рядок меню	メニューバー	Barra de menús	Menüleiste	Barra dei menu	Menyrad
+Mkdir	Создать папку	Створити теку	フォルダーを作成	Crear carpeta	Ordner erstellen	Crea cartella	Skapa mapp
+Previous page or video frame	Предыдущая страница или кадр	Попередня сторінка або кадр	前のページまたは動画フレーム	Página o fotograma anterior	Vorherige Seite oder vorheriges Videobild	Pagina o fotogramma precedente	Föregående sida eller videobild
+Next page or video frame	Следующая страница или кадр	Наступна сторінка або кадр	次のページまたは動画フレーム	Página o fotograma siguiente	Nächste Seite oder nächstes Videobild	Pagina o fotogramma successivo	Nästa sida eller videobild
+Video beginning	Начало видео	Початок відео	動画の先頭	Inicio del vídeo	Videoanfang	Inizio video	Videons början
+Video midpoint	Середина видео	Середина відео	動画の中間	Punto medio del vídeo	Videomitte	Metà video	Videons mitt
+Video end	Конец видео	Кінець відео	動画の末尾	Fin del vídeo	Videoende	Fine video	Videons slut
+Play video	Воспроизвести видео	Відтворити відео	動画を再生	Reproducir vídeo	Video abspielen	Riproduci video	Spela upp video
+Zoom image in	Увеличить изображение	Збільшити зображення	画像を拡大	Ampliar imagen	Bild vergrößern	Ingrandisci immagine	Förstora bilden
+Zoom image out	Уменьшить изображение	Зменшити зображення	画像を縮小	Reducir imagen	Bild verkleinern	Riduci immagine	Förminska bilden
+Fit image to panel	Вписать изображение в панель	Вмістити зображення в панель	画像をパネルに合わせる	Ajustar imagen al panel	Bild an Fenster anpassen	Adatta immagine al pannello	Anpassa bilden till panelen
+Cancel operation	Отменить операцию	Скасувати операцію	操作を中止	Cancelar operación	Vorgang abbrechen	Annulla operazione	Avbryt åtgärden
+Save	Сохранить	Зберегти	保存	Guardar	Speichern	Salva	Spara
+Save as	Сохранить как	Зберегти як	名前を付けて保存	Guardar como	Speichern unter	Salva con nome	Spara som
+Find	Найти	Знайти	検索	Buscar	Suchen	Cerca	Sök
+Find next	Найти далее	Знайти далі	次を検索	Buscar siguiente	Weitersuchen	Trova successivo	Sök nästa
+Replace	Заменить	Замінити	置換	Reemplazar	Ersetzen	Sostituisci	Ersätt
+Undo	Отменить	Скасувати	元に戻す	Deshacer	Rückgängig	Annulla	Ångra
+Redo	Повторить	Повторити	やり直す	Rehacer	Wiederholen	Ripristina	Gör om
+Completion	Автодополнение	Автодоповнення	入力補完	Autocompletar	Vervollständigung	Completamento	Komplettering
+Select all	Выделить всё	Позначити все	すべて選択	Seleccionar todo	Alles auswählen	Seleziona tutto	Markera allt
+Close editor	Закрыть редактор	Закрити редактор	エディターを閉じる	Cerrar editor	Editor schließen	Chiudi editor	Stäng redigeraren
+Scroll left	Прокрутить влево	Прокрутити ліворуч	左へスクロール	Desplazar a la izquierda	Nach links scrollen	Scorri a sinistra	Rulla åt vänster
+Scroll right	Прокрутить вправо	Прокрутити праворуч	右へスクロール	Desplazar a la derecha	Nach rechts scrollen	Scorri a destra	Rulla åt höger
+Start	Начало	Початок	先頭	Inicio	Anfang	Inizio	Början
+End	Конец	Кінець	末尾	Fin	Ende	Fine	Slut
+Toggle hex	Переключить HEX-режим	Перемкнути HEX-режим	16進表示の切替	Alternar vista hexadecimal	Hexansicht umschalten	Alterna vista esadecimale	Växla hexvisning
+Find text	Найти текст	Знайти текст	テキストを検索	Buscar texto	Text suchen	Cerca testo	Sök text
+Find previous	Найти предыдущее	Знайти попереднє	前を検索	Buscar anterior	Rückwärts suchen	Trova precedente	Sök föregående
+Go to byte	Перейти к байту	Перейти до байта	バイト位置へ移動	Ir al byte	Zu Byte springen	Vai al byte	Gå till byte
+Close viewer	Закрыть просмотр	Закрити переглядач	ビューアーを閉じる	Cerrar visor	Betrachter schließen	Chiudi visualizzatore	Stäng visaren
+Missing parent directory	Не найдена родительская папка	Не знайдено батьківської теки	親フォルダーが見つかりません	Falta la carpeta superior	Übergeordneter Ordner fehlt	Cartella superiore mancante	Överordnad mapp saknas
+Missing result filename	Отсутствует имя файла в результатах	У результатах немає назви файлу	検索結果にファイル名がありません	Falta el nombre del archivo en el resultado	Dateiname im Suchergebnis fehlt	Nome del file mancante nel risultato	Filnamn saknas i resultatet
+Result no longer exists: {0}	Результат больше не существует: {0}	Результат більше не існує: {0}	検索結果が見つかりません: {0}	El resultado ya no existe: {0}	Ergebnis nicht mehr vorhanden: {0}	Il risultato non esiste più: {0}	Resultatet finns inte längre: {0}

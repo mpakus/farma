@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use std::fs::{self, File, Metadata, OpenOptions, Permissions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt, symlink};
@@ -62,9 +63,9 @@ pub(crate) fn start_trash(sources: Vec<PathBuf>) -> io::Result<Job> {
             worker.check_cancel()?;
             match crate::trash::move_to_trash(&source) {
                 Ok(()) => worker.report.copied += 1,
-                Err(error) => worker.report.errors.push(format!(
-                    "Trash unavailable for {}: {error}",
-                    display_path(&source)
+                Err(error) => worker.report.errors.push(crate::i18n::format(
+                    "Trash unavailable for {0}: {1}",
+                    &[&display_path(&source), &error],
                 )),
             }
         }
@@ -142,7 +143,7 @@ impl Worker {
         if self.cancelled() {
             return Err(io::Error::new(
                 io::ErrorKind::Interrupted,
-                "operation cancelled",
+                tr("operation cancelled"),
             ));
         }
         Ok(())
@@ -154,7 +155,7 @@ impl Worker {
         if !parent.is_dir() {
             return Err(io::Error::new(
                 io::ErrorKind::NotADirectory,
-                "copy destination",
+                tr("copy destination"),
             ));
         }
         for source in sources {
@@ -162,9 +163,11 @@ impl Worker {
                 break;
             }
             let Some(name) = source.file_name() else {
-                self.report
-                    .errors
-                    .push(format!("{}: missing file name", display_path(source)));
+                self.report.errors.push(format!(
+                    "{}: {}",
+                    display_path(source),
+                    tr("missing file name")
+                ));
                 continue;
             };
             self.copy_entry(source, &destination.join(name), &parent, 0);
@@ -195,7 +198,7 @@ impl Worker {
         self.check_cancel()?;
         // Limit recursive stack and directory handles on deep trees.
         if depth >= 128 {
-            return Err(io::Error::other("directory nesting limit reached"));
+            return Err(io::Error::other(tr("directory nesting limit reached")));
         }
         let target_dir = target.parent().expect("copy target has a parent");
         check_directory(target_dir, parent)?;
@@ -205,28 +208,30 @@ impl Worker {
             .as_ref()
             .is_some_and(|dest| same_entry(&original, dest))
         {
-            return Err(io::Error::other("source and destination are the same file"));
+            return Err(io::Error::other(tr(
+                "source and destination are the same file",
+            )));
         }
         let file_type = original.file_type();
         if !file_type.is_file() && !file_type.is_dir() && !file_type.is_symlink() {
             self.report.skipped += 1;
-            return Err(io::Error::other("skipping special file"));
+            return Err(io::Error::other(tr("skipping special file")));
         }
         if depth == 0 && file_type.is_dir() {
             for ancestor in target_dir.ancestors() {
                 if same_entry(&original, &fs::metadata(ancestor)?) {
-                    return Err(io::Error::other("cannot copy a directory into itself"));
+                    return Err(io::Error::other(tr("cannot copy a directory into itself")));
                 }
             }
         }
         if let Some(existing) = &existing {
             if existing.is_dir() != file_type.is_dir() {
-                return Err(io::Error::other(
+                return Err(io::Error::other(tr(
                     "cannot replace a directory with a file or vice versa",
-                ));
+                )));
             }
             if !existing.is_file() && !existing.is_dir() && !existing.file_type().is_symlink() {
-                return Err(io::Error::other("cannot replace a special file"));
+                return Err(io::Error::other(tr("cannot replace a special file")));
             }
             if !self.resolve_conflict(target)? {
                 self.report.skipped += 1;
@@ -268,7 +273,10 @@ impl Worker {
             }
         }
         self.cancel.store(true, Ordering::Relaxed);
-        Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"))
+        Err(io::Error::new(
+            io::ErrorKind::Interrupted,
+            tr("copy cancelled"),
+        ))
     }
 
     fn copy_file(
@@ -403,7 +411,9 @@ impl Worker {
         match (existing, metadata_if_exists(target)?) {
             (Some(before), Some(now)) => check_same_version(before, &now)?,
             (None, None) => {}
-            _ => return Err(io::Error::other("destination changed during copy")),
+            _ => {
+                return Err(io::Error::other(tr("destination changed during copy")));
+            }
         }
         self.check_cancel()
     }
@@ -430,7 +440,7 @@ fn check_same_version(before: &Metadata, now: &Metadata) -> io::Result<()> {
     {
         Ok(())
     } else {
-        Err(io::Error::other("file changed during copy"))
+        Err(io::Error::other(tr("file changed during copy")))
     }
 }
 
@@ -439,7 +449,7 @@ fn check_directory(path: &Path, expected: &Metadata) -> io::Result<()> {
     if current.is_dir() && same_entry(expected, &current) {
         Ok(())
     } else {
-        Err(io::Error::other("parent directory changed during copy"))
+        Err(io::Error::other(tr("parent directory changed during copy")))
     }
 }
 

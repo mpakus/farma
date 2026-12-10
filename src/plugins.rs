@@ -1,4 +1,5 @@
 //! Discover trusted, installed preview providers without launching them.
+use crate::i18n;
 use std::{
     env,
     ffi::OsStr,
@@ -76,34 +77,37 @@ impl Registry {
         if env::var_os("FARMA_HOME").is_some_and(|v| !v.is_empty() && !Path::new(&v).is_absolute())
         {
             registry.problem(
-                "User plugins",
+                i18n::tr("User plugins"),
                 Path::new("FARMA_HOME"),
-                "an absolute directory is required",
+                i18n::tr("an absolute directory is required"),
             );
         } else if let (Some(config), _) = crate::settings::profile_paths()
             && let Some(parent) = config.parent()
         {
-            registry.scan(&parent.join("plugins"), "User plugins");
+            registry.scan(&parent.join("plugins"), i18n::tr("User plugins"));
         }
         if let Ok(binary) = env::current_exe()
             && let Some(bin) = binary.parent()
             && bin.file_name() == Some(OsStr::new("bin"))
             && let Some(prefix) = bin.parent()
         {
-            registry.scan(&prefix.join("share/farma/plugins"), "Installed plugins");
+            registry.scan(
+                &prefix.join("share/farma/plugins"),
+                i18n::tr("Installed plugins"),
+            );
         }
         registry.editor(
             "FARMA_HIGHLIGHTER",
-            "External highlighter",
+            i18n::tr("External highlighter"),
             "editor.highlight",
-            "UTF-8 text",
+            i18n::tr("UTF-8 text"),
             &HIGHLIGHT_STATUS,
         );
         registry.editor(
             "FARMA_LSP",
-            "Language server",
+            i18n::tr("Language server"),
             "editor.complete",
-            "Server-defined languages",
+            i18n::tr("Server-defined languages"),
             &LSP_STATUS,
         );
         registry
@@ -138,7 +142,7 @@ impl Registry {
                 role: String::new(),
                 formats: String::new(),
                 source: display_path(path),
-                status: format!("Unavailable · {error}"),
+                status: i18n::format("Unavailable · {0}", &[&error]),
             },
             None,
         );
@@ -156,12 +160,16 @@ impl Registry {
             Ok(None) => return,
             Ok(Some(program)) => {
                 let (status, slot) = match check_executable(&program.executable) {
-                    Ok(()) => ("Configured".into(), Arc::clone(runtime)),
-                    Err(e) => (format!("Unavailable · {e}"), Arc::default()),
+                    Ok(()) => (i18n::tr("Configured").into(), Arc::clone(runtime)),
+                    Err(e) => (i18n::format("Unavailable · {0}", &[&e]), Arc::default()),
                 };
                 (display_path(&program.executable), status, slot)
             }
-            Err(e) => (key.into(), format!("Unavailable · {e}"), Arc::default()),
+            Err(e) => (
+                key.into(),
+                i18n::format("Unavailable · {0}", &[&e]),
+                Arc::default(),
+            ),
         };
         self.entries.push(Entry {
             info: PluginInfo {
@@ -197,7 +205,8 @@ impl Registry {
                             .any(|e| e.provider.is_some() && e.info.id == info.id)
                     {
                         info.status =
-                            "Shadowed by a higher-priority plugin with the same ID".into();
+                            i18n::tr("Shadowed by a higher-priority plugin with the same ID")
+                                .into();
                         self.push(info, None);
                     } else {
                         self.push(info, provider);
@@ -235,17 +244,17 @@ impl Registry {
         if cancel.load(Relaxed) {
             return Err(io::Error::new(
                 io::ErrorKind::Interrupted,
-                "preview cancelled",
+                i18n::tr("preview cancelled"),
             ));
         }
         let mut status = entry.last_status.lock().expect("plugin status");
         match reply {
             Ok(preview) => {
-                *status = Some("Last preview succeeded".into());
+                *status = Some(i18n::tr("Last preview succeeded").into());
                 Ok(Some(preview))
             }
             Err(e) => {
-                *status = Some(format!("Preview failed · {e}"));
+                *status = Some(i18n::format("Preview failed · {0}", &[&e]));
                 Ok(None)
             }
         }
@@ -254,13 +263,17 @@ impl Registry {
 
 fn package_dirs(root: &Path) -> io::Result<Vec<PathBuf>> {
     if !root.symlink_metadata()?.is_dir() {
-        return Err(io::Error::other("plugin root must be a directory"));
+        return Err(io::Error::other(i18n::tr(
+            "plugin root must be a directory",
+        )));
     }
     let root = root.canonicalize()?;
     let mut packages = Vec::new();
     for (index, item) in fs::read_dir(root)?.enumerate() {
         if index == MAX_PACKAGES {
-            return Err(io::Error::other("plugin root exceeds 128 entries"));
+            return Err(io::Error::other(i18n::tr(
+                "plugin root exceeds 128 entries",
+            )));
         }
         let item = item?;
         if item.file_type()?.is_dir() || item.file_type()?.is_symlink() {
@@ -275,32 +288,38 @@ fn clean_line(text: &str, limit: usize) -> bool {
     text.chars().count() <= limit && !text.chars().any(|c| c.is_control() || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
 }
 
-fn load_package(dir: &Path) -> io::Result<(PluginInfo, Option<Provider>)> {
-    if !dir.symlink_metadata()?.is_dir() {
-        return Err(io::Error::other(
-            "plugin package must be a directory, not a symlink",
-        ));
-    }
-    let path = dir.join("plugin.toml");
+fn read_manifest(path: &Path) -> io::Result<Manifest> {
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(&path)?;
+        .open(path)?;
     if !file.metadata()?.is_file() {
-        return Err(io::Error::other("manifest must be a regular file"));
+        return Err(io::Error::other(i18n::tr(
+            "manifest must be a regular file",
+        )));
     }
     let mut bytes = Vec::new();
     file.take(MANIFEST_LIMIT + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MANIFEST_LIMIT {
-        return Err(io::Error::other("manifest exceeds 16 KiB"));
+        return Err(io::Error::other(i18n::tr("manifest exceeds 16 KiB")));
     }
-    let manifest: Manifest = toml::from_slice(&bytes).map_err(|error| {
+    toml::from_slice(&bytes).map_err(|error| {
         let reason: String = error.message().chars().take(160).collect();
-        io::Error::other(format!(
-            "invalid plugin.toml · {}",
-            display_path(Path::new(&reason))
+        io::Error::other(i18n::format(
+            "invalid plugin.toml · {0}",
+            &[&display_path(Path::new(&reason))],
         ))
-    })?;
+    })
+}
+
+fn load_package(dir: &Path) -> io::Result<(PluginInfo, Option<Provider>)> {
+    if !dir.symlink_metadata()?.is_dir() {
+        return Err(io::Error::other(i18n::tr(
+            "plugin package must be a directory, not a symlink",
+        )));
+    }
+    let path = dir.join("plugin.toml");
+    let manifest = read_manifest(&path)?;
     if manifest.id.is_empty()
         || manifest.id.len() > 128
         || !manifest
@@ -310,7 +329,9 @@ fn load_package(dir: &Path) -> io::Result<(PluginInfo, Option<Provider>)> {
         || manifest.name.trim().is_empty()
         || !clean_line(&manifest.name, 96)
     {
-        return Err(io::Error::other("invalid plugin ID or display name"));
+        return Err(io::Error::other(i18n::tr(
+            "invalid plugin ID or display name",
+        )));
     }
     if manifest.extensions.is_empty()
         || manifest.extensions.len() > 64
@@ -322,12 +343,12 @@ fn load_package(dir: &Path) -> io::Result<(PluginInfo, Option<Provider>)> {
                     .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
         })
     {
-        return Err(io::Error::other(
+        return Err(io::Error::other(i18n::tr(
             "invalid extensions (use simple names without dots)",
-        ));
+        )));
     }
     if manifest.roles.len() > 8 || !manifest.roles.iter().all(|role| clean_line(role, 64)) {
-        return Err(io::Error::other("invalid role names"));
+        return Err(io::Error::other(i18n::tr("invalid role names")));
     }
     let mut info = PluginInfo {
         id: manifest.id,
@@ -340,7 +361,7 @@ fn load_package(dir: &Path) -> io::Result<(PluginInfo, Option<Provider>)> {
             .collect::<Vec<_>>()
             .join(", "),
         source: display_path(&path),
-        status: "Ready".into(),
+        status: i18n::tr("Ready").into(),
     };
     let provider = Provider {
         directory: dir.to_owned(),
@@ -348,30 +369,30 @@ fn load_package(dir: &Path) -> io::Result<(PluginInfo, Option<Provider>)> {
         extensions: manifest.extensions,
     };
     let validation = if manifest.protocol_major != 1 || manifest.protocol_minor != 0 {
-        Err(io::Error::other(format!(
-            "unsupported protocol {}.{} (expected 1.0)",
-            manifest.protocol_major, manifest.protocol_minor
+        Err(io::Error::other(i18n::format(
+            "unsupported protocol {0}.{1} (expected 1.0)",
+            &[&manifest.protocol_major, &manifest.protocol_minor],
         )))
     } else if manifest.roles != ["preview.render"] {
-        Err(io::Error::other(
+        Err(io::Error::other(i18n::tr(
             "unsupported roles (expected preview.render)",
-        ))
+        )))
     } else if manifest.executable.as_os_str().is_empty()
         || !manifest
             .executable
             .components()
             .all(|c| matches!(c, Component::Normal(_)))
     {
-        Err(io::Error::other(
+        Err(io::Error::other(i18n::tr(
             "executable must be relative to its plugin package",
-        ))
+        )))
     } else {
         provider.program().map(drop)
     };
     match validation {
         Ok(()) => Ok((info, Some(provider))),
         Err(error) => {
-            info.status = format!("Unavailable · {error}");
+            info.status = i18n::format("Unavailable · {0}", &[&error]);
             Ok((info, None))
         }
     }
@@ -382,7 +403,9 @@ fn check_executable(path: &Path) -> io::Result<()> {
     if meta.is_file() {
         Ok(rustix::fs::access(path, rustix::fs::Access::EXEC_OK)?)
     } else {
-        Err(io::Error::other("entry point must be an executable file"))
+        Err(io::Error::other(i18n::tr(
+            "entry point must be an executable file",
+        )))
     }
 }
 
@@ -392,7 +415,9 @@ impl Provider {
         if self.directory.canonicalize()? != self.directory
             || !executable.starts_with(&self.directory)
         {
-            return Err(io::Error::other("executable escapes its plugin package"));
+            return Err(io::Error::other(i18n::tr(
+                "executable escapes its plugin package",
+            )));
         }
         check_executable(&executable)?;
         Ok(Program {
@@ -418,7 +443,7 @@ impl Provider {
         if stopped() {
             return Err(io::Error::new(
                 io::ErrorKind::Interrupted,
-                "preview cancelled",
+                i18n::tr("preview cancelled"),
             ));
         }
         let size = file.metadata()?.len();
@@ -433,32 +458,35 @@ impl Provider {
             Process::spawn_in(&self.program()?, Format::Plugin, Some(&self.directory))?;
         process.send(&json!({"method":"hello","major":1}), deadline, &stopped)?;
         if process.receive(deadline, &stopped)?["major"].as_u64() != Some(1) {
-            return Err(io::Error::other("incompatible plugin handshake"));
+            return Err(io::Error::other(i18n::tr("incompatible plugin handshake")));
         }
         let request = json!({"method":"preview.render","id":"h1","params":{
+            "language": i18n::Language::active().code(),
             "name": display_path(path.file_name().unwrap_or_default().as_ref()), "extension":extension.to_ascii_lowercase(),
             "size":size,"data":STANDARD.encode(&data),"truncated":size > PREFIX_LIMIT as u64}});
         process.send(&request, deadline, &stopped)?;
         let mut reply = process.receive(deadline, &stopped)?;
         if reply["id"] != "h1" {
-            return Err(io::Error::other("unexpected preview reply ID"));
+            return Err(io::Error::other(i18n::tr("unexpected preview reply ID")));
         }
         if let Some(error) = reply.get("error") {
             let message = error["message"]
                 .as_str()
                 .filter(|s| clean_line(s, 256) && !s.is_empty())
-                .unwrap_or("plugin reported an error");
+                .unwrap_or(i18n::tr("plugin reported an error"));
             return Err(io::Error::other(message.to_owned()));
         }
         let result: TextPreview = serde_json::from_value(reply["result"].take())
-            .map_err(|_| io::Error::other("invalid preview result"))?;
+            .map_err(|_| io::Error::other(i18n::tr("invalid preview result")))?;
         if result.heading.trim().is_empty()
             || !clean_line(&result.heading, 128)
             || result.lines.len() > 160
             || result.lines.iter().map(String::len).sum::<usize>() > 32 * 1024
             || !result.lines.iter().all(|line| clean_line(line, 512))
         {
-            return Err(io::Error::other("invalid or oversized preview text"));
+            return Err(io::Error::other(i18n::tr(
+                "invalid or oversized preview text",
+            )));
         }
         Ok(Preview::text(result.heading, result.lines))
     }

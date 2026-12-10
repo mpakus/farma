@@ -76,7 +76,11 @@ impl Foreground {
         process.current_dir(&self.directory);
         let parent = match tcgetpgrp(io::stdin()) {
             Ok(group) if group == getpgrp() => Some(group),
-            Ok(_) => return Err(io::Error::other("Farma is not the foreground process")),
+            Ok(_) => {
+                return Err(io::Error::other(crate::i18n::tr(
+                    "Farma is not the foreground process",
+                )));
+            }
             // Some PTY harnesses provide a terminal without assigning a controlling session.
             Err(Errno::NOTTY) => None,
             Err(error) => return Err(error.into()),

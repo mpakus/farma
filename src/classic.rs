@@ -6,7 +6,9 @@ use ratatui::Frame;
 use ratatui::layout::{Alignment, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::widgets::{Block, BorderType, Clear, Paragraph};
+use unicode_width::UnicodeWidthStr;
 
+use crate::i18n::{Language, tr};
 use crate::settings::{Context, Keymap};
 
 const BLACK: Color = Color::Rgb(0, 0, 0);
@@ -63,14 +65,48 @@ pub(crate) fn local_calendar(secs: i64) -> Option<libc::tm> {
 pub(crate) const GROUPS: [&str; 5] = ["Left", "Files", "Commands", "Options", "Right"];
 pub(crate) const USER: usize = GROUPS.len();
 const HISTORY: usize = USER + 1;
+const LANGUAGES: usize = HISTORY + 1;
+
+fn initial_matches(label: &str, ch: char) -> bool {
+    label
+        .chars()
+        .next()
+        .is_some_and(|first| first.to_lowercase().eq(ch.to_lowercase()))
+}
+
+pub(crate) fn group_shortcut(ch: char) -> Option<usize> {
+    GROUPS
+        .iter()
+        .position(|label| initial_matches(label, ch))
+        .or_else(|| {
+            let mut matches = GROUPS
+                .iter()
+                .enumerate()
+                .filter(|(_, label)| initial_matches(tr(label), ch));
+            let (group, _) = matches.next()?;
+            matches.next().is_none().then_some(group)
+        })
+}
 
 fn group_cells(area: Rect) -> impl Iterator<Item = Rect> {
+    menu_cells(area, GROUPS.map(tr))
+}
+
+fn menu_cells(area: Rect, labels: [&str; 5]) -> impl Iterator<Item = Rect> {
     let indent = if area.width >= 60 { 2 } else { 0 };
     let padding = if area.width >= 60 { 4 } else { 2 };
-    let mut x = area.x + indent;
-    GROUPS.iter().map(move |label| {
-        let width = (u16::try_from(label.len()).expect("fixed menu label") + padding)
-            .min(area.right().saturating_sub(x));
+    let available = area
+        .width
+        .saturating_sub(indent + if area.width >= 48 { 6 } else { 0 });
+    let text = labels.map(|label| u16::try_from(label.width()).unwrap_or(u16::MAX));
+    let space = available.saturating_sub(text.iter().sum::<u16>()) / 5;
+    let mut widths = text.map(|w| w + padding.min(space));
+    // Long translations on a narrow terminal share the available cells.
+    while widths.iter().sum::<u16>() > available {
+        *widths.iter_mut().max().expect("five groups") -= 1;
+    }
+    let mut x = area.x.saturating_add(indent);
+    widths.into_iter().map(move |width| {
         let rect = Rect::new(x, area.y, width, area.height.min(1));
         x += width;
         rect
@@ -85,7 +121,7 @@ pub(crate) fn top(frame: &mut Frame, area: Rect, selected: Option<usize>) {
     frame.render_widget(Block::new().style(SELECT), area);
     for (i, (label, rect)) in GROUPS.iter().zip(group_cells(area)).enumerate() {
         let style = if selected == Some(i) { FOCUS } else { SELECT };
-        frame.render_widget(Paragraph::new(*label).centered().style(style), rect);
+        frame.render_widget(Paragraph::new(tr(label)).centered().style(style), rect);
     }
     if area.width >= 48
         && let Some((_, clock)) = local_time(SystemTime::now())
@@ -107,11 +143,30 @@ pub(crate) fn key_cells(area: Rect) -> impl Iterator<Item = Rect> {
 
 pub(crate) struct KeyBar([String; 10]);
 
+/// Keep each shortcut beside its label when a footer needs multiple rows.
+pub(crate) fn action_hints(hints: &str, width: u16) -> ratatui::text::Text<'_> {
+    use ratatui::text::{Line, Text};
+    let mut text = Text::default();
+    let mut line = Line::default();
+    for action in hints.split("  ") {
+        if !line.spans.is_empty() {
+            if line.width() + 2 + action.width() > usize::from(width) {
+                text.push_line(std::mem::take(&mut line));
+            } else {
+                line.push_span("  ");
+            }
+        }
+        line.push_span(action);
+    }
+    text.push_line(line);
+    text
+}
+
 impl KeyBar {
     pub(crate) fn new(context: Context, map: &Keymap) -> Self {
         Self(std::array::from_fn(|index| {
             if index == 0 {
-                return "Help".to_owned();
+                return tr("Help").to_owned();
             }
             let event = KeyEvent::new(
                 KeyCode::F(u8::try_from(index + 1).unwrap()),
@@ -123,7 +178,7 @@ impl KeyBar {
             let Some(action) = map.actions(context).find(|b| b.event == key) else {
                 return String::new();
             };
-            match action.id {
+            tr(match action.id {
                 "menu" => "ConfMn",
                 "user_menu" => "UserMn",
                 "move" => "RenMov",
@@ -132,7 +187,7 @@ impl KeyBar {
                 "find_next" => "Next",
                 "toggle_mode" => "Hex",
                 _ => action.label,
-            }
+            })
             .to_owned()
         }))
     }
@@ -159,6 +214,8 @@ impl KeyBar {
 pub(crate) enum Command {
     Binding(&'static str),
     Help,
+    Language,
+    SetLanguage(Language),
     Panel(bool), // Full details or names only.
     QuickView,
     Refresh,
@@ -216,6 +273,7 @@ impl Menu {
                 ("Plugins", Binding("plugins")),
             ],
             3 => &[
+                ("Language", Command::Language),
                 ("Panel key bindings", Help),
                 ("User menu", Binding("user_menu")),
             ],
@@ -238,7 +296,7 @@ impl Menu {
                         .unwrap_or(""),
                     _ => "",
                 };
-                (label.to_owned(), key.to_owned(), command)
+                (tr(label).to_owned(), key.to_owned(), command)
             })
             .collect();
         if group == USER {
@@ -266,6 +324,26 @@ impl Menu {
         }
     }
 
+    pub(crate) fn languages(active: Language) -> Self {
+        Self {
+            group: LANGUAGES,
+            row: Language::ALL
+                .iter()
+                .position(|&lang| lang == active)
+                .unwrap_or_default(),
+            items: Language::ALL
+                .iter()
+                .map(|&lang| {
+                    (
+                        lang.name().to_owned(),
+                        String::new(),
+                        Command::SetLanguage(lang),
+                    )
+                })
+                .collect(),
+        }
+    }
+
     pub(crate) fn command(&self) -> Option<Command> {
         self.items.get(self.row).map(|i| i.2)
     }
@@ -275,13 +353,10 @@ impl Menu {
 
     pub(crate) fn jump(&mut self, ch: char) {
         let len = self.items.len();
-        if let Some(i) = (1..=len).map(|n| (self.row + n) % len).find(|&i| {
-            self.items[i]
-                .0
-                .chars()
-                .next()
-                .is_some_and(|first| first.eq_ignore_ascii_case(&ch))
-        }) {
+        if let Some(i) = (1..=len)
+            .map(|n| (self.row + n) % len)
+            .find(|&i| initial_matches(&self.items[i].0, ch))
+        {
             self.row = i;
         }
     }
@@ -298,7 +373,6 @@ impl Menu {
     }
 
     fn rect(&self, area: Rect) -> Rect {
-        use unicode_width::UnicodeWidthStr;
         let preferred = self
             .items
             .iter()
@@ -352,18 +426,24 @@ impl Menu {
             .style(MENU);
         if self.group >= USER {
             block = block
-                .title(if self.group == USER {
-                    " User menu "
-                } else {
-                    " Command history "
-                })
+                .title(format!(
+                    " {} ",
+                    tr(match self.group {
+                        USER => "User menu",
+                        LANGUAGES => "Language",
+                        _ => "Command history",
+                    })
+                ))
                 .title_alignment(Alignment::Center);
         }
         let inner = block.inner(rect);
         frame.render_widget(Clear, rect);
         frame.render_widget(block, rect);
         if self.items.is_empty() {
-            frame.render_widget(Paragraph::new(" (empty)").style(MENU), inner);
+            frame.render_widget(
+                Paragraph::new(format!(" {}", tr("(empty)"))).style(MENU),
+                inner,
+            );
             return;
         }
         for (y, (label, key, _)) in self
@@ -384,15 +464,48 @@ impl Menu {
                 inner.width,
                 1,
             );
-            frame.render_widget(Paragraph::new(format!(" {label}")).style(style), row);
-            let width = (u16::try_from(key.len())
+            let width = (u16::try_from(key.width())
                 .unwrap_or(u16::MAX)
                 .saturating_add(1))
             .min(row.width);
+            frame.render_widget(Block::new().style(style), row);
+            frame.render_widget(
+                Paragraph::new(format!(" {label}")).style(style),
+                Rect::new(row.x, row.y, row.width - width, 1),
+            );
             frame.render_widget(
                 Paragraph::new(key.as_str()).style(style),
                 Rect::new(row.right() - width, row.y, width, 1),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod translation_tests {
+    use super::*;
+
+    #[test]
+    fn group_cells_fit_all_translations_and_leave_room_for_the_clock() {
+        for lang in Language::ALL {
+            let labels = GROUPS.map(|label| lang.translate(label));
+            for width in [26, 48, 60, 100] {
+                let area = Rect::new(5, 3, width, 1);
+                let rects: Vec<_> = menu_cells(area, labels).collect();
+                assert!(rects.iter().all(|r| r.width > 0));
+                assert!(rects.windows(2).all(|pair| pair[0].right() == pair[1].x));
+                assert!(
+                    rects.last().unwrap().right() <= area.right() - if width >= 48 { 5 } else { 0 }
+                );
+                if width == 100 {
+                    for (rect, label) in rects.iter().zip(labels) {
+                        assert_eq!(usize::from(rect.width), label.width() + 4);
+                    }
+                }
+            }
+            let menu = Menu::languages(lang);
+            assert!(matches!(menu.command(), Some(Command::SetLanguage(l)) if l == lang));
+        }
+        assert!(initial_matches("Параметры", 'п'));
     }
 }

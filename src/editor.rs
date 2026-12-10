@@ -1,3 +1,4 @@
+use crate::i18n;
 use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::io;
@@ -314,11 +315,11 @@ impl Editor {
 
     fn edit(&mut self, range: Range<usize>, insert: &str, typed: bool) {
         if !insert.chars().all(editable_char) {
-            self.status = "The edit contains unsupported control characters.".into();
+            self.status = i18n::tr("The edit contains unsupported control characters.").into();
             return;
         }
         if self.buffer.len_bytes() - range.len() + insert.len() > MAX_TEXT_BYTES {
-            self.status = "Editor size limit reached.".into();
+            self.status = i18n::tr("Editor size limit reached.").into();
             return;
         }
         if range.is_empty() && insert.is_empty() {
@@ -381,9 +382,9 @@ impl Editor {
             self.apply(edit.start..edit.start + edit.inserted.len(), &edit.removed);
             self.state = edit.before;
             self.redo.push(edit);
-            self.status = "Undone".into();
+            self.status = i18n::tr("Undone").into();
         } else {
-            self.status = "Nothing to undo".into();
+            self.status = i18n::tr("Nothing to undo").into();
         }
     }
 
@@ -392,9 +393,9 @@ impl Editor {
             self.apply(edit.start..edit.start + edit.removed.len(), &edit.inserted);
             self.state = edit.after;
             self.undo.push_back(edit);
-            self.status = "Redone".into();
+            self.status = i18n::tr("Redone").into();
         } else {
-            self.status = "Nothing to redo".into();
+            self.status = i18n::tr("Nothing to redo").into();
         }
     }
 
@@ -438,7 +439,9 @@ impl Editor {
     fn submit(&mut self, prompt: Prompt) {
         let value = std::mem::take(&mut self.input);
         match prompt {
-            Prompt::Search { .. } if value.is_empty() => self.status = "Enter text to find.".into(),
+            Prompt::Search { .. } if value.is_empty() => {
+                self.status = i18n::tr("Enter text to find.").into();
+            }
             Prompt::Search { replace: false } => {
                 self.search = value;
                 self.find_next();
@@ -457,7 +460,7 @@ impl Editor {
                 if let Some(at) = at {
                     self.edit(at, &value, false);
                 } else {
-                    self.status = "No match".into();
+                    self.status = i18n::tr("No match").into();
                 }
             }
             Prompt::SaveAs if !value.is_empty() => {
@@ -467,7 +470,7 @@ impl Editor {
                         self.plugins = EditorPlugins::new(self.document.path(), &self.buffer);
                         self.saved();
                     }
-                    Err(error) => self.status = format!("Save As failed: {error}"),
+                    Err(error) => self.status = i18n::format("Save As failed: {0}", &[&error]),
                 }
             }
             Prompt::SaveAs | Prompt::Overwrite(_) | Prompt::Unsaved => {}
@@ -491,9 +494,9 @@ impl Editor {
             self.ask(Prompt::Search { replace: false });
         } else if let Some(range) = self.find(&self.search) {
             self.move_to(range.end, Some(range.start));
-            self.status = "Match found".into();
+            self.status = i18n::tr("Match found").into();
         } else {
-            self.status = "No match".into();
+            self.status = i18n::tr("No match").into();
         }
     }
 
@@ -510,7 +513,7 @@ impl Editor {
                 true
             }
             Err(error) => {
-                self.status = format!("Save failed: {error}");
+                self.status = i18n::format("Save failed: {0}", &[&error]);
                 if error.kind() == io::ErrorKind::AlreadyExists
                     && let Ok(approval) = self.document.prepare_overwrite()
                 {
@@ -523,7 +526,7 @@ impl Editor {
 
     fn saved(&mut self) {
         self.saved = self.state;
-        self.status = "Saved".into();
+        self.status = i18n::tr("Saved").into();
     }
 
     fn overwrite_key(&mut self, approval: Overwrite, key: KeyCode) {
@@ -532,13 +535,13 @@ impl Editor {
                 let text = self.buffer.to_string();
                 match self.document.overwrite(approval, &text) {
                     Ok(()) => self.saved(),
-                    Err(error) => self.status = format!("Save failed: {error}"),
+                    Err(error) => self.status = i18n::format("Save failed: {0}", &[&error]),
                 }
             }
             KeyCode::Char('a' | 'A') => self.ask(Prompt::SaveAs),
             KeyCode::Char('r' | 'R') => match Self::open(self.document.path().to_owned()) {
                 Ok(editor) => *self = editor,
-                Err(error) => self.status = format!("Reload failed: {error}"),
+                Err(error) => self.status = i18n::format("Reload failed: {0}", &[&error]),
             },
             _ => self.prompt = Some(Prompt::Overwrite(approval)),
         }
@@ -556,7 +559,7 @@ impl Editor {
     fn complete(&mut self) {
         self.cancel_completion();
         if !self.ensure_plugin_text() {
-            self.status = "Completion is available in documents up to 2 MiB.".into();
+            self.status = i18n::tr("Completion is available in documents up to 2 MiB.").into();
             return;
         }
         if let Some(text) = &self.plugin_text {
@@ -565,9 +568,9 @@ impl Editor {
             self.set_completions(items);
         }
         self.status = if self.plugins.has_completion_pending() {
-            "Waiting for completion…".into()
+            i18n::tr("Waiting for completion…").into()
         } else if self.completions.is_empty() {
-            "No completions".into()
+            i18n::tr("No completions").into()
         } else {
             String::new()
         };
@@ -586,7 +589,7 @@ impl Editor {
                 self.set_completions(reply.items);
             }
             if self.completions.is_empty() {
-                self.status = "No completions".into();
+                self.status = i18n::tr("No completions").into();
             } else {
                 self.status.clear();
             }
@@ -679,25 +682,28 @@ impl Editor {
             .collect();
         frame.render_widget(Paragraph::new(lines).style(PANEL), inside);
         let col = self.buffer.byte_to_char(self.cursor) - self.buffer.line_to_char(line);
-        let location = format!(" Ln {}, Col {} ", line + 1, col + 1);
+        let location = format!(
+            " {} ",
+            i18n::format("Ln {0}, Col {1}", &[&(line + 1), &(col + 1)])
+        );
         let [filename, position] = Layout::horizontal([
             Constraint::Min(0),
-            Constraint::Length(u16::try_from(location.len()).unwrap_or(24)),
+            Constraint::Length(u16::try_from(location.width()).unwrap_or(24)),
         ])
         .areas(title);
         frame.render_widget(
             Paragraph::new(format!(
-                " Editor{marker}  {}",
+                " {}{marker}  {}",
+                i18n::tr("Editor"),
                 display_path(self.document.path())
             ))
             .style(SELECT),
             filename,
         );
         frame.render_widget(Paragraph::new(location).style(SELECT), position);
-        let language = self
-            .plugins
-            .syntax_name()
-            .map_or_else(String::new, |name| format!("{name} syntax · "));
+        let language = self.plugins.syntax_name().map_or_else(String::new, |name| {
+            format!("{} · ", i18n::format("{0} syntax", &[&name]))
+        });
         frame.render_widget(
             Paragraph::new(format!(
                 " {}  {language}{}",
@@ -813,20 +819,30 @@ impl Editor {
     fn draw_popup(&mut self, frame: &mut Frame<'_>) {
         if let Some(prompt) = &self.prompt {
             let (title, body) = match prompt {
-                Prompt::Search { replace: false } => ("Find text", "Search for".to_owned()),
-                Prompt::Search { replace: true } => ("Replace text", "Search for".to_owned()),
-                Prompt::Replace { .. } => ("Replacement", "Replace with".to_owned()),
-                Prompt::SaveAs => ("Save As", "New path".to_owned()),
+                Prompt::Search { replace: false } => {
+                    (i18n::tr("Find text"), i18n::tr("Search for").to_owned())
+                }
+                Prompt::Search { replace: true } => {
+                    (i18n::tr("Replace text"), i18n::tr("Search for").to_owned())
+                }
+                Prompt::Replace { .. } => {
+                    (i18n::tr("Replacement"), i18n::tr("Replace with").to_owned())
+                }
+                Prompt::SaveAs => (i18n::tr("Save As"), i18n::tr("New path").to_owned()),
                 Prompt::Overwrite(_) => (
-                    "Save conflict",
+                    i18n::tr("Save conflict"),
                     format!(
-                        "{}\nAn overwrite can detach this pathname from its hard links.",
-                        safe_text(&self.status)
+                        "{}\n{}",
+                        safe_text(&self.status),
+                        i18n::tr("An overwrite can detach this pathname from its hard links.")
                     ),
                 ),
                 Prompt::Unsaved => (
-                    "Unsaved changes",
-                    format!("Save changes to {}?", display_path(self.document.path())),
+                    i18n::tr("Unsaved changes"),
+                    i18n::format(
+                        "Save changes to {0}?",
+                        &[&display_path(self.document.path())],
+                    ),
                 ),
             };
             let controls = prompt.controls();
@@ -842,7 +858,7 @@ impl Editor {
         } else {
             let area = dialog_ui::surface(
                 frame,
-                "Completion",
+                i18n::tr("Completion"),
                 60,
                 u16::try_from(self.completions.len() + 4).unwrap_or(16),
                 dialog_ui::NORMAL,
