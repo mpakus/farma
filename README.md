@@ -1,16 +1,16 @@
 # Farma
 
-Farma is a Rust terminal file manager for macOS and Linux, built around Far Manager’s two-panel workflow. Copy files between panels, browse archives, preview media and documents, and edit text with syntax highlighting and completion. The same keyboard controls work in a local terminal and over SSH.
+Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Use **F3** to read a file, even inside an archive, or **F4** to edit local source code with the same syntax colors. Copy and move files between panels, update ZIP archives, and press **Ctrl+Q** to preview images, PDFs, office documents, or video. The keyboard controls work locally and over SSH.
 
 ## Install
 
-With Homebrew on macOS or Linux:
+Install with Homebrew on macOS or Linux.
 
 ```sh
 brew install mpakus/tap/farma
 ```
 
-Or install for your user with curl and a POSIX shell:
+For a per-user installation, run this command in a POSIX shell.
 
 ```sh
 curl -fsSL https://github.com/mpakus/farma/releases/latest/download/install.sh | sh
@@ -20,16 +20,16 @@ Run `farma` to open the panels. The script installs in `~/.local/bin` and prints
 
 ![Farma’s two file panels with two marked files](docs/screenshots/panels.png)
 
-## Download v0.2.1
+## Download v0.3.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.2.1/farma-0.2.1-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.2.1/farma-0.2.1-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.2.1/farma-0.2.1-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.2.1/farma-0.2.1-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.2.1/farma-0.2.1-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.2.1/farma-0.2.1-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.2.1/farma-0.2.1-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.2.1/farma-0.2.1-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.3.0/farma-0.3.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.3.0/farma-0.3.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.3.0/farma-0.3.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.3.0/farma-0.3.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.3.0/farma-0.3.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.3.0/farma-0.3.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.3.0/farma-0.3.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.3.0/farma-0.3.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID. See the release notes for Apple notarization status. [Installation guide](docs/install.md) · [GitHub release](https://github.com/mpakus/farma/releases/tag/v0.2.1) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.3.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.3.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -111,9 +111,13 @@ With a ZIP open in the passive panel, **F5** adds local selections to the curren
 
 ## View and edit text
 
-![Farma’s F4 editor displaying Rust syntax highlighting](docs/screenshots/editor.png)
+**F3** opens a read-only viewer for local files and archive members. The viewer and editor share 199 bundled syntax definitions for source code, markup and data, including Python, Rust, TypeScript, shell, SQL, JSON, YAML, TOML and Markdown. Farma recognizes filenames such as `Dockerfile` and `Makefile`, and can identify extensionless scripts from their shebang. Unknown text opens in plain text. Press F4 inside the viewer to switch between text and hex. [Bundled syntax catalog](https://docs.rs/two-face/latest/two_face/#syntaxes)
 
-**F3** opens a read-only viewer, including for files inside archives. **F4** opens the editor for a local file. Both automatically highlight recognized text using bundled grammars. These cover Rust, C and C++, Python, Ruby, JavaScript and TypeScript, Go, Java, shell scripts, SQL, JSON, YAML, TOML, HTML, CSS, Markdown and many other formats. Filenames such as `Dockerfile` and `Makefile` and scripts with a recognized shebang work without an extension. Unknown text opens in plain text. In the viewer, F4 toggles between text and hex. [Bundled syntax catalog](https://docs.rs/two-face/latest/two_face/#syntaxes)
+![F3 viewer showing highlighted YAML in survey.yaml inside fieldnotes.zip](docs/screenshots/viewer.png)
+
+**F4** from the panels opens a local file for editing. Colors update while you type and when you undo an edit.
+
+![F4 editor showing a Python script with highlighted keywords, functions and strings](docs/screenshots/editor.png)
 
 In the editor, use Ctrl+Z and Ctrl+Y for undo and redo. Ctrl+F searches for literal text, F3 finds the next match, and Ctrl+R replaces a match. Shift+arrow keys extend a selection. Ctrl+N or Ctrl+Space completes words from the buffer without a language server.
 

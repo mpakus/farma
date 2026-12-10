@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## v0.3.0 · 2026-12-09
 
-- F3 and F4 share syntax highlighting for programming languages, markup, scripts and configuration files. F3 also colors text inside archives. F4 updates highlighting as you edit.
+- F3 and F4 share 199 bundled syntax definitions for source code, scripts, markup and configuration files. Both recognize compound extensions, common build filenames and scripts with a shebang.
+- F3 highlights files inside archives and keeps its windowed reader for large files. F4 updates colors in the background as you edit or undo. Both display individual lines over 8 KiB in plain text.
 
 ## v0.2.1 · 2026-12-09
 
