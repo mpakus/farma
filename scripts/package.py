@@ -62,6 +62,9 @@ def write_notices(metadata, destination):
         if package["name"] == "two-face":
             # The bundled grammars have separate licenses in upstream generated/acknowledgements_full.md.
             paths.append(ROOT / "scripts/licenses" / f"{label}-syntaxes.md")
+        if label in ("objc2-0.6.5", "objc2-encode-4.1.0", "objc2-foundation-0.3.2"):
+            # These crates ship their MIT notice only in the shared upstream repository.
+            paths.append(ROOT / "scripts/licenses/objc2-LICENSE.md")
         if package["name"] == "onig_sys":
             paths.append(crate / "oniguruma/COPYING")
         if not paths:
