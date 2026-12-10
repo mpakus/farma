@@ -1,17 +1,23 @@
 mod office;
 mod tools;
+mod video;
+
+pub(crate) use video::{VideoFrame, VideoSeek, open_player};
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Cursor, Read, Seek, SeekFrom};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+use base64::Engine as _;
+use image::{DynamicImage, ImageDecoder, ImageEncoder as _, ImageFormat, ImageReader, Limits};
 
 const MIB: u64 = 1024 * 1024;
 const THUMBNAIL_SIZE: u32 = 160;
+const STILL_IMAGE_SIZE: u32 = 1280;
 const PREVIEW_TIME: Duration = Duration::from_secs(8);
 const TEXT_LIMIT: usize = 32 * 1024;
 
@@ -19,7 +25,9 @@ pub(crate) struct Preview {
     pub heading: String,
     pub lines: Vec<String>,
     pub thumbnail: Option<Thumbnail>,
+    still_image: bool,
     pub page: Option<Page>,
+    pub video: Option<VideoFrame>,
 }
 
 pub(crate) struct Page {
@@ -30,7 +38,8 @@ pub(crate) struct Page {
 pub(crate) struct Thumbnail {
     pub width: u32,
     pub height: u32,
-    pub rgb: Vec<u8>,
+    pub rgb: Arc<[u8]>,
+    pub kitty_png: Option<Arc<str>>,
 }
 
 impl Preview {
@@ -39,8 +48,14 @@ impl Preview {
             heading: heading.into(),
             lines: Vec::new(),
             thumbnail: None,
+            still_image: false,
             page: None,
+            video: None,
         }
+    }
+
+    pub(crate) fn is_still_image(&self) -> bool {
+        self.still_image && self.thumbnail.is_some()
     }
 }
 
@@ -62,6 +77,7 @@ pub(crate) fn render(
     file: File,
     display_path: &Path,
     page: usize,
+    seek: VideoSeek,
     cancel: &AtomicBool,
 ) -> io::Result<Preview> {
     let budget = Budget {
@@ -77,12 +93,10 @@ pub(crate) fn render(
         .and_then(|ext| ext.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    if prefix.starts_with(b"\x89PNG\r\n\x1a\n") || prefix.starts_with(b"\xff\xd8\xff") {
-        let format = if prefix.starts_with(b"\x89PNG") {
-            ImageFormat::Png
-        } else {
-            ImageFormat::Jpeg
-        };
+    if let Ok(
+        format @ (ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Gif),
+    ) = image::guess_format(prefix)
+    {
         let input = LimitedFile::new(file, length, 48 * MIB, &budget)?;
         return still_image(BufReader::new(input), format, &budget);
     }
@@ -100,9 +114,8 @@ pub(crate) fn render(
         let input = LimitedFile::new(file, length, 24 * MIB, &budget)?;
         return office::preview(input, kind, &budget);
     }
-    if let Some(kind) = tools::Video::from_header(prefix, &extension) {
-        let input = LimitedFile::new(file, length, 160 * MIB, &budget)?;
-        return tools::video(input, kind, &budget);
+    if let Some(kind) = video::Container::detect(prefix, &extension) {
+        return video::render(file.into_inner(), kind, seek, &budget);
     }
     let mut preview = if prefix.contains(&0)
         || std::str::from_utf8(prefix).is_err_and(|err| err.error_len().is_some())
@@ -129,8 +142,12 @@ fn still_image(
 ) -> io::Result<Preview> {
     let mut preview = Preview::new(match format {
         ImageFormat::Png => "PNG image",
-        _ => "JPEG image",
+        ImageFormat::Jpeg => "JPEG image",
+        ImageFormat::Gif => "GIF image",
+        ImageFormat::WebP => "WebP image",
+        _ => return Err(invalid("unsupported image format")),
     });
+    preview.still_image = true;
     let mut reader = ImageReader::with_format(file, format);
     reader.limits(image_limits(12_000, 160 * MIB));
     let decoder = reader.into_decoder().map_err(io::Error::other)?;
@@ -144,18 +161,27 @@ fn still_image(
     }
     let image = DynamicImage::from_decoder(decoder).map_err(io::Error::other)?;
     budget.check()?;
-    preview.thumbnail = Some(thumbnail(image));
+    let pixels = thumbnail(
+        image,
+        STILL_IMAGE_SIZE,
+        crate::quick_view::images::native_enabled(),
+    )?;
+    budget.check()?;
+    preview.thumbnail = Some(pixels);
     Ok(preview)
 }
 
-fn helper_image(output: Vec<u8>) -> io::Result<Thumbnail> {
+fn helper_image(output: Vec<u8>, max_edge: u32, native: bool) -> io::Result<Thumbnail> {
     let mut reader = ImageReader::with_format(Cursor::new(output), ImageFormat::Png);
-    reader.limits(image_limits(THUMBNAIL_SIZE, 2 * MIB));
+    reader.limits(image_limits(
+        max_edge,
+        if native { 16 * MIB } else { 2 * MIB },
+    ));
     let image = reader.decode().map_err(io::Error::other)?;
-    if image.width() > THUMBNAIL_SIZE || image.height() > THUMBNAIL_SIZE {
+    if image.width() > max_edge || image.height() > max_edge {
         return Err(invalid("helper thumbnail exceeds the pixel limit"));
     }
-    Ok(thumbnail(image))
+    thumbnail(image, max_edge, native)
 }
 
 fn image_limits(dimension: u32, allocation: u64) -> Limits {
@@ -166,9 +192,9 @@ fn image_limits(dimension: u32, allocation: u64) -> Limits {
     limits
 }
 
-fn thumbnail(image: DynamicImage) -> Thumbnail {
-    let scaled = if image.width() > THUMBNAIL_SIZE || image.height() > THUMBNAIL_SIZE {
-        image.thumbnail(THUMBNAIL_SIZE, THUMBNAIL_SIZE)
+fn thumbnail(image: DynamicImage, limit: u32, native: bool) -> io::Result<Thumbnail> {
+    let scaled = if image.width() > limit || image.height() > limit {
+        image.thumbnail(limit, limit)
     } else {
         image
     };
@@ -183,7 +209,22 @@ fn thumbnail(image: DynamicImage) -> Thumbnail {
             rgb.push(u8::try_from(composited).expect("RGB channel fits in one byte"));
         }
     }
-    Thumbnail { width, height, rgb }
+    let kitty_png = if native {
+        // The terminal only receives a new RGB PNG encoded from validated pixels.
+        let mut png = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(&rgb, width, height, image::ExtendedColorType::Rgb8)
+            .map_err(io::Error::other)?;
+        Some(base64::engine::general_purpose::STANDARD.encode(png).into())
+    } else {
+        None
+    };
+    Ok(Thumbnail {
+        width,
+        height,
+        rgb: rgb.into(),
+        kitty_png,
+    })
 }
 
 fn dimensions(width: u32, height: u32) -> String {
@@ -302,17 +343,66 @@ mod tests {
     use image::{ImageBuffer, Rgba};
 
     #[test]
-    fn renders_a_scaled_transparent_png() -> io::Result<()> {
+    fn still_images_preserve_detail_and_composite_transparency() -> io::Result<()> {
         let mut file = tempfile::tempfile()?;
         DynamicImage::ImageRgba8(ImageBuffer::from_pixel(400, 200, Rgba([255, 0, 0, 0])))
             .write_to(&mut file, ImageFormat::Png)
             .map_err(io::Error::other)?;
         file.rewind()?;
-        let preview = render(file, Path::new("photo.png"), 1, &AtomicBool::new(false))?;
+        let preview = render(
+            file,
+            Path::new("photo.png"),
+            1,
+            VideoSeek::Start,
+            &AtomicBool::new(false),
+        )?;
         assert_eq!(preview.lines, ["Dimensions: 400 × 200"]);
         let thumbnail = preview.thumbnail.unwrap();
-        assert_eq!((thumbnail.width, thumbnail.height), (160, 80));
+        assert_eq!((thumbnail.width, thumbnail.height), (400, 200));
         assert!(thumbnail.rgb.iter().all(|&channel| channel == 238));
+        Ok(())
+    }
+
+    #[test]
+    fn recognizes_webp_by_signature_and_limits_retained_pixels() -> io::Result<()> {
+        let mut file = tempfile::tempfile()?;
+        DynamicImage::ImageRgb8(ImageBuffer::from_pixel(1536, 32, image::Rgb([12, 34, 56])))
+            .write_to(&mut file, ImageFormat::WebP)
+            .map_err(io::Error::other)?;
+        file.rewind()?;
+        let preview = render(
+            file,
+            Path::new("picture"),
+            1,
+            VideoSeek::Start,
+            &AtomicBool::new(false),
+        )?;
+        assert!(preview.is_still_image());
+        assert_eq!(preview.heading, "WebP image");
+        let pixels = preview.thumbnail.unwrap();
+        assert_eq!(pixels.width, STILL_IMAGE_SIZE);
+        assert_eq!(&pixels.rgb[..3], &[12, 34, 56]);
+        Ok(())
+    }
+
+    #[test]
+    fn gif_preview_uses_first_frame() -> io::Result<()> {
+        let mut file = tempfile::tempfile()?;
+        let frames = [Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 255])]
+            .map(|color| image::Frame::new(ImageBuffer::from_pixel(3, 2, color)));
+        image::codecs::gif::GifEncoder::new(&mut file)
+            .encode_frames(frames)
+            .map_err(io::Error::other)?;
+        file.rewind()?;
+        let preview = render(
+            file,
+            Path::new("picture"),
+            1,
+            VideoSeek::Start,
+            &AtomicBool::new(false),
+        )?;
+        assert_eq!(preview.heading, "GIF image");
+        assert_eq!(&preview.thumbnail.unwrap().rgb[..3], &[255, 0, 0]);
         Ok(())
     }
 
@@ -322,6 +412,7 @@ mod tests {
             tempfile::tempfile()?,
             Path::new("photo.png"),
             1,
+            VideoSeek::Start,
             &AtomicBool::new(true),
         ) {
             Err(error) => assert_eq!(error.kind(), io::ErrorKind::Interrupted),

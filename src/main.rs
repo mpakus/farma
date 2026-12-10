@@ -227,10 +227,14 @@ impl App {
         if self.console.visible {
             self.console.draw_output(frame, body);
         } else {
+            let media_visible = self.menu.is_none()
+                && self.dialog.is_none()
+                && self.help.is_none()
+                && !self.find_visible();
             for (index, (panel, area)) in self.panels.iter_mut().zip(split_panels(body)).enumerate()
             {
                 if self.quick_view.enabled && index != self.active {
-                    self.quick_view.draw(frame, area);
+                    self.quick_view.draw(frame, area, media_visible);
                 } else {
                     panel.draw(frame, area, index == self.active);
                 }
@@ -784,12 +788,27 @@ impl App {
     }
 
     fn preview_key(&mut self, key: KeyEvent) -> bool {
-        match key.code {
-            KeyCode::Char('q' | 'Q') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.quick_view.toggle();
+        use preview::VideoSeek;
+        if key.code == KeyCode::Char('q') && key.modifiers == KeyModifiers::CONTROL {
+            self.quick_view.toggle();
+            return true;
+        }
+        if !self.quick_view.enabled {
+            return false;
+        }
+        match (key.code, key.modifiers) {
+            (KeyCode::Char(ch @ ('[' | ']')), KeyModifiers::NONE) => {
+                self.quick_view.page(ch == ']');
             }
-            KeyCode::Char('[' | ']') if self.quick_view.enabled => {
-                self.quick_view.page(key.code == KeyCode::Char(']'));
+            (KeyCode::Char('1'), KeyModifiers::ALT) => self.quick_view.seek(VideoSeek::Start),
+            (KeyCode::Char('2'), KeyModifiers::ALT) => self.quick_view.seek(VideoSeek::Middle),
+            (KeyCode::Char('3'), KeyModifiers::ALT) => self.quick_view.seek(VideoSeek::End),
+            (KeyCode::Char(ch @ ('=' | '-' | '0')), KeyModifiers::ALT) => self.quick_view.zoom(ch),
+            (KeyCode::Char('p'), KeyModifiers::CONTROL) => {
+                self.status = self.quick_view.play().map_or_else(
+                    |e| status_line(&e.to_string()),
+                    |()| "Opened video in external player.".into(),
+                );
             }
             _ => return false,
         }
@@ -1404,9 +1423,11 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
     let mut input = EventStream::new();
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
+    let mut child_status = signal(SignalKind::child())?;
     let mut next_progress = Instant::now() + JOB_REFRESH;
     loop {
         if let Some(launch) = app.console.foreground.take() {
+            app.quick_view.clear_graphics()?;
             drop(input);
             let result = launch.run(terminal).await;
             input = EventStream::new();
@@ -1434,13 +1455,18 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
             app.quick_view.suspend();
         }
         app.quick_view.tick();
+        app.quick_view.begin_frame();
         terminal.draw(|frame| app.draw(frame))?;
+        app.quick_view.finish_frame()?;
         let elapsed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis();
         let clock_wait = Duration::from_millis(60_000 - (elapsed % 60_000) as u64);
         tokio::select! {
+            _ = child_status.recv(), if app.quick_view.has_players() => {
+                if let Some(error) = app.quick_view.reap_players() { app.status = error; }
+            },
             () = tokio::time::sleep(clock_wait) => {},
             event = input.next() => match event.transpose()? {
                 Some(Event::Key(key)) => {
@@ -1571,10 +1597,11 @@ async fn main() -> io::Result<()> {
         return Err(error);
     }
     let result = run(&mut terminal, &mut app).await;
+    let graphics = app.quick_view.clear_graphics();
     drop(paste);
     let restore = ratatui::try_restore();
     app.shutdown();
-    result.and(restore)
+    result.and(graphics).and(restore)
 }
 
 fn starting_panel(argument: Option<OsString>, saved: Option<&PathBuf>) -> io::Result<Panel> {

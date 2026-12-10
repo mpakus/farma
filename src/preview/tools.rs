@@ -10,16 +10,14 @@ use std::time::Duration;
 
 use rustix::fs::{OFlags, fcntl_setfl};
 use rustix::process::{Pid, Resource, Rlimit, Signal, getrlimit, kill_process_group, setrlimit};
-use serde_json::Value;
 use tempfile::TempDir;
 
 use super::{
-    Budget, MIB, Page, Preview, TEXT_LIMIT, THUMBNAIL_SIZE, dimensions, helper_image, invalid,
-    text_lines,
+    Budget, MIB, Page, Preview, TEXT_LIMIT, THUMBNAIL_SIZE, helper_image, invalid, text_lines,
 };
 
-const THUMBNAIL_OUTPUT: usize = 256 * 1024;
-const METADATA_OUTPUT: usize = 32 * 1024;
+pub(super) const THUMBNAIL_OUTPUT: usize = 256 * 1024;
+pub(super) const METADATA_OUTPUT: usize = 32 * 1024;
 const MAX_PDF_PAGE: usize = 10_000;
 const WAIT_INTERVAL: Duration = Duration::from_millis(10);
 
@@ -97,7 +95,7 @@ pub(super) fn pdf(input: impl Read, page: usize, budget: &Budget<'_>) -> io::Res
         THUMBNAIL_OUTPUT,
         budget,
     )
-    .and_then(helper_image);
+    .and_then(|bytes| helper_image(bytes, THUMBNAIL_SIZE, false));
     match raster {
         Ok(image) => preview.thumbnail = Some(image),
         Err(error) => {
@@ -108,189 +106,15 @@ pub(super) fn pdf(input: impl Read, page: usize, budget: &Budget<'_>) -> io::Res
     Ok(preview)
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum Video {
-    Mov,
-    Matroska,
-}
-
-impl Video {
-    pub(super) fn from_header(bytes: &[u8], extension: &str) -> Option<Self> {
-        match extension {
-            "mp4" | "m4v" | "mov" if bytes.get(4..8) == Some(b"ftyp") => Some(Self::Mov),
-            "webm" | "mkv" if bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) => Some(Self::Matroska),
-            _ => None,
-        }
-    }
-
-    fn input_options(self, command: &mut Command) -> &mut Command {
-        command.args([
-            "-protocol_whitelist",
-            "file,pipe",
-            "-threads",
-            "1",
-            "-probesize",
-            "4194304",
-            "-analyzeduration",
-            "1500000",
-        ]);
-        match self {
-            Self::Mov => {
-                command.args(["-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0"])
-            }
-            Self::Matroska => command.args(["-f", "matroska"]),
-        }
-    }
-}
-
-pub(super) fn video(input: impl Read, format: Video, budget: &Budget<'_>) -> io::Result<Preview> {
-    let (scratch, path) = spool(input, "video.dat")?;
-    let mut preview = Preview::new("Video preview");
-    let info = run(
-        "FFPROBE",
-        "ffprobe",
-        &scratch,
-        |cmd| {
-            format
-                .input_options(cmd.args(["-v", "error", "-max_alloc", "134217728"]))
-                .args([
-                    "-select_streams",
-                    "v:0",
-                    "-show_entries",
-                    "stream=codec_name,width,height:format=duration",
-                    "-of",
-                    "json",
-                ])
-                .arg(&path)
-        },
-        METADATA_OUTPUT,
-        budget,
-    )
-    .and_then(|data| parse_video_info(&data));
-    let mut seek = 0.0;
-    match info {
-        Ok(info) => {
-            if let Some(codec) = info.codec {
-                preview.lines.push(format!("Codec: {codec}"));
-            }
-            if let Some((width, height)) = info.dimensions {
-                preview.lines.push(dimensions(width, height));
-                if u64::from(width) * u64::from(height) > 16_000_000 {
-                    preview
-                        .lines
-                        .push("Video frame exceeds the preview decode limit".into());
-                    return Ok(preview);
-                }
-            }
-            if let Some(duration) = info.duration {
-                preview.lines.push(format!("Duration: {duration:.1} s"));
-                if duration >= 1.0 {
-                    seek = (duration / 5.0).min(1.0);
-                }
-            }
-        }
-        Err(error) => {
-            budget.check()?;
-            preview.lines.push(error.to_string());
-        }
-    }
-    let poster = poster(&scratch, &path, format, seek, budget);
-    match poster {
-        Ok(image) => preview.thumbnail = Some(image),
-        Err(error) => {
-            budget.check()?;
-            preview.lines.push(error.to_string());
-        }
-    }
-    Ok(preview)
-}
-
-struct VideoInfo {
-    codec: Option<String>,
-    dimensions: Option<(u32, u32)>,
-    duration: Option<f64>,
-}
-
-fn parse_video_info(bytes: &[u8]) -> io::Result<VideoInfo> {
-    let info: Value = serde_json::from_slice(bytes).map_err(io::Error::other)?;
-    let stream = info["streams"]
-        .as_array()
-        .and_then(|streams| streams.first())
-        .ok_or_else(|| invalid("video has no readable video stream"))?;
-    let dimension = |key: &str| u32::try_from(stream[key].as_u64()?).ok();
-    Ok(VideoInfo {
-        codec: stream["codec_name"]
-            .as_str()
-            .map(|name| name.chars().take(32).collect()),
-        dimensions: dimension("width").zip(dimension("height")),
-        duration: info["format"]["duration"]
-            .as_str()
-            .and_then(|value| value.parse::<f64>().ok())
-            .filter(|value| value.is_finite() && *value >= 0.0),
-    })
-}
-
-fn poster(
-    scratch: &TempDir,
-    path: &Path,
-    format: Video,
-    seek: f64,
-    budget: &Budget<'_>,
-) -> io::Result<super::Thumbnail> {
-    let position = format!("{seek:.3}");
-    let filter =
-        format!("scale={THUMBNAIL_SIZE}:{THUMBNAIL_SIZE}:force_original_aspect_ratio=decrease");
-    run(
-        "FFMPEG",
-        "ffmpeg",
-        scratch,
-        |cmd| {
-            format
-                .input_options(cmd.args([
-                    "-v",
-                    "error",
-                    "-nostdin",
-                    "-max_alloc",
-                    "134217728",
-                    "-filter_threads",
-                    "1",
-                    "-max_pixels",
-                    "16000000",
-                    "-ss",
-                    &position,
-                ]))
-                .arg("-i")
-                .arg(path)
-                .args([
-                    "-map",
-                    "0:v:0",
-                    "-frames:v",
-                    "1",
-                    "-an",
-                    "-sn",
-                    "-dn",
-                    "-vf",
-                    &filter,
-                    "-c:v",
-                    "png",
-                    "-threads",
-                    "1",
-                    "-f",
-                    "image2pipe",
-                    "pipe:1",
-                ])
-        },
-        THUMBNAIL_OUTPUT,
-        budget,
-    )
-    .and_then(helper_image)
+pub(super) fn scratch() -> io::Result<TempDir> {
+    tempfile::Builder::new()
+        .prefix("farma-preview-")
+        .permissions(Permissions::from_mode(0o700))
+        .tempdir()
 }
 
 fn spool(mut input: impl Read, name: &str) -> io::Result<(TempDir, std::path::PathBuf)> {
-    let scratch = tempfile::Builder::new()
-        .prefix("farma-preview-")
-        .permissions(Permissions::from_mode(0o700))
-        .tempdir()?;
+    let scratch = scratch()?;
     let path = scratch.path().join(name);
     let mut file = fs::File::create(&path)?;
     io::copy(&mut input, &mut file)?;
@@ -315,7 +139,7 @@ impl Drop for Running {
     }
 }
 
-fn run(
+pub(super) fn run(
     name: &str,
     default: &str,
     scratch: &TempDir,

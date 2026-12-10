@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.0 · 2026-12-09
+
+- Quick View seeks to the beginning, middle or end of a clip and steps by frame. Large local videos are read directly. Ctrl+P opens the chosen video in the system player or in `FARMA_PLAYER`.
+- PNG, JPEG, GIF and WebP previews support centered zoom and fit. Compatible terminals display native pixels for stills and video frames. Character-cell previews work over SSH.
+
 ## v0.4.0 · 2026-12-09
 
 - Alt+F7 finds local files recursively by name and content. Results arrive during the search and support viewing, editing, copying marked files and jumping to their directory.

@@ -52,7 +52,7 @@ Verify the SHA-256 file in the download directory using `shasum -a 256 -c PACKAG
 
 Farma can run from a read-only installation directory. To configure it, copy `config/farma.toml` from the archive to `config.toml` in the user profile. On Linux the configuration directory is `$XDG_CONFIG_HOME/farma` or `~/.config/farma`. On macOS it is `~/Library/Application Support/Farma`. Set `FARMA_HOME` to an absolute path to keep configuration and state together in a separate profile.
 
-The editor, ZIP/TAR browsing and PNG/JPEG and office text previews ship with the executable. Video previews use `ffmpeg` and `ffprobe`. PDF previews use `pdfinfo`, `pdftoppm`, and `pdftotext` from Poppler. Put the helpers on PATH or configure their absolute executable paths. [Controls and helper overrides](../README.md#preview-files-and-update-zip-archives)
+The editor, ZIP/TAR browsing and PNG/JPEG/WebP/GIF and office text previews ship with the executable. Video previews use `ffmpeg` and `ffprobe`. PDF previews use `pdfinfo`, `pdftoppm`, and `pdftotext` from Poppler. Put the helpers on PATH or configure their absolute executable paths. [Controls and helper overrides](../README.md#preview-files-and-update-zip-archives)
 
 ## Verify a clean install
 

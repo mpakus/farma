@@ -1,5 +1,8 @@
+pub(crate) mod images;
+
 use std::io;
 use std::path::PathBuf;
+use std::process::Child;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
@@ -7,14 +10,14 @@ use std::time::{Duration, Instant};
 use futures_util::FutureExt as _;
 use ratatui::layout::Rect;
 use ratatui::prelude::Frame;
-use ratatui::style::{Color, Style};
-use ratatui::text::{Line, Span};
+use ratatui::text::Line;
 use ratatui::widgets::{Block, Paragraph, Wrap};
 use tokio::task::{JoinHandle, spawn_blocking};
 
 use crate::archive::Archive;
 use crate::panels::{Panel, display_path};
-use crate::preview::{self, Preview, Thumbnail};
+use crate::preview::{self, Preview, VideoSeek};
+use images::{Graphics, Zoom};
 
 const DEBOUNCE: Duration = Duration::from_millis(45);
 
@@ -43,6 +46,11 @@ struct Request {
 pub(crate) struct QuickView {
     pub(crate) enabled: bool,
     color: bool,
+    graphics: Graphics,
+    zoom: Zoom,
+    seek: VideoSeek,
+    players: Vec<Child>,
+    dirty: bool,
     source: Option<Source>,
     page: usize,
     result: Option<io::Result<Preview>>,
@@ -54,6 +62,11 @@ impl QuickView {
     pub(crate) fn new() -> Self {
         Self {
             enabled: false,
+            graphics: Graphics::new(),
+            zoom: Zoom::default(),
+            seek: VideoSeek::Start,
+            players: Vec::new(),
+            dirty: false,
             color: std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
                 && std::env::var_os("TERM").is_none_or(|term| term != "dumb"),
             source: None,
@@ -79,10 +92,15 @@ impl QuickView {
     }
 
     pub(crate) fn invalidate(&mut self) {
+        self.result = None;
+        self.schedule();
+    }
+
+    fn schedule(&mut self) {
         if let Some(request) = &self.request {
             request.cancel.store(true, Relaxed);
         }
-        self.result = None;
+        self.dirty = true;
         self.due = Instant::now() + DEBOUNCE;
     }
 
@@ -94,6 +112,8 @@ impl QuickView {
         if self.source != source {
             self.source = source;
             self.page = 1;
+            self.zoom.fit();
+            self.seek = VideoSeek::Start;
             self.invalidate();
         }
     }
@@ -102,6 +122,11 @@ impl QuickView {
         let Some(Ok(result)) = &self.result else {
             return;
         };
+        if let Some(video) = result.video {
+            self.seek = video.step(self.seek, next);
+            self.schedule();
+            return;
+        }
         let Some(page) = &result.page else {
             return;
         };
@@ -119,7 +144,74 @@ impl QuickView {
     }
 
     pub(crate) fn pending(&self) -> bool {
-        self.request.is_some() || (self.source.is_some() && self.result.is_none())
+        self.request.is_some() || (self.source.is_some() && self.dirty)
+    }
+
+    pub(crate) fn seek(&mut self, seek: VideoSeek) {
+        if matches!(&self.result, Some(Ok(preview)) if preview.video.is_some()) {
+            self.seek = seek;
+            self.schedule();
+        }
+    }
+
+    pub(crate) fn zoom(&mut self, key: char) {
+        if matches!(&self.result, Some(Ok(preview)) if preview.is_still_image()) {
+            match key {
+                '=' => self.zoom.increase(),
+                '-' => self.zoom.decrease(),
+                _ => self.zoom.fit(),
+            }
+        }
+    }
+
+    pub(crate) fn play(&mut self) -> io::Result<()> {
+        let Some(source) = &self.source else {
+            return Err(io::Error::other("Select a video in Quick View."));
+        };
+        if !matches!(&self.result, Some(Ok(preview)) if preview.video.is_some()) {
+            return Err(io::Error::other("Select a video in Quick View."));
+        }
+        if source.archive.is_some() {
+            return Err(io::Error::other(
+                "Extract the video with F5 before playback.",
+            ));
+        }
+        self.players.push(preview::open_player(&source.path)?);
+        Ok(())
+    }
+
+    pub(crate) fn has_players(&self) -> bool {
+        !self.players.is_empty()
+    }
+
+    pub(crate) fn reap_players(&mut self) -> Option<String> {
+        let mut error = None;
+        self.players.retain_mut(|child| match child.try_wait() {
+            Ok(None) => true,
+            Ok(Some(status)) => {
+                if !status.success() {
+                    error = Some(format!("Video player exited with {status}"));
+                }
+                false
+            }
+            Err(e) => {
+                error = Some(format!("Video player: {e}"));
+                false
+            }
+        });
+        error
+    }
+
+    pub(crate) fn begin_frame(&mut self) {
+        self.graphics.begin_frame();
+    }
+
+    pub(crate) fn finish_frame(&mut self) -> io::Result<()> {
+        self.graphics.finish_frame(&mut io::stdout().lock())
+    }
+
+    pub(crate) fn clear_graphics(&mut self) -> io::Result<()> {
+        self.graphics.clear(&mut io::stdout().lock())
     }
 
     pub(crate) fn tick(&mut self) {
@@ -133,11 +225,13 @@ impl QuickView {
         }
 
         if self.request.is_none()
-            && self.result.is_none()
+            && self.dirty
             && Instant::now() >= self.due
             && let Some(source) = self.source.clone()
         {
+            self.dirty = false;
             let page = self.page;
+            let seek = self.seek;
             let cancel = Arc::new(AtomicBool::new(false));
             let signal = Arc::clone(&cancel);
             let task = spawn_blocking(move || {
@@ -146,19 +240,19 @@ impl QuickView {
                 } else {
                     preview::open_local(&source.path)?
                 };
-                preview::render(file, &source.path, page, &signal)
+                preview::render(file, &source.path, page, seek, &signal)
             });
             self.request = Some(Request { cancel, task });
         }
     }
 
-    pub(crate) fn draw(&self, frame: &mut Frame, area: Rect) {
+    pub(crate) fn draw(&mut self, frame: &mut Frame, area: Rect, allow_native: bool) {
         let block = Block::bordered()
             .border_type(ratatui::widgets::BorderType::Double)
             .style(crate::classic::PANEL)
             .title_alignment(ratatui::layout::Alignment::Center)
             .title(" Quick view ");
-        let inner = block.inner(area);
+        let mut inner = block.inner(area);
         frame.render_widget(block, area);
         let Some(source) = &self.source else {
             frame.render_widget(Paragraph::new("Select a file to preview."), inner);
@@ -171,7 +265,25 @@ impl QuickView {
         let mut lines = vec![Line::from(title)];
         match &self.result {
             Some(Ok(preview)) => {
-                lines.push(Line::from(crate::status_line(&preview.heading)));
+                let still = preview.is_still_image();
+                let hint = if still {
+                    lines.push(Line::from(format!(
+                        "{} · {}",
+                        preview.heading,
+                        self.zoom.label()
+                    )));
+                    Some("Alt+=/- Zoom  Alt+0 Fit")
+                } else {
+                    lines.push(Line::from(crate::status_line(&preview.heading)));
+                    preview
+                        .video
+                        .map(|_| "[ ] Step  Alt+1/2/3 Seek  Ctrl+P Play")
+                };
+                if let Some(hint) = hint.filter(|_| inner.height >= 6) {
+                    inner.height -= 1;
+                    let footer = Rect::new(inner.x, inner.bottom(), inner.width, 1);
+                    frame.render_widget(Paragraph::new(hint).style(crate::classic::HEADER), footer);
+                }
                 let limit = if preview.thumbnail.is_some() {
                     usize::from(inner.height / 2).saturating_sub(2)
                 } else {
@@ -192,14 +304,13 @@ impl QuickView {
                     let artwork =
                         Rect::new(inner.x, inner.y + used, inner.width, inner.height - used);
                     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), text);
-                    frame.render_widget(
-                        Paragraph::new(picture(
-                            thumbnail,
-                            artwork.width,
-                            artwork.height,
-                            self.color,
-                        )),
+                    self.graphics.draw(
+                        frame,
+                        thumbnail,
                         artwork,
+                        self.zoom,
+                        self.color,
+                        allow_native && (still || preview.video.is_some()),
                     );
                     return;
                 }
@@ -217,46 +328,4 @@ impl Drop for QuickView {
             request.cancel.store(true, Relaxed);
         }
     }
-}
-
-fn picture(thumbnail: &Thumbnail, columns: u16, rows: u16, color: bool) -> Vec<Line<'static>> {
-    let image_width = usize::try_from(thumbnail.width).unwrap_or(0);
-    let image_height = usize::try_from(thumbnail.height).unwrap_or(0);
-    if image_width == 0 || image_height == 0 || columns == 0 || rows == 0 {
-        return Vec::new();
-    }
-    let max_height = image_height.min(usize::from(rows) * 2);
-    let width = usize::from(columns)
-        .min(image_width)
-        .min((max_height * image_width / image_height).max(1));
-    let height = (width * image_height / image_width).clamp(1, max_height);
-    let pixel = |x: usize, y: usize| {
-        let offset = (y * image_height / height * image_width + x * image_width / width) * 3;
-        match thumbnail.rgb.get(offset..offset + 3) {
-            Some(&[r, g, b]) => (r, g, b),
-            _ => (0, 0, 0),
-        }
-    };
-    (0..height)
-        .step_by(2)
-        .map(|y| {
-            let cells = (0..width).map(|x| {
-                let (r, g, b) = pixel(x, y);
-                if color {
-                    let (lower_r, lower_g, lower_b) = pixel(x, (y + 1).min(height - 1));
-                    Span::styled(
-                        "▀",
-                        Style::default()
-                            .fg(Color::Rgb(r, g, b))
-                            .bg(Color::Rgb(lower_r, lower_g, lower_b)),
-                    )
-                } else {
-                    let grayscale = (usize::from(r) + usize::from(g) + usize::from(b)) / 3;
-                    let shades = b".:-=+*#%@";
-                    Span::raw(char::from(shades[grayscale * (shades.len() - 1) / 255]).to_string())
-                }
-            });
-            Line::from(cells.collect::<Vec<_>>())
-        })
-        .collect()
 }

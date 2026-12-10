@@ -31,7 +31,7 @@ PREVIEWS = [
     ("left-000001.pdf", ("PDF preview", "Page 1 of 20", "PDF fixture page 1 marker", "▀")),
     ("left-000002.docx", ("DOCX preview", "DOCX fixture first paragraph", "DOCX fixture last paragraph")),
     ("left-000003.odt", ("ODT preview", "ODT fixture first paragraph", "ODT fixture last paragraph")),
-    ("left-000004.mp4", ("Video preview", "Codec: h264", "1920 × 1080", "Duration: 2.0 s", "▀")),
+    ("left-000004.mp4", ("Video preview", "Codec: h264", "1920 × 1080", "Duration: 2.0 s", "Position: 0.000 s", "▀")),
 ]
 TOOLS = ("ffmpeg", "ffprobe", "pdfinfo", "pdftoppm", "pdftotext")
 
@@ -475,7 +475,7 @@ def run(args, root):
         yield "preview", {
             "fixture": fixture_details([directories[0] / name for name, _ in PREVIEWS]),
             "tool_versions": {name: tool_version(name, executable) for name, executable in tools.items()},
-            "video_poster_seconds": 0.4,
+            "video_poster_seconds": 0.0,
             "summary": {name: metrics([trial[name] for trial in trials],
                                       ("first_correct_ms", *memory_fields)) for name, _ in PREVIEWS},
             "stress": preview_stress(args.farma, profile, env, directories, args.changes),

@@ -83,13 +83,16 @@ def verify_install(args):
                 suites.extend(("pty_classic.py", "pty_foreground.py"))
             if has_find:
                 suites.append("pty_search.py")
-            if tuple(map(int, info["version"].split(".")[:2])) >= (0, 4):
+            major_minor = tuple(map(int, info["version"].split(".")[:2]))
+            if major_minor >= (0, 4):
                 suites.append("pty_panel_viewer.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:
                     raise RuntimeError("Missing optional test helpers: " + ", ".join(missing))
                 suites.append("pty_rich.py")
+                if major_minor >= (0, 5):
+                    suites.append("pty_media.py")
             for suite in suites:
                 command = [sys.executable, ROOT / "tests" / suite, binary]
                 if suite == "pty_editor.py" and args.rust_analyzer:

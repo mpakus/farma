@@ -20,16 +20,16 @@ Run `farma` to open the panels. The script installs in `~/.local/bin` and prints
 
 ![Farma’s two file panels with two marked files](docs/screenshots/panels.png)
 
-## Download v0.4.0
+## Download v0.5.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.4.0/farma-0.4.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.4.0/farma-0.4.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.4.0/farma-0.4.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.4.0/farma-0.4.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.4.0/farma-0.4.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.4.0/farma-0.4.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.4.0/farma-0.4.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.4.0/farma-0.4.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.5.0/farma-0.5.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.5.0/farma-0.5.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.5.0/farma-0.5.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.5.0/farma-0.5.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.5.0/farma-0.5.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.5.0/farma-0.5.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.5.0/farma-0.5.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.5.0/farma-0.5.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.4.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.4.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.5.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.5.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -57,7 +57,7 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | Alt+F7 | Find local files by name and content, or return to background search results. Also available under F9 → Commands → Find files. |
 | F8 | Permanently delete selected entries and directory contents. Press Y at the confirmation to proceed. |
 | Enter on ZIP, TAR, TAR.GZ or TGZ | Browse an archive. Use F3 to view a member and F5 to extract selected entries to the other panel. Backspace at the archive root restores the original panel. |
-| Ctrl+Q | Show or hide Quick View in the passive panel. Use `[` and `]` to turn PDF pages. |
+| Ctrl+Q | Show or hide Quick View in the passive panel. Use `[` and `]` for PDF pages or video frames. |
 | Shift+F5 | Create a ZIP in the other local panel from the marked entries or current item. |
 | Esc | Back out of a dialog or cancel the active file operation. |
 | F10 | Exit from the panels. |
@@ -127,9 +127,25 @@ Key names include `F1` through `F24`, `Space`, `Tab`, `PageUp` and single charac
 
 ## Preview files and update ZIP archives
 
-![Farma Quick View showing a PNG thumbnail beside the active file panel](docs/screenshots/quick-view.png)
+Press **Ctrl+Q** on a file. Quick View follows the cursor while you navigate. PNG, JPEG, WebP and GIF open with the built-in decoder. Animated GIF and WebP previews show the first frame.
 
-Quick View follows the cursor. PNG and JPEG show a scaled thumbnail, PDF shows a page and its text, DOCX and ODT show paragraphs, and MP4, MOV, WebM and MKV show video metadata and a poster frame. It renders thumbnails as colored terminal cells. Set `NO_COLOR=1` for grayscale characters. Local files and supported archive members use the same preview controls.
+| With Quick View open | Action |
+| --- | --- |
+| **Alt+=** / **Alt+-** | Zoom a still image in or out through Fit, 2×, 4× and 8×. Zoom centers on the image. |
+| **Alt+0** | Fit the entire image to the panel. |
+| **Alt+1** / **Alt+2** / **Alt+3** | Preview the beginning, midpoint or final frame of a video. |
+| **[** / **]** | Step backward or forward by one nominal video frame, or turn a PDF page. |
+| **Ctrl+P** | Open a local video in your preferred player. For a video inside an archive, use F5 to extract a copy first. |
+
+![Farma showing a WebP illustration at 2× zoom in Kitty](docs/screenshots/image-zoom.png)
+
+Farma uses native pixels in local Kitty, Ghostty, WezTerm and iTerm2 3.6+ sessions. Over SSH, inside a multiplexer or in other terminals, it draws colored character cells. Set `FARMA_GRAPHICS=cells` to select that renderer, or `FARMA_GRAPHICS=kitty` to request pixels on a connection that passes Kitty graphics sequences through. `NO_COLOR=1` uses grayscale characters.
+
+![Farma showing the midpoint of a six-second harbor video in Quick View](docs/screenshots/video-preview.png)
+
+Quick View reads MP4, M4V, MOV, WebM and MKV locally without copying the whole video to a temporary directory. For playback, Farma uses the macOS or Linux desktop default. Set `FARMA_PLAYER` to an absolute player executable, such as `/usr/bin/mpv`, to choose another. The player receives the selected path as one argument. F1 help lists the Quick View actions if your terminal intercepts a shortcut.
+
+PDF previews show the selected page and its text. DOCX and ODT previews show paragraphs. Supported archive members use the same preview controls.
 
 For PDF, put Poppler’s `pdfinfo`, `pdftotext` and `pdftoppm` on PATH. For video, put `ffprobe` and `ffmpeg` on PATH. You can also set their absolute paths with `FARMA_PDFINFO`, `FARMA_PDFTOTEXT`, `FARMA_PDFTOPPM`, `FARMA_FFPROBE` and `FARMA_FFMPEG`. Missing tools leave available text or metadata visible. Install both sets of helpers with `brew install ffmpeg poppler` on Homebrew, or `sudo apt install ffmpeg poppler-utils` on Debian and Ubuntu.
 
@@ -168,6 +184,7 @@ python3 tests/pty_smoke.py
 python3 tests/pty_milestone2.py
 python3 tests/pty_editor.py
 python3 tests/pty_rich.py
+python3 tests/pty_media.py
 python3 tests/pty_settings.py
 python3 tests/pty_search.py
 python3 tests/pty_panel_viewer.py
