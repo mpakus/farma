@@ -7,7 +7,7 @@ import zipfile
 
 import pty_smoke
 from pty_panel_viewer import panel_command
-from pty_smoke import DOWN, HOME, INSERT, confirm_copy, launch
+from pty_smoke import DOWN, PARENT, HOME, INSERT, confirm_copy, launch
 
 FIND, ESC, ENTER, F10 = b"\x06", b"\x1b", b"\r", b"\x1b[21~"
 UP = b"\x1b[A"
@@ -76,7 +76,7 @@ def check(binary, root):
 
         term.send(FIND + b"a*/" + ENTER)
         term.wait_for("only-inside")
-        term.send(b"\x7f")
+        term.send(PARENT)
         term.wait_for("sample.zip", absent="only-inside")
         term.send(FIND + b"sam" + ENTER)
         term.wait_for("folder", absent="Amber.log")

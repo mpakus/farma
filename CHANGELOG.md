@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.26.1 · 2026-12-11
+
+- Backspace (the Mac Delete key) and forward Delete erase one character to the left when editing a console command. In a file panel with an empty command line, both keys open the F8 confirmation for the marked entries or the item under the cursor. Cancel is selected by default.
+- Ctrl+PageUp opens the parent directory in file panels, archives and plugin browsers. In file panels you can also open `..` with Enter.
+
 ## v0.26.0 · 2026-12-11
 
 - Added a temporary panel for Alt+F7 search results. Press F6 to keep the current matches, cursor and marks. View and reveal the original entries, edit local files or copy a selection from different directories and archives.

@@ -377,13 +377,10 @@ impl Console {
                 .map_or(0, str::len)
         };
         match key.code {
-            KeyCode::Backspace => {
+            KeyCode::Backspace | KeyCode::Delete => {
                 let start = self.cursor - before();
                 self.input.drain(start..self.cursor);
                 self.cursor = start;
-            }
-            KeyCode::Delete => {
-                self.input.drain(self.cursor..self.cursor + after());
             }
             KeyCode::Left => self.cursor -= before(),
             KeyCode::Right => self.cursor += after(),
@@ -575,12 +572,7 @@ mod tests {
         let path = Path::new("/");
         let mut console = Console::default();
         console.paste("a🙂e\u{301}\n");
-        for key in [
-            KeyCode::Left,
-            KeyCode::Backspace,
-            KeyCode::Left,
-            KeyCode::Delete,
-        ] {
+        for key in [KeyCode::Left, KeyCode::Backspace, KeyCode::Delete] {
             assert!(console.key(KeyEvent::new(key, KeyModifiers::NONE), path));
         }
         assert_eq!(console.input, "a ");

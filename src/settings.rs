@@ -31,7 +31,7 @@ const PANELS: &[Action] = &[
     ("page_up", "Page up", &["PageUp"]),
     ("page_down", "Page down", &["PageDown"]),
     ("open", "Open", &["Enter"]),
-    ("parent", "Parent directory", &["Backspace"]),
+    ("parent", "Parent directory", &["Ctrl+PageUp"]),
     ("mark", "Mark", &["Space"]),
     ("mark_advance", "Mark and advance", &["Insert"]),
     (
@@ -94,7 +94,7 @@ const PANELS: &[Action] = &[
     ("attributes", "File attributes", &["Ctrl+A"]),
     ("rename", "Rename", &["Shift+F6"]),
     ("mkdir", "Mkdir", &["F7"]),
-    ("delete", "Delete selection", &["F8", "Delete"]),
+    ("delete", "Delete selection", &["F8", "Delete", "Backspace"]),
     ("delete_cursor", "Delete current item", &["Shift+F8"]),
     ("permanent_delete", "Permanently delete", &["Shift+Delete"]),
     ("create_zip", "Create archive", &["Shift+F1"]),

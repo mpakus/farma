@@ -5,7 +5,7 @@ use crate::{
     i18n,
     plugins::{PanelItem, PanelProvider, SEARCH_ID},
 };
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::{
     Frame,
     layout::{Position, Rect},
@@ -74,8 +74,10 @@ impl Browser {
         );
         let footer = frame.area().rows().next_back().unwrap_or_default();
         frame.render_widget(
-            Paragraph::new(i18n::tr("Enter Open  F3 View  Backspace Parent  Esc Close"))
-                .style(classic::SELECT),
+            Paragraph::new(i18n::tr(
+                "Enter Open  F3 View  Ctrl+PageUp Parent  Esc Close",
+            ))
+            .style(classic::SELECT),
             footer,
         );
     }
@@ -177,15 +179,17 @@ impl App {
             _ if control_c(key) => self.provider_browser = None,
             KeyCode::Up => browser.select(index.saturating_sub(1)),
             KeyCode::Down => browser.select(index + 1),
+            KeyCode::PageUp if key.modifiers == KeyModifiers::CONTROL => {
+                if browser.levels.len() > 1 {
+                    let mut levels = browser.levels.clone();
+                    levels.pop();
+                    self.load_provider_dir(levels);
+                }
+            }
             KeyCode::PageUp => browser.select(index.saturating_sub(page)),
             KeyCode::PageDown => browser.select(index + page),
             KeyCode::Home => browser.select(0),
             KeyCode::End => browser.select(usize::MAX),
-            KeyCode::Backspace if browser.levels.len() > 1 => {
-                let mut levels = browser.levels.clone();
-                levels.pop();
-                self.load_provider_dir(levels);
-            }
             KeyCode::Enter | KeyCode::F(3) => {
                 let Some(item) = browser.entries.get(index).cloned() else {
                     return;

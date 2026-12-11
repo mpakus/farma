@@ -1,4 +1,4 @@
-"""Exercise desktop opening and forward Delete through Farma's panel keymap."""
+"""Exercise desktop opening and context-sensitive Backspace/Delete through Farma's panel keymap."""
 
 from pathlib import Path
 import sys
@@ -10,6 +10,7 @@ from pty_smoke import DOWN, END, HOME, INSERT, launch
 
 
 DELETE = b"\x1b[3~"
+BACKSPACE = b"\x7f"
 
 
 def check(binary, root):
@@ -42,10 +43,25 @@ def check(binary, root):
         term.wait_for("exit status: 7")
         assert record.read_bytes() == bytes(path.resolve())
         assert path.is_file()
-        term.send(b"abc" + HOME + DELETE)
-        term.wait_for(">bc")
-        term.send(ESC)
-        term.wait_panels(absent=">bc")
+        for key in (BACKSPACE, DELETE):
+            term.send(key)
+            term.wait_for("Move to Trash")
+            term.send(ENTER)  # Cancel is the default.
+            term.wait_panels(absent="Move to Trash")
+            assert path.read_bytes() == b"abcdef\n"
+
+            term.send("a雪c".encode() + b"\x1b[D" + key)
+            term.wait_for(">ac")
+            term.send(HOME + key + b"x")
+            term.wait_for(">xac")
+            term.send(ESC)
+            term.wait_panels(absent=">xac")
+
+        term.send(b"\x0f" + BACKSPACE + DELETE + b"abc" + DELETE)
+        term.wait_for(">ab", absent="Move to Trash")
+        term.send(ESC + b"\x0f")
+        term.wait_panels()
+
         term.send(F4)
         term.wait_for("abcdef")
         term.send(HOME + DELETE + F2)
@@ -70,7 +86,7 @@ def check(binary, root):
         term.wait_for(archive.name)
         term.send(END + ENTER)
         term.wait_for("untouched.txt")
-        term.send(HOME + DOWN + INSERT + INSERT + DELETE)
+        term.send(HOME + DOWN + INSERT + INSERT + BACKSPACE)
         term.wait_for("Delete from ZIP")
         term.send(ESC)
         term.wait_panels(absent="Delete from ZIP")

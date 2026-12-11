@@ -228,7 +228,7 @@ impl App {
             KeyCode::PageDown => {
                 tree.cursor = (tree.cursor + tree.page_size).min(tree.rows.len() - 1);
             }
-            KeyCode::Left | KeyCode::Backspace => tree.left(),
+            KeyCode::Left => tree.left(),
             KeyCode::Right if tree.rows[tree.cursor].expanded => {
                 if tree
                     .rows

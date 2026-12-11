@@ -8,7 +8,7 @@ from unittest.mock import patch
 import zipfile
 
 import pty_smoke
-from pty_smoke import DOWN, HOME, INSERT, launch
+from pty_smoke import DOWN, PARENT, HOME, INSERT, launch
 
 ENTER, ESC, F10, F4 = b"\r", b"\x1b", b"\x1b[21~", b"\x1bOS"
 HISTORY, SLOTS = b"\x1b[24;3~", b"\x1b[98;7u"
@@ -55,7 +55,7 @@ def check(binary, tmp):
         term.wait_for("local-marker")
         term.send(digit(3, 6))
         term.wait_for("Saved folder shortcut 3")
-        term.send(b"\x7f")
+        term.send(PARENT)
         term.wait_for("packed.zip", absent="local-marker")
         open_name(term, "packed")
         term.wait_for("nested", absent="remember-me")

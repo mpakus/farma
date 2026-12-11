@@ -9,7 +9,7 @@ import zipfile
 import pty_smoke
 from pty_advanced_search import criteria, results
 from pty_search import ALT_F7, ENTER, ESC, F2, F3, F4, F5, F10, TAB
-from pty_smoke import DOWN, END, HOME, INSERT, launch
+from pty_smoke import DOWN, END, HOME, INSERT, PARENT, launch
 
 PANEL = b"\x1b[17~"  # F6 in search results
 F11 = b"\x1b[23~"
@@ -250,7 +250,11 @@ def independent_provider(binary, left, right):
         term.wait_for("bookcase", absent="qa.bookcase")
         term.send(END + ENTER)
         term.wait_for("story.txt")
-        term.send(END + F3)
+        term.send(PARENT)
+        term.wait_for("bookcase", absent="story.txt")
+        term.send(END + ENTER)
+        term.wait_for("story.txt")
+        term.send(b"\x7f" + END + F3)
         term.wait_for("read from independent provider")
         term.send(F3)
         term.wait_for("story.txt", absent="Text viewer")

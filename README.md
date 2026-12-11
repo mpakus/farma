@@ -2,7 +2,7 @@
 
 Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-**New in v0.26.0:** Press **Alt+F7** to search, then **F6** in the results. Matches from different folders and archives appear together in a temporary panel, where you can mark them for a single **F5** copy. **F11** also opens independently installed providers for browsing folders and reading files. [Search controls](#find-files-with-altf7) · [Plugin controls](#discover-plugins-with-f11)
+**New in v0.26.1** · Backspace and Delete erase the character to the left when editing a command. With an empty prompt in a file panel, either key opens the deletion confirmation. Use Ctrl+PageUp or open `..` to go up a folder. [Keyboard controls](#move-to-trash-or-delete-permanently)
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.26.0
+## Download prebuilt binaries · v0.26.1
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.26.0/farma-0.26.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.26.0/farma-0.26.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.26.0/farma-0.26.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.26.0/farma-0.26.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.26.0/farma-0.26.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.26.0/farma-0.26.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.26.0/farma-0.26.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.26.0/farma-0.26.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.26.1/farma-0.26.1-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.26.1/farma-0.26.1-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.26.1/farma-0.26.1-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.26.1/farma-0.26.1-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.26.1/farma-0.26.1-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.26.1/farma-0.26.1-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.26.1/farma-0.26.1-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.26.1/farma-0.26.1-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.26.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.26.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.26.1 release and installer](https://github.com/mpakus/farma/releases/tag/v0.26.1) · [Changelog](CHANGELOG.md)
 
 ## Feature guide
 
@@ -63,7 +63,7 @@ Run the downloaded binary as `./bin/farma /path/to/left /path/to/right` from the
 cargo run --locked -- /path/to/left /path/to/right
 ```
 
-Explicit paths take precedence over the last saved directories. A missing or unavailable saved path falls back to the current directory. Tab switches panels. Use the arrows, Home, End, and Page Up/Down to move and Backspace to go to the parent directory. **Enter** opens directories and supported archives in the panel. On a local file it launches the default desktop application using `open` on macOS or `xdg-open` on Linux. Space toggles a mark, and Insert toggles and advances. F5 copies the marked items or the current entry to the other panel. Press Enter to confirm, then use O to replace or merge, S to skip, or Escape to cancel if a destination exists.
+Explicit paths take precedence over the last saved directories. A missing or unavailable saved path falls back to the current directory. Tab switches panels. Use the arrows, Home, End, and Page Up/Down to move and press **Enter** on `..` to go to the parent directory. **Enter** opens directories and supported archives in the panel. On a local file it launches the default desktop application using `open` on macOS or `xdg-open` on Linux. Space toggles a mark, and Insert toggles and advances. F5 copies the marked items or the current entry to the other panel. Press Enter to confirm, then use O to replace or merge, S to skip, or Escape to cancel if a destination exists.
 
 | Key | Action |
 | --- | --- |
@@ -86,11 +86,11 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | Alt+F7 | Find files, folders and archive members, or return to a background search. Also available under F9 → Commands → Find files. |
 | Ctrl+Alt+D | Compare the visible entries in both panels. Also available under F9 → Commands → Compare folders. |
 | F11 | List plugins, supported formats, installation paths and errors. Enter opens a panel provider. F5 reloads the list. |
-| F8 or Delete | Move selected local files or folders to Trash. Inside a ZIP, either key asks whether to remove the selected members from the archive. |
+| F8 / Delete / Backspace | With the panels active and the command line empty, confirm moving marked entries (or the cursor item) to Trash, or removing them from a writable ZIP. |
 | Shift+F5 | Copy only the cursor item. Between local panels, edit the proposed filename to make a sibling copy, or enter a destination path. Ctrl+U clears the field. With an archive panel, copy the cursor item through the usual add/extract dialog. |
 | Shift+F8 | Delete only the cursor item, using the same Trash setting as F8. |
 | Shift+Delete | Permanently delete the marked entries, or the cursor item when nothing is marked. Press Y to confirm. |
-| Enter on ZIP, 7z, RAR, TAR or compressed TAR | Browse an archive. Use F3 to view a member and F5 to extract selected entries to the other panel. Backspace at the archive root restores the original panel. |
+| Enter on ZIP, 7z, RAR, TAR or compressed TAR | Browse an archive. Use F3 to view a member and F5 to extract selected entries to the other panel. Enter on `..` at the archive root restores the original panel. |
 | Ctrl+Q | Show or hide Quick View in the passive panel. Use `[` and `]` for PDF pages or video frames. |
 | Shift+F1 | Create an archive in the other local panel. F6 cycles through ZIP, TGZ and RAR. |
 | Esc | Back out of a dialog or cancel the active file operation. |
@@ -143,9 +143,11 @@ Press **Tab** to choose the source panel and **F5** to copy its marked entries. 
 
 ### Move to Trash or delete permanently
 
-Select a local file or folder, or mark several with **Insert**, then press **Delete** or **F8**. On a Mac keyboard, **Fn+Delete** sends forward Delete. The confirmation starts on **Cancel**. Press **Y** or choose **Trash** to proceed. To recover an item on macOS, open Trash in Finder and drag it back. On Linux, open Trash in your desktop file manager and choose **Restore**. If the filesystem has no usable Trash, Farma reports the error and leaves the item in place.
+**Backspace** (the Mac **Delete** key) and forward **Delete** both erase one character to the left of the command-line cursor. With the panels active and the command line empty, either key opens the **F8** confirmation for the marked entries or the file or folder under the cursor. Press **Ctrl+PageUp** to go up a folder.
 
-**Shift+F8** applies the same policy to the cursor item alone. **Shift+Delete** always opens the permanent-delete confirmation for the selection. To use permanent deletion for F8, Delete and Shift+F8 as well, set `use_trash = false` at the top of your `config.toml`. All actions are available under **F9 → Files**. Inside a ZIP, deleting a member changes the archive and bypasses the desktop Trash.
+Select a local file or folder, or mark several with **Insert**, then press **F8**. The confirmation starts on **Cancel**. Press **Y** or choose **Trash** to proceed. To recover an item on macOS, open Trash in Finder and drag it back. On Linux, open Trash in your desktop file manager and choose **Restore**. If the filesystem has no usable Trash, Farma reports the error and leaves the item in place.
+
+**Shift+F8** applies the same policy to the cursor item alone. **Shift+Delete** always opens the permanent-delete confirmation for the selection. To use permanent deletion for the ordinary delete shortcuts as well, set `use_trash = false` at the top of your `config.toml`. All actions are available under **F9 → Files**. Inside a ZIP, deleting a member changes the archive and bypasses the desktop Trash.
 
 ![Farma asking whether to move two marked files to the macOS Trash](docs/screenshots/move-to-trash.png)
 
@@ -323,7 +325,7 @@ Key names include `F1` through `F24`, `Space`, `Tab`, `PageUp` and single charac
 
 Press **F11** in the panels and select a plugin to see its formats, status and manifest or executable path. Release packages include **Delimited table**, a Python 3 plugin for CSV and TSV. Highlight a table and press **Ctrl+Q** to preview it. If a provider fails, Quick View tries the built-in preview and F11 shows the error.
 
-Select a panel provider in **F11** and press **Enter** to browse it. **Enter** opens a folder, **F3** reads a virtual file, **Backspace** returns to the parent and **Esc** closes the panel. Release packages include the search-results provider. Its entries keep their original local paths or archive member identities. [Panel protocol](docs/plugins.md#install-a-panel-provider)
+Select a panel provider in **F11** and press **Enter** to browse it. **Enter** opens a folder, **F3** reads a virtual file, **Ctrl+PageUp** returns to the parent and **Esc** closes the panel. Release packages include the search-results provider. Its entries keep their original local paths or archive member identities. [Panel protocol](docs/plugins.md#install-a-panel-provider)
 
 ![F11 lists Delimited table and Search results, with the panel provider selected and its list and read capabilities visible](docs/screenshots/plugins.png)
 
@@ -392,7 +394,7 @@ With a ZIP open in the passive panel, **F5** adds local selections to the curren
 
 ### Browse and extract an archive
 
-Press **Enter** on an archive, navigate to a member, and press **F3** to read it or **Ctrl+Q** for Quick View. **F5** extracts the marked items, or the current item, to the other local panel. Existing destination files use the usual overwrite, skip and cancel prompts. **Backspace** at the archive root returns to the containing folder.
+Press **Enter** on an archive, navigate to a member, and press **F3** to read it or **Ctrl+Q** for Quick View. **F5** extracts the marked items, or the current item, to the other local panel. Existing destination files use the usual overwrite, skip and cancel prompts. **Enter** on `..` at the archive root returns to the containing folder.
 
 7z, single-volume RAR (including RAR5), TAR.XZ and TAR.BZ2 use the system libarchive runtime. Farma also recognizes `.txz`, `.tbz` and `.tbz2`. Encrypted archives, split volumes and unsupported codecs produce a diagnostic. Reading RAR requires only libarchive. [Runtime installation](docs/install.md#archive-readers-v0120)
 
@@ -495,7 +497,7 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature plan](docs/PLAN.md) | 29 of 30 numbered items shipped through v0.26.0. Preview diagnostics are partial. |
+| [Feature plan](docs/PLAN.md) | 29 of 30 numbered items shipped through v0.26.1. Preview diagnostics are partial. |
 | [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
 | [Plugin roadmap](docs/PLAN-PLUGINS.md) | Upstream plugin inventory and 12 proposed additions, with dependencies and acceptance checks |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |

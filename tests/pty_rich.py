@@ -13,12 +13,11 @@ import time
 import zipfile
 import zlib
 
-from pty_smoke import DOWN, F5, HOME, INSERT, launch
+from pty_smoke import DOWN, PARENT, F5, HOME, INSERT, launch
 
 CTRL_Q = b"\x11"
 ENTER = b"\r"
 ESC = b"\x1b"
-BACKSPACE = b"\x7f"
 F8 = b"\x1b[19~"
 TOOL_ENV = {"NO_COLOR": "", "COLORTERM": "truecolor"}
 DIMENSIONS = "16 × 12"
@@ -315,7 +314,7 @@ def zip_writes(binary, root):
         term.wait_for("▀")
         term.send(CTRL_Q)
         term.wait_for("beta.txt", absent=QUICK_TITLE)
-        term.send(BACKSPACE + F8)
+        term.send(PARENT + F8)
         term.wait_for("Delete from ZIP")
         term.send(ESC)
         term.wait_for("folder", absent="Delete from ZIP")

@@ -21,6 +21,7 @@ DOWN = b"\x1b[B"
 HOME = b"\x1b[H"
 END = b"\x1b[F"
 INSERT = b"\x1b[2~"
+PARENT = b"\x1b[5;5~"
 F5 = b"\x1b[15~"
 CSI = re.compile(r"(\x1b\[([0-?]*)[ -/]*([@-~]))|([^\x1b]+)")
 
@@ -183,7 +184,7 @@ def main(binary):
             term.wait_for("right-root.txt")
             term.send(b"\t" + HOME + DOWN + b"\r")
             term.wait_for("right-child.txt")
-            term.send(b"\x7f")
+            term.send(HOME + b"\r")
             term.wait_for("right-root.txt")
             term.send(b"\t" + HOME + DOWN + INSERT + END)
             confirm_copy(term)

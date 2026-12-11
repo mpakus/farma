@@ -1,6 +1,6 @@
 # Farma feature plan
 
-At v0.26.0, items 1 and 3–30 have shipped. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including additional panel modes, command customization, macros and virtual panels. [Compatibility audit](far-parity.md)
+At v0.26.1, items 1 and 3–30 have shipped. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including additional panel modes, command customization, macros and virtual panels. [Compatibility audit](far-parity.md)
 
 | Order | Feature | First complete workflow | Effort | Status in v0.7.0 |
 | --- | --- | --- | --- | --- |
@@ -20,7 +20,7 @@ At v0.26.0, items 1 and 3–30 have shipped. Item 2, preview diagnostics, is par
 | Order | Feature | Shipped behavior |
 | --- | --- | --- |
 | 11 | Open a local file with Enter | Launches the default desktop application with a single absolute path and reports launcher failures. Directories and supported archives open in the panel. |
-| 12 | Confirm deletion with Delete | Delete and F8 share the same configurable panel action. It confirms moving local entries to Trash or removing ZIP members. Marks take precedence over the cursor. |
+| 12 | Confirm deletion with Delete | Delete and F8 share the same configurable panel action. It confirms moving local entries to Trash or removing ZIP members. Marks take precedence over the cursor. In v0.26.1, Backspace shares this binding and both keys erase left when editing a command. [Terminal test](../tests/pty_panel_open.py) |
 
 ## Completed in v0.10.0
 

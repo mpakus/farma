@@ -832,7 +832,7 @@ impl App {
                 | KeyCode::Home
                 | KeyCode::End
                 | KeyCode::Enter
-                | KeyCode::Backspace
+                | KeyCode::PageUp
         ) {
             self.status.clear();
         }
@@ -846,14 +846,14 @@ impl App {
             KeyCode::Down => self.panels[self.active].down(),
             KeyCode::Home => self.panels[self.active].home(),
             KeyCode::End => self.panels[self.active].end(),
+            KeyCode::PageUp if key.modifiers == KeyModifiers::CONTROL => {
+                let result = self.panels[self.active].parent();
+                self.navigation_result(result);
+            }
             KeyCode::PageUp => self.panels[self.active].page_up(),
             KeyCode::PageDown => self.panels[self.active].page_down(),
             KeyCode::Enter => {
                 let result = self.enter_panel();
-                self.navigation_result(result);
-            }
-            KeyCode::Backspace => {
-                let result = self.panels[self.active].parent();
                 self.navigation_result(result);
             }
             KeyCode::Char(' ') => self.panels[self.active].mark(),

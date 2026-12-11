@@ -9,7 +9,7 @@ import tarfile
 import tempfile
 import zipfile
 
-from pty_smoke import DOWN, HOME, launch, confirm_copy
+from pty_smoke import DOWN, PARENT, HOME, launch, confirm_copy
 
 
 F3 = b"\x1bOR"
@@ -19,7 +19,6 @@ F7 = b"\x1b[18~"
 F8 = b"\x1b[19~"
 ENTER = b"\r"
 ESC = b"\x1b"
-PARENT = b"\x7f"
 
 
 def files(binary, root):

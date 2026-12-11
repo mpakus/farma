@@ -285,7 +285,7 @@ impl App {
         };
         match (key.code, key.modifiers) {
             (KeyCode::Esc, _) if self.job.is_some() => self.cancel_job(),
-            (KeyCode::Esc | KeyCode::Backspace, _) => {
+            (KeyCode::Esc, _) | (KeyCode::PageUp, KeyModifiers::CONTROL) => {
                 self.temp_panels[self.active] = None;
                 self.status.clear();
             }

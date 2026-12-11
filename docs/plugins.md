@@ -1,6 +1,6 @@
 # Plugin API and format support
 
-Farma 0.26.0 discovers file-panel and Quick View providers by manifest. Editor highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
+Farma 0.26.1 discovers file-panel and Quick View providers by manifest. Editor highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
 
 ## Editor plugins in Farma
 
@@ -75,7 +75,7 @@ Return an error as `{"id":"h1","error":{"message":"Expected UTF-8 CSV"}}`. F11 r
 
 ## Install a panel provider
 
-Install the manifest and executable in the same plugin roots as Quick View providers. Press **F11**, select the provider and press **Enter**. **Enter** opens a folder or file, **F3** views a file, **Backspace** returns to the parent and **Esc** closes the provider browser. Read and navigation requests run in the background. Escape during a request cancels it. A provider supplies an opaque ID for each row. Two rows may have the same display name.
+Install the manifest and executable in the same plugin roots as Quick View providers. Press **F11**, select the provider and press **Enter**. **Enter** opens a folder or file, **F3** views a file, **Ctrl+PageUp** returns to the parent and **Esc** closes the provider browser. Read and navigation requests run in the background. Escape during a request cancels it. A provider supplies an opaque ID for each row. Two rows may have the same display name.
 
 ```toml
 id = "org.example.catalog"

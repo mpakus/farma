@@ -14,8 +14,8 @@ import tarfile
 import tempfile
 import time
 
-from pty_smoke import DOWN, HOME, INSERT, confirm_copy, launch
-from pty_milestone2 import ENTER, ESC, F3, F8, PARENT
+from pty_smoke import DOWN, PARENT, HOME, INSERT, confirm_copy, launch
+from pty_milestone2 import ENTER, ESC, F3, F8
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "archives"
 PAYLOAD = b"Farma archive reader fixture\n" * 17
