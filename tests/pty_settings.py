@@ -33,7 +33,16 @@ def check_settings(binary, root):
     with launch(binary, left, right, env=environment) as term:
         term.wait_for("alpha.txt")
         term.send(F1)
-        term.wait_for("c                      Copy")
+        term.wait_for("Help · Panels")
+        # The binding list can span several screens as panel commands are added.
+        for _ in range(16):
+            try:
+                term.wait_for("c                      Copy", timeout=0.2)
+                break
+            except AssertionError:
+                term.send(DOWN * 4)
+        else:
+            term.wait_for("c                      Copy")
         term.send(ESC)
         term.wait_for("alpha.txt", absent="Help · Panels")
         term.send(HOME + DOWN + DOWN)
