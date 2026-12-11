@@ -66,6 +66,8 @@ pub(crate) const GROUPS: [&str; 5] = ["Left", "Files", "Commands", "Options", "R
 pub(crate) const USER: usize = GROUPS.len();
 const HISTORY: usize = USER + 1;
 const LANGUAGES: usize = HISTORY + 1;
+const LEFT_VOLUMES: usize = LANGUAGES + 1;
+const RIGHT_VOLUMES: usize = LEFT_VOLUMES + 1;
 
 fn initial_matches(label: &str, ch: char) -> bool {
     label
@@ -231,9 +233,10 @@ impl KeyBar {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) enum Command {
     Binding(&'static str),
+    Volume(usize, std::path::PathBuf),
     Help,
     Language,
     SetLanguage(Language),
@@ -275,6 +278,14 @@ impl Menu {
                 ("Show hidden", Binding("show_hidden")),
                 ("Filter", Binding("filter")),
                 ("Mark by mask", Binding("mark_mask")),
+                (
+                    "Mounted volumes",
+                    Binding(if group == 0 {
+                        "left_volumes"
+                    } else {
+                        "right_volumes"
+                    }),
+                ),
             ],
             1 => &[
                 ("View", Binding("view")),
@@ -323,11 +334,11 @@ impl Menu {
         };
         let mut items: Vec<_> = entries
             .iter()
-            .map(|&(label, command)| {
+            .map(|(label, command)| {
                 let key = match command {
                     Binding(id) => keys
                         .actions(Context::Panels)
-                        .find(|b| b.id == id)
+                        .find(|b| b.id == *id)
                         .and_then(|b| b.keys.split(" / ").next())
                         .unwrap_or(""),
                     Help => "F1",
@@ -338,7 +349,7 @@ impl Menu {
                         .unwrap_or(""),
                     _ => "",
                 };
-                (tr(label).to_owned(), key.to_owned(), command)
+                (tr(label).to_owned(), key.to_owned(), command.clone())
             })
             .collect();
         if group == USER {
@@ -386,8 +397,48 @@ impl Menu {
         }
     }
 
+    pub(crate) fn volumes(
+        side: usize,
+        roots: Vec<std::path::PathBuf>,
+        current: &std::path::Path,
+    ) -> Self {
+        let row = roots
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| current.starts_with(p))
+            .max_by_key(|(_, p)| p.components().count())
+            .map_or(0, |(i, _)| i);
+        Self {
+            group: if side == 0 {
+                LEFT_VOLUMES
+            } else {
+                RIGHT_VOLUMES
+            },
+            row,
+            items: roots
+                .into_iter()
+                .map(|p| {
+                    (
+                        crate::panels::display_path(&p),
+                        String::new(),
+                        Command::Volume(side, p),
+                    )
+                })
+                .collect(),
+        }
+    }
+    fn title(&self) -> &'static str {
+        tr(match self.group {
+            USER => "User menu",
+            LANGUAGES => "Language",
+            LEFT_VOLUMES => "Left panel volumes",
+            RIGHT_VOLUMES => "Right panel volumes",
+            _ => "Command history",
+        })
+    }
+
     pub(crate) fn command(&self) -> Option<Command> {
-        self.items.get(self.row).map(|i| i.2)
+        self.items.get(self.row).map(|i| i.2.clone())
     }
     pub(crate) fn last(&mut self) {
         self.row = self.items.len().saturating_sub(1);
@@ -421,7 +472,11 @@ impl Menu {
             .map(|(name, key, _)| name.width() + key.width() + 6)
             .max()
             .unwrap_or(20)
-            .max(20);
+            .max(if self.group >= USER {
+                self.title().width() + 4
+            } else {
+                20
+            });
         let width = area.width.min(u16::try_from(preferred).unwrap_or(u16::MAX));
         let height = area
             .height
@@ -468,14 +523,7 @@ impl Menu {
             .style(MENU);
         if self.group >= USER {
             block = block
-                .title(format!(
-                    " {} ",
-                    tr(match self.group {
-                        USER => "User menu",
-                        LANGUAGES => "Language",
-                        _ => "Command history",
-                    })
-                ))
+                .title(format!(" {} ", self.title()))
                 .title_alignment(Alignment::Center);
         }
         let inner = block.inner(rect);
@@ -511,6 +559,11 @@ impl Menu {
                 .saturating_add(1))
             .min(row.width);
             frame.render_widget(Block::new().style(style), row);
+            let label = if matches!(self.group, LEFT_VOLUMES | RIGHT_VOLUMES) {
+                crate::panels::tail(label, usize::from(row.width.saturating_sub(width + 1)))
+            } else {
+                std::borrow::Cow::Borrowed(label.as_str())
+            };
             frame.render_widget(
                 Paragraph::new(format!(" {label}")).style(style),
                 Rect::new(row.x, row.y, row.width - width, 1),

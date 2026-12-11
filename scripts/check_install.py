@@ -113,6 +113,8 @@ def verify_install(args):
                 suites.append("pty_updates.py")
             if major_minor >= (0, 17):
                 suites.append("pty_cursor_ops.py")
+            if major_minor >= (0, 18):
+                suites.append("pty_volumes.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:

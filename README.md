@@ -2,7 +2,7 @@
 
 Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
-In **v0.17.0**, **Shift+F5** copies the cursor item and **Shift+F8** deletes it even when other files are marked. **Shift+Delete** permanently deletes the selection, and **Shift+F1** creates an archive. [Comparison rules](#compare-two-folders)
+In **v0.18.0**, press **Alt+F1** to choose a mounted volume for the left panel or **Alt+F2** for the right. [Volume menu controls](#choose-a-mounted-volume)
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.17.0
+## Download prebuilt binaries · v0.18.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.17.0/farma-0.17.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.17.0/farma-0.17.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.17.0/farma-0.17.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.17.0/farma-0.17.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.17.0/farma-0.17.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.17.0/farma-0.17.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.17.0/farma-0.17.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.17.0/farma-0.17.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.18.0/farma-0.18.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.18.0/farma-0.18.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.18.0/farma-0.18.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.18.0/farma-0.18.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.18.0/farma-0.18.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.18.0/farma-0.18.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.18.0/farma-0.18.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.18.0/farma-0.18.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.17.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.17.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.18.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.18.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -58,6 +58,7 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | Key | Action |
 | --- | --- |
 | F1 or Alt+H | Open help for the panels, editor or viewer. Select a command and press Enter to run it. In the panels, ? also opens help. |
+| Alt+F1 / Alt+F2 | Choose a mounted volume for the left / right panel. |
 | F2 | Open the user menu. Choose a shell command to run in the active panel’s directory. |
 | F9 | Open the top menu. Left and Right switch menus, Up and Down select an item, Enter runs it, and Esc closes the menu. |
 | Ctrl+O | Switch between the panels and command output. |
@@ -82,6 +83,12 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | F10 | Exit from the panels. |
 
 File jobs run one at a time in the background. A staged overwrite keeps the original file in place until the replacement is complete. Cancellation preserves entries already copied, moved or deleted. Directory listings are synchronous.
+
+### Choose a mounted volume
+
+Press **Alt+F1** for the left panel or **Alt+F2** for the right. If your desktop intercepts these keys, open **F9 → Left → Mounted volumes** or **F9 → Right → Mounted volumes**. The menu highlights the mount containing that panel’s current folder. Inside an archive, it uses the location of the archive file.
+
+Choose a mount path with **↑ / ↓**, **Home** or **End**, then press **Enter** or click its row. The chosen panel opens the volume root. The other panel keeps its folder, cursor and marks, and keyboard focus stays on the previously active side. **Esc** cancels. Reopen the menu to see newly mounted volumes. If a volume is unmounted while the menu is open, Farma reports it and keeps the current folder.
 
 ### Compare two folders
 

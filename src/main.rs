@@ -25,6 +25,7 @@ mod syntax;
 mod trash;
 mod updates;
 mod viewer;
+mod volumes;
 mod zip_write;
 
 use std::env;
@@ -177,7 +178,8 @@ enum Dialog {
 }
 
 enum Opened {
-    Folder(usize, Box<Panel>),
+    Folder(usize, Option<Box<Panel>>),
+    VolumeMenu(usize, Vec<PathBuf>),
     ChooseEncoding {
         path: PathBuf,
         selected: encoding::Encoding,
@@ -924,8 +926,9 @@ impl App {
                     );
                 }
             },
+            Some(Command::Volume(side, path)) => self.choose_volume(side, path),
             Some(Command::Binding(id)) => {
-                if matches!(menu.group, 0 | 4) {
+                if matches!(menu.group, 0 | 4) && !matches!(id, "left_volumes" | "right_volumes") {
                     self.active = side;
                 }
                 let event = self
@@ -1296,8 +1299,22 @@ impl App {
                 self.source_picker = Some((path, encoding::Picker::new(selected)));
                 self.status = error.map_or_else(String::new, |message| status_line(&message));
             }
+            Ok(Opened::VolumeMenu(side, roots)) => {
+                self.menu = Some(classic::Menu::volumes(
+                    side,
+                    roots,
+                    self.panels[side].last_local_directory(),
+                ));
+                self.status.clear();
+            }
             Ok(Opened::Folder(side, panel)) => {
-                self.panels[side] = *panel;
+                if let Some(panel) = panel {
+                    self.panels[side] = *panel;
+                }
+                self.console.visible = false;
+                if side != self.active {
+                    self.quick_view.enabled = false;
+                }
                 self.status.clear();
             }
             Ok(Opened::Archive(archive)) => {

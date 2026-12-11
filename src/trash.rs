@@ -84,16 +84,17 @@ mod platform {
     use super::RemovalTarget;
     use std::{
         env,
-        ffi::{OsStr, OsString},
+        ffi::OsStr,
         fs::{self, DirBuilder, File},
         io::{self, Write},
         os::unix::{
-            ffi::{OsStrExt, OsStringExt},
+            ffi::OsStrExt,
             fs::{DirBuilderExt, MetadataExt},
         },
         path::{Path, PathBuf},
     };
 
+    use crate::volumes::mount_points;
     use rustix::fs::{
         AtFlags, Mode, OFlags, RenameFlags, Stat, fstat, mkdirat, open, openat, renameat_with,
         statat, unlinkat,
@@ -116,37 +117,6 @@ mod platform {
             })?;
         let mounts = mount_points(&fs::read("/proc/self/mountinfo")?);
         move_with(target, &data_home, &mounts)
-    }
-
-    fn mount_points(table: &[u8]) -> Vec<PathBuf> {
-        table
-            .split(|b| *b == b'\n')
-            .filter_map(|line| {
-                let name = line.split(|b| *b == b' ').nth(4)?;
-                // mountinfo escapes spaces, tabs, newlines and backslashes using octal.
-                let mut raw = Vec::with_capacity(name.len());
-                let mut pos = 0;
-                while pos < name.len() {
-                    if name[pos] == b'\\'
-                        && let Some(digits) = name.get(pos + 1..pos + 4)
-                    {
-                        let b = match digits {
-                            b"040" => b' ',
-                            b"011" => b'\t',
-                            b"012" => b'\n',
-                            b"134" => b'\\',
-                            _ => return None,
-                        };
-                        raw.push(b);
-                        pos += 4;
-                    } else {
-                        raw.push(name[pos]);
-                        pos += 1;
-                    }
-                }
-                Some(PathBuf::from(OsString::from_vec(raw)))
-            })
-            .collect()
     }
 
     fn volume<'a>(path: &Path, mounts: &'a [PathBuf]) -> io::Result<&'a Path> {

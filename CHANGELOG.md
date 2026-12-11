@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.18.0 · 2026-12-11
+
+- Alt+F1 and Alt+F2 open mounted-volume menus for the left and right panels on macOS and Linux. The menu selects the mount containing the panel’s folder and rechecks the chosen mount before opening it.
+- Both actions are remappable and available under F9 → Left or Right → Mounted volumes. The picker supports keyboard and mouse selection in all eight interface languages.
+
 ## v0.17.0 · 2026-12-11
 
 - Shift+F5 copies the cursor item. Local copies accept a new filename or a destination directory, and archive transfers use just the cursor entry.

@@ -126,6 +126,10 @@ impl App {
 
     pub(crate) fn folder_keys(&mut self, key: KeyEvent) -> bool {
         let result = match (key.code, key.modifiers) {
+            (KeyCode::F(n @ (1 | 2)), KeyModifiers::ALT) => {
+                self.show_volumes(usize::from(n - 1));
+                return true;
+            }
             (KeyCode::F(12), KeyModifiers::ALT) => self.show_folders(false),
             (KeyCode::Char('b'), mods) if mods == KeyModifiers::CONTROL | KeyModifiers::ALT => {
                 self.show_folders(true)
@@ -184,7 +188,7 @@ impl App {
         let load = self.panels[side].folder_loader(location);
         self.open(move |cancel| {
             load(cancel)
-                .map(|panel| Opened::Folder(side, Box::new(panel)))
+                .map(|panel| Opened::Folder(side, Some(Box::new(panel))))
                 .map_err(|e| io::Error::new(e.kind(), i18n::format("{0}: {1}", &[&label, &e])))
         });
     }

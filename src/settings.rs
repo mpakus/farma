@@ -37,6 +37,8 @@ const PANELS: &[Action] = &[
     ("user_menu", "User menu", &["F2"]),
     ("menu", "Menu bar", &["F9"]),
     ("console", "Show or hide panels", &["Ctrl+O"]),
+    ("left_volumes", "Left panel volumes", &["Alt+F1"]),
+    ("right_volumes", "Right panel volumes", &["Alt+F2"]),
     ("folder_history", "Folder history", &["Alt+F12"]),
     ("folder_shortcuts", "Folder shortcuts", &["Ctrl+Alt+B"]),
     ("history", "Command history", &["Alt+F8"]),
