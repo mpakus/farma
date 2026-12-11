@@ -1,6 +1,6 @@
 # Plugin API and format support
 
-Farma 0.29.0 discovers file-panel and Quick View providers by manifest. Editor highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
+Farma 0.30.0 discovers file-panel and Quick View providers by manifest. Editor highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
 
 ## Editor plugins in Farma
 
@@ -109,6 +109,14 @@ Each pod row carries its UID. F3 shows condition types, statuses and reasons. Th
 Kubernetes panel requests have a 12-second deadline within the 30-second operation budget, allowing for credential helper startup and the two identity checks. Its compound IDs allow up to 4,096 characters for qualified context and resource names. [Implementation](../src/kubernetes.rs) · [Terminal and snapshot tests](../tests/pty_kubernetes.py)
 
 To repeat the live check, use a ready test pod whose selected container has restarted once. Its previous logs must contain `farma-p02-previous` and its current logs must contain `farma-p02-current`. Run `python3 tests/pty_kubernetes.py target/debug/farma --live CONTEXT NAMESPACE POD CONTAINER` with a kubeconfig that can read that workload.
+
+### Process inspector
+
+The built-in `org.farma.processes` worker samples visible processes when the panel opens or the user presses F5. It uses macOS libproc or Linux procfs and needs no external command. Rows show a PID and the kernel’s process name, which can be truncated. The worker excludes itself, skips zombies and omits processes the OS prevents it from sampling. The list stays fixed while paging. Type to filter by name or PID. Refresh retains the selected process if its identity still matches.
+
+F3 collects fresh details. The row ID combines the PID with the macOS creation timestamp in microseconds or Linux start ticks since boot. The worker verifies this identity before and after looking up the executable and owner. An exited process or a different start time produces an expired-entry message. The viewer shows the executable path where accessible, falling back to the kernel name. Owner uses the effective UID with the account name when available.
+
+Elapsed time uses hours, minutes and seconds. CPU time adds user and kernel time across threads, with milliseconds. Resident memory is shown in KiB. The worker excludes arguments and environment variables from the report. [macOS collector](../src/processes/macos.rs) · [Linux collector](../src/processes/linux.rs) · [Provider](../src/processes.rs) · [Live terminal tests](../tests/pty_processes.py)
 
 ### AI agent runs
 

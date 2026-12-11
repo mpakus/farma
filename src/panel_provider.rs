@@ -129,6 +129,10 @@ impl<'a> Session<'a> {
 }
 
 impl PanelProvider {
+    pub(crate) fn is_process_inspector(&self) -> bool {
+        self.program.args == [crate::processes::FLAG]
+    }
+
     pub(crate) fn bind_inbox(&mut self, directory: Option<&std::path::Path>) -> io::Result<()> {
         // External packages with the same ID keep their own working directory.
         if self.program.args == [crate::agent_runs::FLAG] {

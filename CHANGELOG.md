@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.30.0 · 2026-12-11
+
+- F11 → Processes opens the built-in read-only process inspector on macOS and Linux. Type a PID or name to filter, press F3 to inspect the executable, owner, elapsed time, CPU time, resident memory and threads, or press F5 to refresh. Farma checks each process’s start time before showing details.
+
 ## v0.29.0 · 2026-12-11
 
 - F11 now includes AI agent runs. Open a local folder of exported runs to read tasks, transcripts, changed-file lists and proposed diffs in F3. The read-only inbox works offline. The package includes a sample export under `docs/agent-runs`.

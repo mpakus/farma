@@ -25,6 +25,7 @@ mod panels;
 mod plugin_menu;
 mod plugins;
 mod preview;
+mod processes;
 mod profile_data;
 mod provider_browser;
 mod quick_view;
@@ -2536,6 +2537,7 @@ async fn main() -> io::Result<()> {
             args.next();
         }
         Some(agent_runs::FLAG) if env::args_os().len() == 2 => return agent_runs::worker(),
+        Some(processes::FLAG) if env::args_os().len() == 2 => return processes::worker(),
         Some("--kubernetes-provider") if env::args_os().len() == 2 => return kubernetes::worker(),
         Some("--docker-provider") if env::args_os().len() == 2 => return docker::worker(),
         Some("--search-results-provider") if env::args_os().len() == 2 => {

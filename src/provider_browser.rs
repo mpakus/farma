@@ -24,6 +24,8 @@ pub(crate) struct Browser {
     provider: PanelProvider,
     levels: Vec<Level>,
     entries: Vec<PanelItem>,
+    processes: Vec<PanelItem>,
+    filter: String,
     cursor: ListState,
     listing: Rect,
     viewer: Option<Viewer>,
@@ -35,6 +37,8 @@ impl Browser {
             provider,
             levels: Vec::new(),
             entries: Vec::new(),
+            processes: Vec::new(),
+            filter: String::new(),
             cursor: ListState::default(),
             listing: Rect::default(),
             viewer: None,
@@ -47,6 +51,10 @@ impl Browser {
             return;
         }
         let mut title = self.provider.name.clone();
+        if !self.filter.is_empty() {
+            title.push_str(" / ");
+            title.push_str(&self.filter);
+        }
         if let Some(level) = self.levels.last().filter(|l| !l.name.is_empty()) {
             title.push_str(" / ");
             title.push_str(&level.name);
@@ -74,9 +82,11 @@ impl Browser {
         );
         let footer = frame.area().rows().next_back().unwrap_or_default();
         frame.render_widget(
-            Paragraph::new(i18n::tr(
-                "Enter Open  F3 View  Ctrl+PageUp Parent  Esc Close",
-            ))
+            Paragraph::new(if self.provider.is_process_inspector() {
+                i18n::tr("Type to filter  F3 View  F5 Refresh  Esc Close")
+            } else {
+                i18n::tr("Enter Open  F3 View  Ctrl+PageUp Parent  Esc Close")
+            })
             .style(classic::SELECT),
             footer,
         );
@@ -94,11 +104,31 @@ impl Browser {
     }
 
     pub(crate) fn enter(&mut self, levels: Vec<Level>, entries: Vec<PanelItem>) {
+        if self.provider.is_process_inspector() {
+            self.processes = entries;
+            self.filter_processes();
+            return;
+        }
         self.entries = entries;
         let cursor = levels.last().map_or(0, |level| level.cursor);
         self.levels = levels;
         self.cursor = ListState::default();
         self.select(cursor);
+    }
+
+    fn filter_processes(&mut self) {
+        let previous = self.cursor.selected().and_then(|i| self.entries.get(i));
+        let query = self.filter.to_lowercase();
+        let entries: Vec<_> = self
+            .processes
+            .iter()
+            .filter(|entry| query.is_empty() || entry.name.to_lowercase().contains(&query))
+            .cloned()
+            .collect();
+        let cursor = previous.and_then(|p| entries.iter().position(|e| e.id == p.id));
+        self.entries = entries;
+        self.cursor = ListState::default();
+        self.select(cursor.unwrap_or_default());
     }
 
     pub(crate) fn show_viewer(&mut self, file: ViewerFile) {
@@ -176,6 +206,31 @@ impl App {
             }
             return;
         }
+        if browser.provider.is_process_inspector() {
+            match key.code {
+                KeyCode::F(5) => return self.load_provider_dir(vec![Level::default()]),
+                KeyCode::Char(c)
+                    if key.modifiers.difference(KeyModifiers::SHIFT).is_empty()
+                        && !c.is_control()
+                        && browser.filter.len() < 256 =>
+                {
+                    browser.filter.push(c);
+                }
+                KeyCode::Backspace | KeyCode::Delete => {
+                    browser.filter.pop();
+                }
+                KeyCode::Esc if !browser.filter.is_empty() => browser.filter.clear(),
+                _ => return self.navigate_provider(key),
+            }
+            self.status.clear();
+            browser.filter_processes();
+            return;
+        }
+        self.navigate_provider(key);
+    }
+
+    fn navigate_provider(&mut self, key: KeyEvent) {
+        let browser = self.provider_browser.as_mut().expect("active provider");
         let index = browser.cursor.selected().unwrap_or(0);
         let page = usize::from(browser.listing.height.max(1));
         match key.code {

@@ -106,6 +106,11 @@ impl Registry {
             i18n::tr("AI agent runs"),
             crate::agent_runs::FLAG,
         );
+        registry.builtin(
+            crate::processes::ID,
+            i18n::tr("Processes"),
+            crate::processes::FLAG,
+        );
         registry.editor(
             "FARMA_HIGHLIGHTER",
             i18n::tr("External highlighter"),
