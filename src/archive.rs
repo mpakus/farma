@@ -138,13 +138,7 @@ impl Archive {
     }
 
     pub(crate) fn check_stamp(&self, stamp: Stamp) -> io::Result<()> {
-        if self.stamp == stamp {
-            Ok(())
-        } else {
-            Err(invalid(
-                "archive changed. Reopen it and select members again",
-            ))
-        }
+        self.stamp.check(stamp)
     }
 
     pub(crate) fn descendants<'a>(&'a self, dir: &'a Path) -> impl Iterator<Item = &'a MemberInfo> {
@@ -279,6 +273,20 @@ pub(crate) struct Stamp {
 }
 
 impl Stamp {
+    pub(crate) fn check(self, stamp: Self) -> io::Result<()> {
+        if self == stamp {
+            Ok(())
+        } else {
+            Err(invalid(
+                "archive changed. Reopen it and select members again",
+            ))
+        }
+    }
+
+    pub(crate) fn at(path: &Path) -> io::Result<Self> {
+        Ok(Self::from(&fs::symlink_metadata(path)?))
+    }
+
     fn from(metadata: &Metadata) -> Self {
         Self {
             device: metadata.dev(),

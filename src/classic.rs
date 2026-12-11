@@ -218,6 +218,19 @@ impl KeyBar {
             .to_owned()
         }))
     }
+    pub(crate) fn results(map: &Keymap) -> Self {
+        let mut bar = Self::new(Context::Panels, map);
+        for index in 1..10_u8 {
+            let event = KeyEvent::from(KeyCode::F(index + 1));
+            if !map.resolve(Context::Panels, event).is_some_and(|k| {
+                matches!(k.code, KeyCode::F(3..=5 | 9..=11)) || k.code == KeyCode::Esc
+            }) {
+                bar.0[usize::from(index)].clear();
+            }
+        }
+        bar
+    }
+
     pub(crate) fn draw(&self, frame: &mut Frame, area: Rect) {
         frame.render_widget(Block::new().style(COMMAND), area);
         for (i, rect) in key_cells(area).enumerate() {

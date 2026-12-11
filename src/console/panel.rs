@@ -32,6 +32,11 @@ impl App {
             (Char(']'), m) if m == ctrl_shift => (passive, true, true, TargetScope::Cursor),
             _ => return false,
         };
+        if self.temp_panels[side].is_some() {
+            i18n::tr("This action is unavailable in the temporary panel.")
+                .clone_into(&mut self.status);
+            return true;
+        }
         let panel = &self.panels[side];
         let Some(directory) = panel.local_directory() else {
             self.status = i18n::tr("Extract archive members before inserting shell paths.").into();

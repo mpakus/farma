@@ -16,6 +16,10 @@ pub(crate) struct PluginMenu {
 }
 
 impl PluginMenu {
+    pub(crate) fn selected(&self) -> Option<usize> {
+        self.list.selected()
+    }
+
     fn select(&mut self, index: usize) {
         let selected = (self.count != 0).then(|| index.min(self.count - 1));
         self.list.select(selected);
@@ -111,7 +115,14 @@ impl PluginMenu {
             );
             frame.render_widget(Paragraph::new(i18n::tr("Install a preview plugin in the plugins directory beside config.toml, then press F5.")).wrap(Wrap { trim: true }), details);
         }
-        let keys = if self.max_scroll > 0 {
+        let keys = if self
+            .list
+            .selected()
+            .and_then(|i| plugins.get(i))
+            .is_some_and(|p| p.role.starts_with("panel.") || p.role.contains(", panel.list"))
+        {
+            crate::classic::action_hints(i18n::tr("Enter Open  F5 Reload  Esc Close"), inner.width)
+        } else if self.max_scroll > 0 {
             full_hints
         } else {
             crate::classic::action_hints(i18n::tr("↑/↓ Select  F5 Reload  Esc Close"), inner.width)

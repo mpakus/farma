@@ -15,7 +15,7 @@ use crate::{
 };
 
 pub(crate) struct LocalCopy {
-    sources: Vec<PathBuf>,
+    sources: copy::LocalSources,
     destination: PathBuf,
     draft: Option<String>,
     mask: String,
@@ -28,7 +28,7 @@ pub(crate) struct LocalCopy {
 impl LocalCopy {
     pub(crate) fn new(sources: Vec<PathBuf>, destination: PathBuf, mask: String) -> Self {
         Self {
-            sources,
+            sources: copy::LocalSources::Paths(sources),
             destination,
             draft: None,
             mask,
@@ -36,6 +36,16 @@ impl LocalCopy {
             multiple: false,
             newer: false,
             error: None,
+        }
+    }
+
+    pub(crate) fn from_hits(
+        hits: Vec<crate::search_worker::SearchHit>,
+        destination: PathBuf,
+    ) -> Self {
+        Self {
+            sources: copy::LocalSources::Results(hits),
+            ..Self::new(Vec::new(), destination, String::new())
         }
     }
 

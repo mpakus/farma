@@ -35,5 +35,6 @@ class Farma < Formula
   test do
     assert_equal "farma #{version}", shell_output("#{bin}/farma --version").strip
     assert_predicate pkgshare/"plugins/delimited/preview.py", :executable? if version >= "0.7.0"
+    assert_predicate pkgshare/"plugins/search-results/panel.sh", :executable? if version >= "0.26.0"
   end
 end

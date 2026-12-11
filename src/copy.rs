@@ -16,6 +16,9 @@ use crate::{masks::Masks, panels::display_path};
 
 #[path = "file_ops.rs"]
 mod file_ops;
+#[path = "search_copy.rs"]
+mod search_copy;
+pub(crate) use search_copy::{LocalSources, TransferSources};
 
 pub(crate) use file_ops::{RemovalTarget, mkdir, start_delete, start_move};
 
@@ -59,19 +62,21 @@ pub(crate) fn start(sources: Vec<PathBuf>, destination: PathBuf) -> io::Result<J
 
 /// Preflight the roots together, then stage and publish each file independently.
 pub(crate) fn start_options(
-    sources: Vec<PathBuf>,
+    sources: impl Into<LocalSources>,
     destinations: Vec<PathBuf>,
     newer_only: bool,
     mask: Masks,
 ) -> io::Result<Job> {
+    let selection = sources.into();
     start_job("farma-copy", move |worker| {
+        let sources = selection.paths()?;
         worker.newer_only = newer_only;
         worker.mask = mask;
         let roots = worker.destination_roots(&sources, &destinations)?;
         for (root, metadata) in roots {
             worker.check_cancel()?;
             check_directory(&root, &metadata)?;
-            worker.copy_into(&sources, &root, &metadata)?;
+            selection.copy_to(worker, &sources, &root, &metadata)?;
         }
         Ok(())
     })

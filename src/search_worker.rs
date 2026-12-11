@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::fs::OpenOptions;
 use std::io;
 
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -51,6 +51,7 @@ pub(crate) struct SearchHit {
     pub(crate) location: Location,
     pub(crate) directory: bool,
     pub(crate) archive_stamp: Option<Stamp>,
+    local_id: Option<(u64, u64)>,
 }
 
 impl SearchHit {
@@ -59,7 +60,42 @@ impl SearchHit {
             location: Location::new(path, None),
             directory,
             archive_stamp: None,
+            local_id: std::fs::symlink_metadata(path)
+                .ok()
+                .map(|m| (m.dev(), m.ino())),
         }
+    }
+
+    pub(crate) fn follow_save(&mut self, path: &Path, before: (u64, u64), after: (u64, u64)) {
+        if self.local_id == Some(before) && self.location.parts() == (path, None) {
+            self.local_id = Some(after);
+        }
+    }
+
+    pub(crate) fn check_local(&self) -> io::Result<()> {
+        let (path, member) = self.location.parts();
+        if member.is_none() {
+            let metadata = std::fs::symlink_metadata(path).map_err(|e| {
+                if e.kind() == io::ErrorKind::NotFound {
+                    io::Error::new(
+                        e.kind(),
+                        crate::i18n::format(
+                            "Result no longer exists: {0}",
+                            &[&crate::panels::display_path(path)],
+                        ),
+                    )
+                } else {
+                    e
+                }
+            })?;
+            if self.local_id != Some((metadata.dev(), metadata.ino())) {
+                return Err(io::Error::other(crate::i18n::format(
+                    "Search result changed: {0}",
+                    &[&crate::panels::display_path(path)],
+                )));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -209,6 +245,7 @@ impl Scan<'_> {
                 location: Location::new(path, Some(&member)),
                 directory,
                 archive_stamp: Some(stamp),
+                local_id: None,
             });
         }
         Ok(())

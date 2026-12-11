@@ -2,7 +2,7 @@
 
 Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
-In **v0.25.0**, F5 can copy missing or newer files to several folders in one operation. **Alt+F6** creates hard or symbolic links, and **Ctrl+A** edits Unix permissions and timestamps. [File operations and attributes](#file-operations-and-attributes)
+In **v0.26.0**, press **F6** in Find results to put matches in a temporary panel. View files from different folders and archives side by side with a destination panel, or mark several results for one copy. [Search controls](#find-files-with-altf7)
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.25.0
+## Download prebuilt binaries · v0.26.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.25.0/farma-0.25.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.25.0/farma-0.25.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.25.0/farma-0.25.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.25.0/farma-0.25.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.25.0/farma-0.25.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.25.0/farma-0.25.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.25.0/farma-0.25.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.25.0/farma-0.25.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.26.0/farma-0.26.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.26.0/farma-0.26.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.26.0/farma-0.26.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.26.0/farma-0.26.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.26.0/farma-0.26.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.26.0/farma-0.26.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.26.0/farma-0.26.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.26.0/farma-0.26.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.25.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.25.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.26.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.26.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -73,7 +73,7 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | Ctrl+Alt+R | Restore the previous group selection in this panel. Press again to switch back. |
 | Alt+F7 | Find files, folders and archive members, or return to a background search. Also available under F9 → Commands → Find files. |
 | Ctrl+Alt+D | Compare the visible entries in both panels. Also available under F9 → Commands → Compare folders. |
-| F11 | List plugins, supported formats, installation paths and errors. F5 reloads the list. |
+| F11 | List plugins, supported formats, installation paths and errors. Enter opens a panel provider. F5 reloads the list. |
 | F8 or Delete | Move selected local files or folders to Trash. Inside a ZIP, either key asks whether to remove the selected members from the archive. |
 | Shift+F5 | Copy only the cursor item. Between local panels, edit the proposed filename to make a sibling copy, or enter a destination path. Ctrl+U clears the field. With an archive panel, copy the cursor item through the usual add/extract dialog. |
 | Shift+F8 | Delete only the cursor item, using the same Trash setting as F8. |
@@ -177,11 +177,14 @@ Archive search examines one archive level and uses the same format readers as ar
 | --- | --- |
 | F3 / F4 | View a local file or archive member / edit a local file. Extract an archive member with F5 before editing it. |
 | Space / Insert | Mark or unmark a result. Insert also advances the cursor. |
-| F5 | Copy marked results or the current match to the opposite panel. For extraction, select entries from one archive per operation. Marked entries with the same destination name must be copied separately. |
+| F5 | Copy marked results or the current match to the opposite panel. A local destination can receive files from different folders and archives in one copy. Copy entries with the same destination name separately. |
 | Enter | Reveal the match in its containing local or archive folder. |
+| F6 | Put the results collected so far in a temporary panel. The cursor and marks carry over. |
 | Tab / Alt+F7 | Return to the panels while the search continues / reopen the results. |
 | Esc | Stop a running search and keep its matches. Press Esc again to close the results. |
 | Ctrl+N | Edit the criteria and start a new search. |
+
+**Working in the temporary panel.** Use **Tab** to switch to the opposite panel and choose a destination. Back in the results, **F3** views the cursor file, **F4** edits a local file and **F5** copies the marks or the cursor item. **Enter** reveals the selected entry in its original folder or archive. **Esc** closes the temporary panel and restores the original listing. The list is a snapshot taken when you press **F6**. [Terminal tests](tests/pty_temp_panel.py)
 
 ### Menus and command line
 
@@ -303,6 +306,8 @@ Key names include `F1` through `F24`, `Space`, `Tab`, `PageUp` and single charac
 ## Discover plugins with F11
 
 Press **F11** in the panels and select a plugin to see its formats, status and manifest or executable path. Release packages include **Delimited table**, a Python 3 plugin for CSV and TSV. Highlight a table and press **Ctrl+Q** to preview it. If a provider fails, Quick View tries the built-in preview and F11 shows the error.
+
+Select a panel provider in **F11** and press **Enter** to browse it. **Enter** opens a folder, **F3** reads a virtual file, **Backspace** returns to the parent and **Esc** closes the panel. Release packages include the search-results provider. Its entries keep their original local paths or archive member identities. [Panel protocol](docs/plugins.md#install-a-panel-provider)
 
 ![F11 showing the CSV and TSV provider after a successful preview](docs/screenshots/plugins.png)
 

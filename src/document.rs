@@ -125,6 +125,10 @@ impl Document {
         self.base.is_none()
     }
 
+    pub(crate) fn disk_id(&self) -> Option<(u64, u64)> {
+        self.base.as_ref().map(|m| (m.dev(), m.ino()))
+    }
+
     pub(crate) fn path(&self) -> &Path {
         &self.path
     }

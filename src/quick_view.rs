@@ -106,6 +106,16 @@ impl QuickView {
         self.plugins.get_or_init(Registry::discover).list()
     }
 
+    pub(crate) fn panel_provider(&self, index: usize) -> Option<crate::plugins::PanelProvider> {
+        self.plugins.get_or_init(Registry::discover).panel(index)
+    }
+
+    pub(crate) fn search_provider(&self) -> Option<crate::plugins::PanelProvider> {
+        self.plugins
+            .get_or_init(Registry::discover)
+            .search_provider()
+    }
+
     pub(crate) fn reload_plugins(&mut self) {
         self.plugins = Arc::default();
         self.invalidate();

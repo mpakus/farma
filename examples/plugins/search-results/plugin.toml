@@ -1,0 +1,5 @@
+id = "org.farma.search-results"
+name = "Search results"
+executable = "panel.sh"
+protocol_major = 1
+roles = ["panel.list", "panel.read"]

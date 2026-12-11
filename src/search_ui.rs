@@ -29,6 +29,7 @@ pub(crate) enum Action {
     None,
     Close,
     Background,
+    Panel,
     View(SearchHit),
     Edit(SearchHit),
     Reveal(SearchHit),
@@ -100,6 +101,21 @@ impl Search {
             }
             self.phase = Phase::Finished(summary);
         }
+    }
+
+    pub(crate) fn snapshot(&self) -> Option<crate::temp_panel::Snapshot> {
+        (!matches!(self.phase, Phase::Form)).then(|| {
+            crate::temp_panel::Snapshot::new(
+                self.root.clone(),
+                self.paths.clone(),
+                self.marked.clone(),
+                self.selected,
+            )
+        })
+    }
+
+    pub(crate) fn hits_mut(&mut self) -> &mut [SearchHit] {
+        &mut self.paths
     }
 
     pub(crate) fn current_local_path(&self) -> Option<&std::path::Path> {
@@ -250,6 +266,7 @@ impl Search {
             }
             KeyCode::Esc | KeyCode::F(10) => return Action::Close,
             KeyCode::Tab | KeyCode::BackTab => return Action::Background,
+            KeyCode::F(6) => return Action::Panel,
             KeyCode::Char('n') if key.modifiers == KeyModifiers::CONTROL => self.reset(),
             KeyCode::Up => self.selected = self.selected.saturating_sub(1),
             KeyCode::Down => self.selected = (self.selected + 1).min(last),
@@ -386,23 +403,6 @@ impl Search {
         frame.render_widget(Paragraph::new(hint).wrap(Wrap { trim: true }), keys);
     }
 
-    fn result_name(&self, path: &SearchHit) -> String {
-        let (file, member) = path.location.parts();
-        let (root_file, root_member) = self.root.parts();
-        let mut name = match (root_member, member) {
-            (Some(base), Some(member)) if file == root_file => {
-                display_path(member.strip_prefix(base).unwrap_or(member))
-            }
-            (_, member) => {
-                Location::new(file.strip_prefix(root_file).unwrap_or(file), member).label()
-            }
-        };
-        if path.directory {
-            name.push('/');
-        }
-        name
-    }
-
     fn draw_results(&mut self, frame: &mut Frame<'_>) {
         let height = frame.area().height.saturating_sub(2).max(8);
         let area = dialog_ui::surface(
@@ -429,6 +429,7 @@ impl Search {
             "F3 View",
             "F4 Edit",
             "F5 Copy",
+            "F6 Panel",
             "Space Mark",
             "Enter Go to",
             "Tab Panels",
@@ -484,7 +485,7 @@ impl Search {
             } else {
                 dialog_ui::NORMAL
             };
-            let name = self.result_name(path);
+            let name = result_name(&self.root, path);
             let name = tail(&name, usize::from(rows.width.saturating_sub(2)));
             let item = Paragraph::new(format!("{mark} {name}")).style(style);
             let row = Rect::new(
@@ -497,6 +498,21 @@ impl Search {
             frame.render_widget(item, row);
         }
     }
+}
+
+pub(crate) fn result_name(root: &Location, path: &SearchHit) -> String {
+    let (file, member) = path.location.parts();
+    let (root_file, root_member) = root.parts();
+    let mut name = match (root_member, member) {
+        (Some(base), Some(member)) if file == root_file => {
+            display_path(member.strip_prefix(base).unwrap_or(member))
+        }
+        (_, member) => Location::new(file.strip_prefix(root_file).unwrap_or(file), member).label(),
+    };
+    if path.directory {
+        name.push('/');
+    }
+    name
 }
 
 #[cfg(test)]

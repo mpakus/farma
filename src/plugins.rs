@@ -47,6 +47,7 @@ struct Entry {
     last_status: ServiceStatus,
 }
 
+#[derive(Clone)]
 struct Provider {
     directory: PathBuf,
     executable: PathBuf,
@@ -63,6 +64,7 @@ struct Manifest {
     #[serde(default)]
     protocol_minor: u32,
     roles: Vec<String>,
+    #[serde(default)]
     extensions: Vec<String>,
 }
 
@@ -124,6 +126,28 @@ impl Registry {
                 info
             })
             .collect()
+    }
+
+    pub(crate) fn panel(&self, index: usize) -> Option<PanelProvider> {
+        let entry = self.entries.get(index)?;
+        entry
+            .info
+            .role
+            .split(", ")
+            .any(|role| role == "panel.list")
+            .then_some(())?;
+        Some(PanelProvider {
+            program: entry.provider.clone()?,
+            name: entry.info.name.clone(),
+            id: entry.info.id.clone(),
+        })
+    }
+
+    pub(crate) fn search_provider(&self) -> Option<PanelProvider> {
+        self.entries
+            .iter()
+            .enumerate()
+            .find_map(|(i, e)| (e.info.id == SEARCH_ID).then(|| self.panel(i)).flatten())
     }
 
     fn push(&mut self, info: PluginInfo, provider: Option<Provider>) {
@@ -333,7 +357,9 @@ fn load_package(dir: &Path) -> io::Result<(PluginInfo, Option<Provider>)> {
             "invalid plugin ID or display name",
         )));
     }
-    if manifest.extensions.is_empty()
+    let panel = manifest.roles.iter().any(|r| r == "panel.list");
+    if (!panel && manifest.extensions.is_empty())
+        || (panel && !manifest.extensions.is_empty())
         || manifest.extensions.len() > 64
         || !manifest.extensions.iter().all(|ext| {
             !ext.is_empty()
@@ -351,8 +377,12 @@ fn load_package(dir: &Path) -> io::Result<(PluginInfo, Option<Provider>)> {
         return Err(io::Error::other(i18n::tr("invalid role names")));
     }
     let mut info = PluginInfo {
+        name: if manifest.id == SEARCH_ID && manifest.name == "Search results" {
+            i18n::tr("Search results").into()
+        } else {
+            manifest.name
+        },
         id: manifest.id,
-        name: manifest.name,
         role: manifest.roles.join(", "),
         formats: manifest
             .extensions
@@ -373,10 +403,21 @@ fn load_package(dir: &Path) -> io::Result<(PluginInfo, Option<Provider>)> {
             "unsupported protocol {0}.{1} (expected 1.0)",
             &[&manifest.protocol_major, &manifest.protocol_minor],
         )))
-    } else if manifest.roles != ["preview.render"] {
-        Err(io::Error::other(i18n::tr(
-            "unsupported roles (expected preview.render)",
-        )))
+    } else if !(manifest.roles == ["preview.render"]
+        || (panel
+            && manifest.roles.iter().any(|r| r == "panel.read")
+            && manifest
+                .roles
+                .iter()
+                .all(|r| matches!(r.as_str(), "panel.list" | "panel.read" | "panel.write"))
+            && manifest
+                .roles
+                .iter()
+                .collect::<std::collections::HashSet<_>>()
+                .len()
+                == manifest.roles.len()))
+    {
+        Err(io::Error::other(i18n::tr("Unsupported plugin roles.")))
     } else if manifest.executable.as_os_str().is_empty()
         || !manifest
             .executable
@@ -491,6 +532,12 @@ impl Provider {
         Ok(Preview::text(result.heading, result.lines))
     }
 }
+
+#[path = "panel_provider.rs"]
+mod panel_provider;
+pub(crate) use panel_provider::{
+    PanelItem, PanelProvider, SEARCH_ID, search_order, search_provider_worker,
+};
 
 #[cfg(test)]
 mod tests;

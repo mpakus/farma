@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.26.0 · 2026-12-11
+
+- Added a temporary panel for Alt+F7 search results. Press F6 to keep the current matches, cursor and marks. View and reveal the original entries, edit local files or copy a selection from different directories and archives.
+- F11 can open independently installed panel providers, browse virtual directories and read files. Packages include the search-results provider. The new controls ship in all eight interface languages.
+
 ## v0.25.0 · 2026-12-11
 
 - F5 can copy only missing or strictly newer local files, filter names within selected folders, and copy to several destination directories in one job.

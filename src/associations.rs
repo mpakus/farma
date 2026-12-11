@@ -98,6 +98,15 @@ impl crate::App {
             }
             let marks = find.ui.marked_local_paths();
             self.run_search_template(command, path, marks.as_deref());
+        } else if let Some(results) = &self.temp_panels[self.active] {
+            if results.selected_local_path() == Some(path) && path.is_file() {
+                let marks = results.local_marks();
+                self.run_search_template(command, path, marks.as_deref());
+            } else {
+                self.search_error(crate::i18n::tr(
+                    "The selected file changed. Choose it again.",
+                ));
+            }
         } else if self.panels[self.active].local_directory().is_some()
             && self.panels[self.active].file_to_view().as_deref() == Some(path)
             && path.is_file()

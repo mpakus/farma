@@ -129,6 +129,11 @@ def verify_install(args):
                 suites.append("pty_advanced_documents.py")
             if major_minor >= (0, 25):
                 suites.extend(("pty_advanced_copy.py", "pty_links.py", "pty_attributes.py"))
+            if major_minor >= (0, 26):
+                plugin = prefix / "share/farma/plugins/search-results"
+                if not (plugin / "plugin.toml").is_file() or not os.access(plugin / "panel.sh", os.X_OK):
+                    raise RuntimeError("Packaged search results panel provider is missing or not executable")
+                suites.append("pty_temp_panel.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:

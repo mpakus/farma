@@ -22,6 +22,7 @@ mod plugin_menu;
 mod plugins;
 mod preview;
 mod profile_data;
+mod provider_browser;
 mod quick_view;
 #[cfg(target_os = "macos")]
 mod resident_memory;
@@ -31,6 +32,7 @@ mod search_ui;
 mod search_worker;
 mod settings;
 mod syntax;
+mod temp_panel;
 mod trash;
 mod tree;
 mod updates;
@@ -195,8 +197,7 @@ enum Dialog {
     },
     Transfer {
         operation: Operation,
-        archive: Option<Arc<Archive>>,
-        sources: Vec<PathBuf>,
+        sources: copy::TransferSources,
         destination: PathBuf,
         draft: Option<String>,
     },
@@ -217,11 +218,13 @@ enum Dialog {
 }
 
 enum Opened {
+    ProviderDirectory(Vec<provider_browser::Level>, Vec<plugins::PanelItem>),
+    ProviderView(ViewerFile),
     CommandCompletions(usize, Vec<String>),
     TreeChildren(Vec<PathBuf>),
     Folder(usize, Option<Box<Panel>>),
     SearchPanel(usize, Box<Panel>),
-    SearchExtract(Arc<Archive>, Vec<PathBuf>),
+    Temporary(usize, Box<temp_panel::Panel>),
     ArchiveView(Arc<Archive>, PathBuf),
     VolumeMenu(usize, Vec<PathBuf>),
     ChooseEncoding {
@@ -264,8 +267,10 @@ struct App {
     dialog_state: dialog_ui::State,
     help: Option<Help>,
     plugins: Option<plugin_menu::PluginMenu>,
+    provider_browser: Option<provider_browser::Browser>,
     comparing: Option<CompareJob>,
     find: Option<FindSession>,
+    temp_panels: [Option<temp_panel::Panel>; 2],
     fast_find: Option<String>,
     folder_menu: Option<folders::FolderMenu>,
     last_folders: [Option<folders::Location>; 2],
@@ -287,6 +292,7 @@ struct App {
 
 struct Footers {
     panels: classic::KeyBar,
+    results: classic::KeyBar,
     editor: classic::KeyBar,
     viewer: classic::KeyBar,
 }
@@ -295,6 +301,7 @@ impl Footers {
     fn new(map: &Keymap) -> Self {
         Self {
             panels: classic::KeyBar::new(Context::Panels, map),
+            results: classic::KeyBar::results(map),
             editor: classic::KeyBar::new(Context::Editor, map),
             viewer: classic::KeyBar::new(Context::Viewer, map),
         }
@@ -342,13 +349,19 @@ impl App {
         if let Some(help) = &mut self.help {
             help.draw(frame);
         }
+        let status_height = self.status_height();
+        if let Some(browser) = &mut self.provider_browser {
+            let [_, body, _, _, _] = panel_layout(frame.area(), status_height);
+            browser.draw(frame, split_panels(body)[self.active], &self.footers.viewer);
+        }
         if let Some(menu) = &mut self.plugins {
             menu.draw(frame, &self.quick_view.plugin_list());
         }
     }
 
     fn panels_unobstructed(&self) -> bool {
-        self.source_picker.is_none()
+        self.provider_browser.is_none()
+            && self.source_picker.is_none()
             && self.menu.is_none()
             && self.dialog.is_none()
             && self.plugins.is_none()
@@ -366,7 +379,9 @@ impl App {
             let media_visible = self.panels_unobstructed();
             for (index, (panel, area)) in self.panels.iter_mut().zip(split_panels(body)).enumerate()
             {
-                if index != self.active
+                if let Some(temporary) = &mut self.temp_panels[index] {
+                    temporary.draw(frame, area, index == self.active);
+                } else if index != self.active
                     && let Some(tree) = &mut self.tree
                 {
                     tree.draw(frame, area);
@@ -411,6 +426,35 @@ impl App {
             },
         );
         frame.render_widget(Paragraph::new(status_text).style(classic::COMMAND), status);
+        self.draw_panel_prompt(frame, prompt);
+        if self.temp_panels[self.active].is_some() {
+            self.footers.results.draw(frame, keys);
+        } else {
+            self.footers.panels.draw(frame, keys);
+        }
+        if let Some(find) = self.find.as_mut().filter(|f| f.visible) {
+            find.ui.draw(frame);
+        }
+        if let Some(menu) = &self.menu {
+            menu.draw(frame);
+        }
+        self.draw_dialog(frame);
+        if let Some((_, picker)) = &mut self.source_picker {
+            picker.draw(frame, "Select source encoding");
+        }
+    }
+
+    fn draw_panel_prompt(&self, frame: &mut Frame, prompt: Rect) {
+        if self.temp_panels[self.active].is_some() {
+            frame.render_widget(
+                Paragraph::new(i18n::tr(
+                    "Enter Go to · Space Mark · Tab Panels · Esc Close",
+                ))
+                .style(classic::COMMAND),
+                prompt,
+            );
+            return;
+        }
         if let Some(query) = &self.fast_find {
             let line = i18n::format("Fast find: {0}", &[query]);
             frame.render_widget(
@@ -438,17 +482,6 @@ impl App {
                 self.panels_unobstructed(),
             );
         }
-        self.footers.panels.draw(frame, keys);
-        if let Some(find) = self.find.as_mut().filter(|f| f.visible) {
-            find.ui.draw(frame);
-        }
-        if let Some(menu) = &self.menu {
-            menu.draw(frame);
-        }
-        self.draw_dialog(frame);
-        if let Some((_, picker)) = &mut self.source_picker {
-            picker.draw(frame, "Select source encoding");
-        }
     }
 
     fn status_height(&self) -> u16 {
@@ -468,6 +501,10 @@ impl App {
     }
 
     fn paste(&mut self, text: &str) {
+        if let Some(browser) = &mut self.provider_browser {
+            browser.paste(text);
+            return;
+        }
         if self.source_picker.is_some()
             || self.help.is_some()
             || self.menu.is_some()
@@ -490,17 +527,15 @@ impl App {
             self.extend_fast_find(text);
         } else if self.quick_view.git_focused() {
             self.quick_view.git_paste(text);
-        } else if !self.tree.as_ref().is_some_and(|tree| tree.focused) {
+        } else if self.temp_panels[self.active].is_none()
+            && !self.tree.as_ref().is_some_and(|tree| tree.focused)
+        {
             self.console.paste(text);
         }
     }
 
     fn key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
-            return true;
-        }
-        if self.source_picker.is_some() {
-            self.source_picker_key(key);
             return true;
         }
         if let Some(keep_running) = self.overlay_key(key) {
@@ -580,11 +615,7 @@ impl App {
         if self.menu.is_some() {
             return self.menu_key(key);
         }
-        if context == Context::Panels
-            && !self.tree.as_ref().is_some_and(|tree| tree.focused)
-            && (self.console.visible || self.console.editing())
-            && self.console_key(key)
-        {
+        if context == Context::Panels && self.panel_console_active() && self.console_key(key) {
             return true;
         }
         if help::shortcut(key, context) {
@@ -598,7 +629,21 @@ impl App {
             .is_none_or(|resolved| self.dispatch(resolved))
     }
 
+    fn panel_console_active(&self) -> bool {
+        self.temp_panels[self.active].is_none()
+            && !self.tree.as_ref().is_some_and(|tree| tree.focused)
+            && (self.console.visible || self.console.editing())
+    }
+
     fn overlay_key(&mut self, key: KeyEvent) -> Option<bool> {
+        if self.source_picker.is_some() {
+            self.source_picker_key(key);
+            return Some(true);
+        }
+        if self.provider_browser.is_some() {
+            self.provider_key(key);
+            return Some(true);
+        }
         if control_c(key) && self.opening.is_some() {
             return Some(self.dispatch(KeyCode::Esc.into()));
         }
@@ -628,6 +673,11 @@ impl App {
                 KeyCode::Esc | KeyCode::F(10 | 11) => self.plugins = None,
                 _ if control_c(key) => self.plugins = None,
                 KeyCode::F(5) => self.quick_view.reload_plugins(),
+                KeyCode::Enter => {
+                    if let Some(index) = menu.selected() {
+                        self.open_plugin(index);
+                    }
+                }
                 _ => menu.key(key.code),
             }
             return Some(true);
@@ -678,12 +728,14 @@ impl App {
             return true;
         }
         let quit = key.code == KeyCode::F(10) || control_c(key);
-        if let Some(editor) = &mut self.editor {
-            let close = if quit {
-                editor.request_close()
-            } else {
-                !editor.key(key)
-            };
+        if self.editor.is_some() {
+            let close = self.with_editor(|editor| {
+                if quit {
+                    editor.request_close()
+                } else {
+                    !editor.key(key)
+                }
+            });
             if close {
                 self.close_editor();
             }
@@ -738,7 +790,8 @@ impl App {
     }
 
     fn dispatch_panel(&mut self, key: KeyEvent) {
-        if self.command_line_key(key)
+        if self.temp_panel_key(key)
+            || self.command_line_key(key)
             || self.metadata_key(key)
             || self.panel_mode_key(key)
             || self.tree_key(key)
@@ -1090,7 +1143,13 @@ impl App {
             },
             Some(Command::Volume(side, path)) => self.choose_volume(side, path),
             Some(Command::Binding(id @ ("tree_panel" | "info_panel" | "preview"))) => {
-                self.show_panel_view(side, id);
+                if self.temp_panels.iter().any(Option::is_some) {
+                    self.search_error(i18n::tr(
+                        "This action is unavailable in the temporary panel.",
+                    ));
+                } else {
+                    self.show_panel_view(side, id);
+                }
             }
             Some(Command::Binding(id)) => {
                 if matches!(menu.group, 0 | 4) && !matches!(id, "left_volumes" | "right_volumes") {
@@ -1112,6 +1171,7 @@ impl App {
                 self.help = Some(Help::new(Context::Panels, &self.profile.settings.keymap));
             }
             Some(Command::Panel(full)) => {
+                self.temp_panels[side] = None;
                 self.tree = None;
                 self.console.visible = false;
                 self.quick_view
@@ -1136,6 +1196,7 @@ impl App {
                 .request_foreground_command(self.panels[self.active].last_local_directory()),
             Some(Command::Swap) => {
                 self.panels.swap(0, 1);
+                self.temp_panels.swap(0, 1);
                 self.last_folders.swap(0, 1);
                 self.active ^= 1;
                 self.console_panel ^= 1;
@@ -1170,8 +1231,7 @@ impl App {
             menu.click(point);
             return true;
         }
-        if let Some(menu) = &mut self.plugins {
-            menu.click(point);
+        if self.plugin_click(point) {
             return true;
         }
         if self.comparing.is_some() {
@@ -1190,10 +1250,12 @@ impl App {
             }
             return true;
         }
-        if let Some(editor) = &mut self.editor
-            && editor.has_prompt()
+        if self
+            .editor
+            .as_ref()
+            .is_some_and(|editor| editor.has_prompt())
         {
-            if !editor.click_prompt(point) {
+            if !self.with_editor(|editor| editor.click_prompt(point)) {
                 self.close_editor();
             }
             return true;
@@ -1221,6 +1283,7 @@ impl App {
             }
             self.menu = None;
         } else if self.context() == Context::Panels
+            && self.temp_panels[self.active].is_none()
             && event.row == prompt.y
             && event.column + 1 == prompt.right()
         {
@@ -1239,21 +1302,28 @@ impl App {
             && event.row >= body.y
             && event.row < body.bottom()
         {
-            let panels = split_panels(body);
-            let side = usize::from(event.column >= panels[1].x);
-            if side != self.active
-                && let Some(tree) = &mut self.tree
-            {
-                tree.click(panels[side], event.row);
-            } else if !self.quick_view.enabled() || side == self.active {
-                if let Some(tree) = &mut self.tree {
-                    tree.focused = false;
-                }
-                self.active = side;
-                self.panels[side].select_at(panels[side], event.row);
-            }
+            self.click_panel(body, event);
         }
         true
+    }
+
+    fn click_panel(&mut self, body: Rect, event: MouseEvent) {
+        let panels = split_panels(body);
+        let side = usize::from(event.column >= panels[1].x);
+        if let Some(panel) = &mut self.temp_panels[side] {
+            self.active = side;
+            panel.click(panels[side], event.row);
+        } else if side != self.active
+            && let Some(tree) = &mut self.tree
+        {
+            tree.click(panels[side], event.row);
+        } else if !self.quick_view.enabled() || side == self.active {
+            if let Some(tree) = &mut self.tree {
+                tree.focused = false;
+            }
+            self.active = side;
+            self.panels[side].select_at(panels[side], event.row);
+        }
     }
 
     fn preview_key(&mut self, key: KeyEvent) -> bool {
@@ -1305,16 +1375,24 @@ impl App {
 
     fn search_action(&mut self, action: search_ui::Action) {
         use search_ui::Action;
-        let Some(find) = &mut self.find else { return };
+        if let Action::Reveal(hit) | Action::View(hit) | Action::Edit(hit) = &action
+            && let Err(error) = hit.check_local()
+        {
+            self.search_error(&error.to_string());
+            return;
+        }
         match action {
             Action::None => {}
             Action::Close => self.find = None,
+            Action::Panel => self.open_search_results_panel(),
             Action::Background => {
-                find.visible = false;
+                if let Some(find) = &mut self.find {
+                    find.visible = false;
+                }
                 self.status.clear();
             }
             Action::Reveal(hit) => {
-                let side = find.panel;
+                let side = self.active;
                 let (path, member) = hit.location.parts();
                 if let Some(member) = member {
                     let member = member.to_owned();
@@ -1332,20 +1410,18 @@ impl App {
                     match self.panels[side].reveal(path) {
                         Ok(()) => {
                             self.active = side;
-                            self.find = None;
-                            self.status.clear();
+                            self.finish_reveal(side);
                         }
-                        Err(err) => find.ui.set_error(status_line(&err.to_string())),
+                        Err(err) => self.search_error(&err.to_string()),
                     }
                 }
             }
             Action::Copy(_) | Action::View(_) | Action::Edit(_) if self.job.is_some() => {
-                find.ui
-                    .set_error(i18n::tr("A file operation is in progress.").into());
+                self.search_error(i18n::tr("A file operation is in progress."));
             }
             Action::Copy(hits) => self.prepare_search_copy(&hits),
             Action::View(hit) if hit.directory => {
-                find.ui.set_error(i18n::tr("Select a file to view.").into());
+                self.search_error(i18n::tr("Select a file to view."));
             }
             Action::View(hit) => {
                 let (path, member) = hit.location.parts();
@@ -1366,11 +1442,9 @@ impl App {
             Action::Edit(hit) => {
                 let (path, member) = hit.location.parts();
                 if hit.directory {
-                    find.ui
-                        .set_error(i18n::tr("Select a local text file to edit.").into());
+                    self.search_error(i18n::tr("Select a local text file to edit."));
                 } else if member.is_some() {
-                    find.ui
-                        .set_error(i18n::tr("Use F5 to extract before editing.").into());
+                    self.search_error(i18n::tr("Use F5 to extract before editing."));
                 } else if !self.match_association(path, associations::Action::Edit) {
                     self.edit_path(path.to_owned());
                 }
@@ -1379,44 +1453,44 @@ impl App {
     }
 
     fn prepare_search_copy(&mut self, hits: &[search_worker::SearchHit]) {
-        let Some(first) = hits.first() else { return };
-        let (outer, member) = first.location.parts();
-        let source_archive = member.map(|_| outer);
-        if hits.iter().any(|hit| {
-            let (path, member) = hit.location.parts();
-            member.map(|_| path) != source_archive || hit.archive_stamp != first.archive_stamp
-        }) {
-            if let Some(find) = &mut self.find {
-                find.ui.set_error(
-                    i18n::tr("Copy local results or members of one archive at a time.").into(),
-                );
-            }
+        if hits.is_empty() {
             return;
         }
-        let paths = hits
-            .iter()
-            .map(|h| {
-                let (path, member) = h.location.parts();
-                member.unwrap_or(path).to_owned()
-            })
-            .collect();
-        if let Some(outer) = source_archive {
-            let outer = outer.to_owned();
-            let stamp = first.archive_stamp;
-            self.open(move |cancel| {
-                let archive = Archive::open(outer, cancel)?;
-                if let Some(stamp) = stamp {
-                    archive.check_stamp(stamp)?;
+        let target = &self.panels[self.active ^ 1];
+        if self.temp_panels[self.active ^ 1].is_some() {
+            self.status = i18n::tr("Choose a local destination folder.").into();
+        } else if target.zip_directory().is_some()
+            && hits.iter().all(|h| h.location.parts().1.is_none())
+        {
+            let paths = hits
+                .iter()
+                .map(|h| {
+                    h.check_local()?;
+                    Ok(h.location.parts().0.to_owned())
+                })
+                .collect::<io::Result<Vec<_>>>();
+            match paths {
+                Ok(paths) => self.transfer_sources(Operation::Copy, None, paths, String::new()),
+                Err(error) => self.navigation_result(Err(error)),
+            }
+        } else if let Some(destination) = target.local_directory() {
+            self.dialog_state = dialog_ui::State::default();
+            self.dialog = Some(if hits.iter().all(|h| h.location.parts().1.is_none()) {
+                Dialog::LocalCopy(copy_dialog::LocalCopy::from_hits(
+                    hits.to_vec(),
+                    destination.to_owned(),
+                ))
+            } else {
+                Dialog::Transfer {
+                    operation: Operation::Copy,
+                    sources: copy::TransferSources::Results(hits.to_vec()),
+                    destination: destination.to_owned(),
+                    draft: None,
                 }
-                Ok(Opened::SearchExtract(Arc::new(archive), paths))
             });
         } else {
-            self.copy_search_results(None, paths);
+            self.status = i18n::tr("Choose a local destination folder.").into();
         }
-    }
-
-    fn copy_search_results(&mut self, archive: Option<Arc<Archive>>, paths: Vec<PathBuf>) {
-        self.transfer_sources(Operation::Copy, archive, paths, String::new());
         if let Some(find) = &mut self.find {
             if self.dialog.is_some() {
                 find.visible = false;
@@ -1571,6 +1645,16 @@ impl App {
             return;
         }
         match opened {
+            Ok(Opened::ProviderDirectory(levels, entries)) => {
+                if let Some(browser) = &mut self.provider_browser {
+                    browser.enter(levels, entries);
+                }
+            }
+            Ok(Opened::ProviderView(file)) => {
+                if let Some(browser) = &mut self.provider_browser {
+                    browser.show_viewer(file);
+                }
+            }
             Ok(Opened::CommandCompletions(start, words)) => self.command_completions(start, words),
             Ok(Opened::TreeChildren(children)) => {
                 if let Some(tree) = &mut self.tree {
@@ -1594,17 +1678,15 @@ impl App {
                 ));
                 self.status.clear();
             }
+            Ok(Opened::Temporary(side, panel)) => self.mount_results(side, *panel),
             Ok(Opened::SearchPanel(side, panel)) => {
                 self.active = side;
                 self.panels[side] = *panel;
-                self.find = None;
-                self.status.clear();
+                self.finish_reveal(side);
             }
             Ok(Opened::ArchiveView(archive, member)) => self.view_path(member, Some(archive)),
-            Ok(Opened::SearchExtract(archive, paths)) => {
-                self.copy_search_results(Some(archive), paths);
-            }
             Ok(Opened::Folder(side, panel)) => {
+                self.temp_panels[side] = None;
                 if let Some(panel) = panel {
                     self.panels[side] = *panel;
                 }
@@ -1693,6 +1775,10 @@ impl App {
         sources: Vec<PathBuf>,
         filter: String,
     ) {
+        if self.temp_panels[self.active ^ 1].is_some() {
+            self.status = i18n::tr("Choose a local destination folder.").into();
+            return;
+        }
         let target = &self.panels[self.active ^ 1];
         if let Some((mounted, directory)) = target.zip_directory() {
             if !matches!(operation, Operation::Copy) || archive.is_some() {
@@ -1734,8 +1820,10 @@ impl App {
         }
         self.dialog = Some(Dialog::Transfer {
             operation,
-            archive,
-            sources,
+            sources: copy::TransferSources::Panel {
+                archive,
+                paths: sources,
+            },
             destination: destination.to_path_buf(),
             draft: None,
         });
@@ -1756,8 +1844,7 @@ impl App {
     fn confirm_transfer(
         &mut self,
         operation: Operation,
-        archive: Option<Arc<Archive>>,
-        sources: Vec<PathBuf>,
+        sources: copy::TransferSources,
         destination: PathBuf,
         draft: Option<String>,
     ) {
@@ -1769,13 +1856,7 @@ impl App {
             Some(input) => self.panels[self.active].last_local_directory().join(input),
             None => destination,
         };
-        let job = match (operation, archive) {
-            (Operation::Move, _) => copy::start_move(sources, destination, None),
-            (_, Some(archive)) => {
-                copy::start_prepared(destination, move |cancel| archive.stage(&sources, cancel))
-            }
-            _ => copy::start(sources, destination),
-        };
+        let job = sources.start(operation, destination);
         self.start_job(operation, job);
     }
 
@@ -2008,12 +2089,11 @@ impl App {
             }
             Dialog::Transfer {
                 operation,
-                archive,
                 sources,
                 destination,
                 draft,
             } if confirm => {
-                self.confirm_transfer(operation, archive, sources, destination, draft);
+                self.confirm_transfer(operation, sources, destination, draft);
             }
             Dialog::Trash(sources) if matches!(key.code, KeyCode::Char('y' | 'Y')) => {
                 self.start_job(Operation::Trash, copy::start_trash(sources));
@@ -2354,6 +2434,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
             app.quick_view.invalidate();
         }
         if app.quick_view.enabled()
+            && app.temp_panels.iter().all(Option::is_none)
             && !app.console.visible
             && app.editor.is_none()
             && app.viewer.is_none()
@@ -2450,6 +2531,9 @@ async fn main() -> io::Result<()> {
         Some("--") => {
             args.next();
         }
+        Some("--search-results-provider") if env::args_os().len() == 2 => {
+            return plugins::search_provider_worker();
+        }
         Some("--archive-worker") if env::args_os().len() == 2 => return archive::worker(),
         _ => {}
     }
@@ -2496,6 +2580,7 @@ async fn run_ui(
         footers,
         menu: None,
         find: None,
+        temp_panels: [None, None],
         fast_find: None,
         folder_menu: None,
         last_folders: [None, None],
@@ -2505,6 +2590,7 @@ async fn run_ui(
         dialog_state: dialog_ui::State::default(),
         help: None,
         plugins: None,
+        provider_browser: None,
         comparing: None,
         panels,
         active: 0,

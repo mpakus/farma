@@ -1,6 +1,6 @@
 # Plugin API and format support
 
-Farma 0.10.0 discovers Quick View preview providers by manifest. Editor highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes future virtual panels and command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
+Farma 0.26.0 discovers file-panel and Quick View providers by manifest. Editor highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
 
 ## Editor plugins in Farma
 
@@ -72,6 +72,35 @@ Each request uses a fresh process and a two-second deadline. Frames use UTF-8 JS
 ```
 
 Return an error as `{"id":"h1","error":{"message":"Expected UTF-8 CSV"}}`. F11 records startup and request errors. Quick View falls back to its built-in handling of the selected file. Cancellation discards the obsolete request and leaves the plugin’s previous status intact.
+
+## Install a panel provider
+
+Install the manifest and executable in the same plugin roots as Quick View providers. Press **F11**, select the provider and press **Enter**. **Enter** opens a folder or file, **F3** views a file, **Backspace** returns to the parent and **Esc** closes the provider browser. Read and navigation requests run in the background. Escape during a request cancels it. A provider supplies an opaque ID for each row. Two rows may have the same display name.
+
+```toml
+id = "org.example.catalog"
+name = "Catalog"
+executable = "catalog"
+protocol_major = 1
+roles = ["panel.list", "panel.read"]
+```
+
+### Panel protocol 1.0
+
+The preview protocol's framing and major-version handshake also apply to panel providers. A fresh process handles each directory listing or file read and may receive several requests before exit. Identifiers must remain usable across processes. The host keeps the executable's working directory inside the installed package. Each response must echo the request ID. External executables run with the user's OS permissions.
+
+| Method | Request parameters | Result |
+| --- | --- | --- |
+| `panel.list` | `{"dir":"","offset":0,"limit":128}`. The root ID is the empty string. For a subdirectory, use its ID from the parent listing. | `{"entries":[{"id":"item-1","name":"Notes.txt","directory":false}],"more":false}`. Return at most the requested limit. A nonfinal page must contain entries. Each ID must be unique within the directory. |
+| `panel.read` | `{"id":"item-1","offset":0,"limit":65536}`. Offset and limit count bytes. | `{"data":"SGVsbG8=","eof":true}`. Return base64-encoded bytes. The host advances by the decoded length. Return an empty chunk only at EOF. |
+
+The host accepts up to 10,000 entries per directory and 64 MiB per file. Entry names and IDs must be nonempty and free of terminal controls. The limit per request is two seconds, with a 30-second total limit per operation. A provider may add `panel.write` to its roles to advertise write capability in F11. This version opens external providers for browsing and reading only.
+
+### Search results provider
+
+The release includes `org.farma.search-results`. From the Alt+F7 results, **Panel** exports a snapshot. The host sends the provider pages of `panel.list` requests with an additional `sources` array containing the search results' opaque IDs, display labels and directory flags. The provider returns all IDs on each page exactly once, in display order. Farma retains the original Unix paths and archive versions for subsequent reads, copies and navigation. In a source build without an installed search provider, the host keeps the same search order.
+
+The bundled shell launcher uses `FARMA_PANEL_HOST` to run the Rust implementation in the installed Farma executable. It requires only `/bin/sh`. To install it separately, copy the `search-results` example directory under your user plugin root, preserve execute permission on `panel.sh` and press **F5** in F11. [Provider package](../examples/plugins/search-results/) · [Rust protocol](../src/panel_provider.rs) · [Provider browser](../src/provider_browser.rs)
 
 The following sections describe a proposed extension to the shipped editor and preview protocols.
 

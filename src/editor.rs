@@ -200,6 +200,10 @@ impl Editor {
         self.document.matches_source(encoding)
     }
 
+    pub(crate) fn disk_id(&self) -> Option<(u64, u64)> {
+        self.document.disk_id()
+    }
+
     pub(crate) fn on_disk(&self) -> bool {
         !self.document.is_new()
     }

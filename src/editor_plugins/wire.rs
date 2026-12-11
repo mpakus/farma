@@ -32,7 +32,7 @@ impl Format {
         }
     }
 
-    fn packet(self, payload: &[u8]) -> io::Result<Vec<u8>> {
+    pub(crate) fn packet(self, payload: &[u8]) -> io::Result<Vec<u8>> {
         if payload.len() > self.frame_limit() {
             return Err(io::Error::other(i18n::tr("plugin request too large")));
         }
@@ -45,7 +45,7 @@ impl Format {
         Ok(bytes)
     }
 
-    fn read(self, input: &mut BufReader<impl Read>) -> io::Result<Value> {
+    pub(crate) fn read(self, input: &mut BufReader<impl Read>) -> io::Result<Value> {
         let length = match self {
             Self::Plugin => {
                 let mut header = [0; 4];
@@ -135,6 +135,9 @@ impl Process {
         let mut command = Command::new(&program.executable);
         if let Some(dir) = directory {
             command.current_dir(dir);
+            if let Ok(host) = std::env::current_exe() {
+                command.env("FARMA_PANEL_HOST", host);
+            }
         }
         let child = command
             .args(&program.args)

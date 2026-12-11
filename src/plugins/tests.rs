@@ -136,3 +136,40 @@ fn discovery_never_runs_the_program_and_a_slow_provider_times_out() -> io::Resul
     );
     Ok(())
 }
+
+#[test]
+fn panel_provider_rejects_duplicate_ids_and_invalid_bytes() -> io::Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("root");
+    let manifest = MANIFEST
+        .replace(
+            "preview.render",
+            "panel.list\", \"panel.read\", \"panel.write",
+        )
+        .replace("extensions = [\"csv\", \"tsv\"]", "");
+    let script = r#"#!/usr/bin/env python3
+import json, struct, sys
+def frame():
+    length, = struct.unpack(">I", sys.stdin.buffer.read(4))
+    return json.loads(sys.stdin.buffer.read(length))
+def send(value):
+    body = json.dumps(value).encode()
+    sys.stdout.buffer.write(struct.pack(">I", len(body)) + body)
+    sys.stdout.buffer.flush()
+frame()
+send({"major": 1})
+call = frame()
+entry = {"name": "same", "id": "same", "directory": False}
+result = {"entries": [entry, entry], "more": False} if call["method"] == "panel.list" else {"data": "!?", "eof": True}
+send({"id": call["id"], "result": result})
+"#;
+    install(&root, &manifest, script)?;
+    let mut registry = Registry::default();
+    registry.scan(&root, "User");
+    assert!(registry.list()[0].role.contains("panel.write"));
+    let provider = registry.panel(0).expect("valid independent provider");
+    let cancel = AtomicBool::new(false);
+    assert!(provider.list("", &cancel).is_err());
+    assert!(provider.read("same", &cancel).is_err());
+    Ok(())
+}

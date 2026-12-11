@@ -1,0 +1,309 @@
+//! A temporary panel maps provider rows back to the exact search hits. Paths never round-trip
+//! through a display label or an external provider.
+use std::collections::BTreeSet;
+use std::io;
+use std::sync::atomic::AtomicBool;
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::text::Line;
+use ratatui::widgets::{Block, BorderType, Paragraph};
+
+use crate::classic::{FILE, FOLDER, MARK, PANEL, SELECT};
+use crate::folders::Location;
+use crate::i18n::{self, tr};
+use crate::search_ui::{Action, result_name};
+use crate::search_worker::SearchHit;
+use crate::{App, Opened, ViewMode, panels::tail, plugins, status_line};
+
+pub(crate) struct Snapshot {
+    root: Location,
+    hits: Vec<SearchHit>,
+    marked: BTreeSet<usize>,
+    selected: usize,
+}
+
+impl Snapshot {
+    pub(crate) fn new(
+        root: Location,
+        hits: Vec<SearchHit>,
+        marked: BTreeSet<usize>,
+        selected: usize,
+    ) -> Self {
+        Self {
+            root,
+            hits,
+            marked,
+            selected,
+        }
+    }
+
+    fn open(
+        self,
+        provider: Option<&plugins::PanelProvider>,
+        cancel: &AtomicBool,
+    ) -> io::Result<Panel> {
+        let order = plugins::search_order(provider, &self.hits, cancel)?;
+        let cursor = order
+            .iter()
+            .position(|&id| id == self.selected)
+            .unwrap_or_default();
+        Ok(Panel {
+            snapshot: self,
+            order,
+            cursor,
+            first: 0,
+            page: 1,
+        })
+    }
+}
+
+pub(crate) struct Panel {
+    snapshot: Snapshot,
+    order: Vec<usize>,
+    cursor: usize,
+    first: usize,
+    page: usize,
+}
+
+impl Panel {
+    pub(crate) fn selected_local_path(&self) -> Option<&std::path::Path> {
+        let hit = &self.snapshot.hits[*self.order.get(self.cursor)?];
+        let (path, member) = hit.location.parts();
+        (member.is_none() && hit.check_local().is_ok()).then_some(path)
+    }
+
+    pub(crate) fn local_marks(&self) -> Option<Vec<std::path::PathBuf>> {
+        self.snapshot
+            .marked
+            .iter()
+            .map(|&id| {
+                let hit = &self.snapshot.hits[id];
+                let (path, member) = hit.location.parts();
+                (member.is_none() && hit.check_local().is_ok()).then(|| path.to_owned())
+            })
+            .collect()
+    }
+
+    pub(crate) fn draw(&mut self, frame: &mut Frame, area: Rect, active: bool) {
+        let border = Block::bordered()
+            .border_type(BorderType::Double)
+            .style(PANEL)
+            .title(
+                Line::styled(tr("Temporary panel"), if active { SELECT } else { PANEL }).centered(),
+            );
+        let inner = border.inner(area);
+        frame.render_widget(border, area);
+        let [rows, status] =
+            Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(inner);
+        self.page = usize::from(rows.height).max(1);
+        self.first = self
+            .first
+            .min(self.cursor)
+            .max((self.cursor + 1).saturating_sub(self.page));
+        for (line, &id) in self
+            .order
+            .iter()
+            .skip(self.first)
+            .take(rows.height.into())
+            .enumerate()
+        {
+            let hit = &self.snapshot.hits[id];
+            let marked = self.snapshot.marked.contains(&id);
+            let style = if active && self.first + line == self.cursor {
+                SELECT
+            } else if marked {
+                MARK
+            } else if hit.directory {
+                FOLDER
+            } else {
+                FILE
+            };
+            let name = result_name(&self.snapshot.root, hit);
+            let name = tail(&name, usize::from(rows.width.saturating_sub(2)));
+            let text = format!("{} {name}", if marked { '*' } else { ' ' });
+            let row = Rect::new(
+                rows.x,
+                rows.y + u16::try_from(line).unwrap_or_default(),
+                rows.width,
+                1,
+            );
+            frame.render_widget(Paragraph::new(text).style(style), row);
+        }
+        let counts = i18n::format(
+            "{0} results · {1} marked",
+            &[&self.order.len(), &self.snapshot.marked.len()],
+        );
+        frame.render_widget(Paragraph::new(counts).style(MARK), status);
+    }
+
+    pub(crate) fn click(&mut self, area: Rect, y: u16) {
+        if y > area.y && y < area.bottom().saturating_sub(2) {
+            let index = self.first + usize::from(y - area.y - 1);
+            if index < self.order.len() {
+                self.cursor = index;
+            }
+        }
+    }
+
+    fn key(&mut self, key: KeyEvent) -> Option<Action> {
+        let last = self.order.len().saturating_sub(1);
+        let id = self.order.get(self.cursor).copied();
+        match (key.code, key.modifiers) {
+            (KeyCode::Home, KeyModifiers::NONE) => self.cursor = 0,
+            (KeyCode::End, KeyModifiers::NONE) => self.cursor = last,
+            (KeyCode::Up, KeyModifiers::NONE) => self.cursor = self.cursor.saturating_sub(1),
+            (KeyCode::Down, KeyModifiers::NONE) => self.cursor = (self.cursor + 1).min(last),
+            (KeyCode::PageUp, KeyModifiers::NONE) => {
+                self.cursor = self.cursor.saturating_sub(self.page);
+            }
+            (KeyCode::PageDown, KeyModifiers::NONE) => {
+                self.cursor = (self.cursor + self.page).min(last);
+            }
+            (KeyCode::Insert | KeyCode::Char(' '), KeyModifiers::NONE) => {
+                if let Some(id) = id {
+                    if !self.snapshot.marked.remove(&id) {
+                        self.snapshot.marked.insert(id);
+                    }
+                    if key.code == KeyCode::Insert {
+                        self.cursor = (self.cursor + 1).min(last);
+                    }
+                }
+            }
+            (KeyCode::F(5), KeyModifiers::NONE) if !self.snapshot.marked.is_empty() => {
+                return Some(Action::Copy(
+                    self.order
+                        .iter()
+                        .filter(|id| self.snapshot.marked.contains(id))
+                        .map(|&i| self.snapshot.hits[i].clone())
+                        .collect(),
+                ));
+            }
+            (code @ (KeyCode::Enter | KeyCode::F(3..=5)), mods)
+                if mods.is_empty() || (code == KeyCode::F(5) && mods == KeyModifiers::SHIFT) =>
+            {
+                return Some(id.map_or(Action::None, |id| {
+                    let hit = self.snapshot.hits[id].clone();
+                    match code {
+                        KeyCode::Enter => Action::Reveal(hit),
+                        KeyCode::F(3) => Action::View(hit),
+                        KeyCode::F(4) => Action::Edit(hit),
+                        _ => Action::Copy(vec![hit]),
+                    }
+                }));
+            }
+            _ => return None,
+        }
+        Some(Action::None)
+    }
+}
+
+impl App {
+    // A successful save replaces the inode atomically. Keep that exact replacement usable
+    // from existing results while still refusing a different occupant supplied externally.
+    pub(crate) fn with_editor(&mut self, update: impl FnOnce(&mut crate::Editor) -> bool) -> bool {
+        let editor = self.editor.as_mut().expect("editor is active");
+        let before = editor.disk_id();
+        let result = update(editor);
+        if let (Some(before), Some(after)) = (before, editor.disk_id())
+            && before != after
+        {
+            let hits = self
+                .temp_panels
+                .iter_mut()
+                .flatten()
+                .flat_map(|p| &mut p.snapshot.hits);
+            let dialog_hits = self.find.iter_mut().flat_map(|f| f.ui.hits_mut());
+            for hit in hits.chain(dialog_hits) {
+                hit.follow_save(editor.path(), before, after);
+            }
+        }
+        result
+    }
+
+    pub(crate) fn open_search_results_panel(&mut self) {
+        let Some((side, snapshot)) = self
+            .find
+            .as_ref()
+            .and_then(|f| Some((f.panel, f.ui.snapshot()?)))
+        else {
+            self.search_error(tr("Run Find files to open a results panel."));
+            return;
+        };
+        let provider = self.quick_view.search_provider();
+        self.open(move |cancel| {
+            Ok(Opened::Temporary(
+                side,
+                Box::new(snapshot.open(provider.as_ref(), cancel)?),
+            ))
+        });
+    }
+
+    pub(crate) fn mount_results(&mut self, side: usize, panel: Panel) {
+        self.tree = None;
+        self.quick_view.set_mode(ViewMode::Hidden);
+        self.active = side;
+        self.temp_panels[side] = Some(panel);
+        self.find = None;
+        self.console.visible = false;
+        self.status.clear();
+    }
+
+    pub(crate) fn finish_reveal(&mut self, side: usize) {
+        if self.temp_panels[side].take().is_none() {
+            self.find = None;
+        }
+        self.status.clear();
+    }
+
+    pub(crate) fn search_error(&mut self, message: &str) {
+        self.status = status_line(message);
+        if let Some(find) = self.find.as_mut().filter(|f| f.visible) {
+            find.ui.set_error(self.status.clone());
+        }
+    }
+
+    pub(crate) fn temp_panel_key(&mut self, key: KeyEvent) -> bool {
+        use KeyCode::{Char, F};
+        let passive = self.temp_panels[self.active ^ 1].is_some();
+        let ctrl_alt = KeyModifiers::CONTROL | KeyModifiers::ALT;
+        if passive
+            && (matches!(
+                (key.code, key.modifiers),
+                (F(6), KeyModifiers::ALT) | (F(5), KeyModifiers::SHIFT)
+            ) || (matches!(key.code, Char('t' | 'q' | 'l'))
+                && key.modifiers == KeyModifiers::CONTROL)
+                || (key.code == Char('d') && key.modifiers == ctrl_alt))
+            && self.temp_panels[self.active].is_none()
+        {
+            tr("Choose a local destination folder.").clone_into(&mut self.status);
+            return true;
+        }
+        let Some(panel) = &mut self.temp_panels[self.active] else {
+            return false;
+        };
+        match (key.code, key.modifiers) {
+            (KeyCode::Esc, _) if self.job.is_some() => self.cancel_job(),
+            (KeyCode::Esc | KeyCode::Backspace, _) => {
+                self.temp_panels[self.active] = None;
+                self.status.clear();
+            }
+            (KeyCode::Tab | KeyCode::BackTab, _) => {
+                self.active ^= 1;
+                self.status.clear();
+            }
+            (F(9 | 11), KeyModifiers::NONE) => return false,
+            (_, _) => {
+                if let Some(action) = panel.key(key) {
+                    self.status.clear();
+                    self.search_action(action);
+                } else {
+                    tr("This action is unavailable in the temporary panel.")
+                        .clone_into(&mut self.status);
+                }
+            }
+        }
+        true
+    }
+}

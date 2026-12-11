@@ -14,6 +14,7 @@ use std::{
 
 #[derive(Clone, Copy)]
 enum Source<'a> {
+    Virtual,
     Panel(&'a Panel),
     Result {
         path: &'a Path,
@@ -24,6 +25,9 @@ enum Source<'a> {
 impl<'a> Source<'a> {
     fn directory(self) -> io::Result<&'a Path> {
         match self {
+            Self::Virtual => Err(io::Error::other(i18n::tr(
+                "This action is unavailable in the temporary panel.",
+            ))),
             Self::Panel(panel) => panel.local_directory().ok_or_else(archive_error),
             Self::Result { path, .. } => Ok(path.parent().expect("absolute result path")),
         }
@@ -35,6 +39,7 @@ impl<'a> Source<'a> {
             return Ok(vec![directory.join("").into_os_string()]);
         }
         let paths = match self {
+            Self::Virtual => unreachable!("virtual directories rejected above"),
             Self::Panel(panel) => panel.sources_for(if symbol == "!&" {
                 TargetScope::Selection
             } else {
@@ -248,10 +253,20 @@ impl App {
         }
     }
 
+    fn command_sources(&self) -> [Source<'_>; 2] {
+        std::array::from_fn(|side| {
+            if self.temp_panels[side].is_some() {
+                Source::Virtual
+            } else {
+                Source::Panel(&self.panels[side])
+            }
+        })
+    }
+
     pub(crate) fn run_command_template(&mut self, template: &str, foreground: bool) {
         let command = Prepared::new(
             template,
-            self.panels.each_ref().map(Source::Panel),
+            self.command_sources(),
             self.active,
             foreground,
             self.panels[self.active].last_local_directory().into(),
@@ -265,7 +280,7 @@ impl App {
         path: &Path,
         marks: Option<&[PathBuf]>,
     ) {
-        let mut sources = self.panels.each_ref().map(Source::Panel);
+        let mut sources = self.command_sources();
         sources[self.active] = Source::Result { path, marks };
         let command = Prepared::new(
             template,
