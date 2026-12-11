@@ -21,14 +21,44 @@ pub(super) fn pids() -> io::Result<Vec<u32>> {
     }
 }
 
+#[cfg(target_arch = "x86_64")]
+fn kernel_number(key: &std::ffi::CStr) -> Option<u64> {
+    let mut value = 0_u64;
+    let mut size = size_of::<u64>();
+    // SAFETY: sysctlbyname reads a terminated key and writes up to eight
+    // bytes. On little-endian x86 a four-byte int fills the low half.
+    let result = unsafe {
+        libc::sysctlbyname(
+            key.as_ptr(),
+            (&raw mut value).cast(),
+            &raw mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    (result == 0 && matches!(size, 4 | 8)).then_some(value)
+}
+
 #[allow(deprecated)]
-fn cpu_ms(ticks: u64) -> Option<u64> {
+fn timebase() -> Option<(u64, u64)> {
+    // Rosetta emulates an Intel Mach clock, but libproc returns host ticks.
+    #[cfg(target_arch = "x86_64")]
+    if kernel_number(c"sysctl.proc_translated") == Some(1) {
+        let hz = kernel_number(c"hw.tbfrequency")?;
+        return (hz != 0).then_some((1_000_000_000, hz));
+    }
     let mut scale = libc::mach_timebase_info { numer: 0, denom: 0 };
     // SAFETY: scale is a writable timebase structure for the duration of the call.
     if unsafe { libc::mach_timebase_info(&raw mut scale) } != 0 || scale.denom == 0 {
         return None;
     }
-    let nanos = u128::from(ticks) * u128::from(scale.numer) / u128::from(scale.denom);
+    Some((u64::from(scale.numer), u64::from(scale.denom)))
+}
+
+fn cpu_ms(ticks: u64) -> Option<u64> {
+    static SCALE: std::sync::LazyLock<Option<(u64, u64)>> = std::sync::LazyLock::new(timebase);
+    let (numer, denom) = (*SCALE)?;
+    let nanos = u128::from(ticks) * u128::from(numer) / u128::from(denom);
     u64::try_from(nanos / 1_000_000).ok()
 }
 
