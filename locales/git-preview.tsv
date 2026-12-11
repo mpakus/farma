@@ -1,0 +1,14 @@
+Detached HEAD	Отсоединённый HEAD	Відокремлений HEAD	分離した HEAD	HEAD separado	Losgelöster HEAD	HEAD scollegato	Frikopplad HEAD
+Git repository · {0}	Репозиторий Git · {0}	Репозиторій Git · {0}	Git リポジトリ · {0}	Repositorio Git · {0}	Git-Repository · {0}	Repository Git · {0}	Git-arkiv · {0}
+Commit history	История коммитов	Історія комітів	コミット履歴	Historial de commits	Commit-Verlauf	Cronologia dei commit	Commit-historik
+Branches	Ветки	Гілки	ブランチ	Ramas	Branches	Rami	Grenar
+Commit details	Сведения о коммите	Відомості про коміт	コミットの詳細	Detalles del commit	Commit-Details	Dettagli del commit	Commit-detaljer
+{0} · Page {1}	{0} · Страница {1}	{0} · Сторінка {1}	{0} · {1} ページ	{0} · Página {1}	{0} · Seite {1}	{0} · Pagina {1}	{0} · Sida {1}
+B Branches  / Search  Enter Details  PgUp/PgDn	B Ветки  / Поиск  Enter Подробнее  PgUp/PgDn	B Гілки  / Пошук  Enter Деталі  PgUp/PgDn	B ブランチ  / 検索  Enter 詳細  PgUp/PgDn	B Ramas  / Buscar  Enter Detalles  PgUp/PgDn	B Branches  / Suchen  Enter Details  PgUp/PgDn	B Rami  / Cerca  Enter Dettagli  PgUp/PgDn	B Grenar  / Sök  Enter Detaljer  PgUp/PgDn
+Enter Select branch  PgUp/PgDn  Esc Back	Enter Выбрать ветку  PgUp/PgDn  Esc Назад	Enter Вибрати гілку  PgUp/PgDn  Esc Назад	Enter ブランチ選択  PgUp/PgDn  Esc 戻る	Enter Elegir rama  PgUp/PgDn  Esc Volver	Enter Branch wählen  PgUp/PgDn  Esc Zurück	Enter Scegli ramo  PgUp/PgDn  Esc Indietro	Enter Välj gren  PgUp/PgDn  Esc Tillbaka
+↑/↓ Scroll  Esc Back	↑/↓ Прокрутка  Esc Назад	↑/↓ Гортати  Esc Назад	↑/↓ スクロール  Esc 戻る	↑/↓ Desplazar  Esc Volver	↑/↓ Scrollen  Esc Zurück	↑/↓ Scorri  Esc Indietro	↑/↓ Rulla  Esc Tillbaka
+Ctrl+G Browse Git	Ctrl+G Просмотр Git	Ctrl+G Перегляд Git	Ctrl+G Git を閲覧	Ctrl+G Explorar Git	Ctrl+G Git durchsuchen	Ctrl+G Esplora Git	Ctrl+G Bläddra i Git
+Search commits	Поиск коммитов	Пошук комітів	コミット検索	Buscar commits	Commits suchen	Cerca commit	Sök bland commits
+Search: {0}	Поиск: {0}	Пошук: {0}	検索: {0}	Búsqueda: {0}	Suche: {0}	Ricerca: {0}	Sökning: {0}
+No commits yet.	Коммитов пока нет.	Комітів ще немає.	コミットはまだありません。	Aún no hay commits.	Noch keine Commits.	Nessun commit per ora.	Inga commits ännu.
+No matches.	Совпадений нет.	Збігів немає.	一致する項目はありません。	Sin coincidencias.	Keine Treffer.	Nessuna corrispondenza.	Inga träffar.

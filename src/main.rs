@@ -391,6 +391,8 @@ impl App {
             dialog.paste(&mut self.dialog_state, text);
         } else if let Some(find) = self.find.as_mut().filter(|find| find.visible) {
             find.ui.paste(text);
+        } else if self.quick_view.git_focused() {
+            self.quick_view.git_paste(text);
         } else {
             self.console.paste(text);
         }
@@ -404,7 +406,7 @@ impl App {
             self.source_picker_key(key);
             return true;
         }
-        if let Some(keep_running) = self.plugin_or_compare_key(key) {
+        if let Some(keep_running) = self.overlay_key(key) {
             return keep_running;
         }
         if let Some(viewer) = self.viewer.as_mut().filter(|viewer| viewer.has_prompt()) {
@@ -498,7 +500,7 @@ impl App {
             .is_none_or(|resolved| self.dispatch(resolved))
     }
 
-    fn plugin_or_compare_key(&mut self, key: KeyEvent) -> Option<bool> {
+    fn overlay_key(&mut self, key: KeyEvent) -> Option<bool> {
         if let Some(menu) = &mut self.plugins {
             match key.code {
                 KeyCode::Esc | KeyCode::F(10 | 11) => self.plugins = None,
@@ -514,6 +516,22 @@ impl App {
                 self.status = i18n::tr("Cancelling comparison…").into();
             }
             return Some(key.code != KeyCode::F(10));
+        }
+        if self.quick_view.git_focused()
+            && self.context() == Context::Panels
+            && self.dialog.is_none()
+            && self.menu.is_none()
+            && self.help.is_none()
+            && !self.console.visible
+        {
+            if key.code == KeyCode::Char('q') && key.modifiers == KeyModifiers::CONTROL {
+                self.quick_view.toggle();
+            } else if key.code == KeyCode::F(10) {
+                return Some(false);
+            } else {
+                self.quick_view.git_key(key);
+            }
+            return Some(true);
         }
         None
     }
@@ -937,6 +955,7 @@ impl App {
             return false;
         }
         match (key.code, key.modifiers) {
+            (KeyCode::Char('g'), KeyModifiers::CONTROL) => return self.quick_view.git_focus(),
             (KeyCode::Char(ch @ ('[' | ']')), KeyModifiers::NONE) => {
                 self.quick_view.page(ch == ']');
             }

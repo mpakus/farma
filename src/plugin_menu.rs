@@ -2,10 +2,7 @@ use crate::i18n;
 use crossterm::event::KeyCode;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
-use ratatui::text::Line;
 use ratatui::widgets::{List, ListState, Paragraph, Wrap};
-use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::UnicodeWidthStr;
 
 use crate::{dialog_ui, plugins::PluginInfo};
 
@@ -97,7 +94,7 @@ impl PluginMenu {
                     &info.source,
                 ],
             );
-            let lines = detail_lines(&text, usize::from(details.width));
+            let lines = crate::classic::wrapped_lines(&text, usize::from(details.width));
             self.max_scroll = u16::try_from(lines.len())
                 .unwrap_or(u16::MAX)
                 .saturating_sub(details.height);
@@ -121,23 +118,4 @@ impl PluginMenu {
         };
         frame.render_widget(Paragraph::new(keys).centered(), footer);
     }
-}
-
-// Keep long paths and diagnostics readable even when one word spans several rows.
-fn detail_lines(text: &str, width: usize) -> Vec<Line<'_>> {
-    let mut rows = Vec::new();
-    for line in text.lines() {
-        let (mut start, mut used) = (0, 0);
-        for (at, cluster) in line.grapheme_indices(true) {
-            let cells = cluster.width();
-            if used != 0 && used + cells > width.max(1) {
-                rows.push(Line::from(&line[start..at]));
-                start = at;
-                used = 0;
-            }
-            used += cells;
-        }
-        rows.push(Line::from(&line[start..]));
-    }
-    rows
 }

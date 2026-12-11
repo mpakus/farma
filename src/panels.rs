@@ -143,6 +143,15 @@ impl Panel {
         self.replace_entries(entries);
     }
 
+    pub(crate) fn directory_to_preview(&self) -> Option<PathBuf> {
+        let dir = self.local_directory()?;
+        match self.entries.get(self.cursor)?.kind {
+            EntryKind::Directory => Some(dir.join(&self.entries[self.cursor].name)),
+            EntryKind::Parent => Some(dir.to_owned()),
+            _ => None,
+        }
+    }
+
     pub(crate) fn file_to_view(&self) -> Option<PathBuf> {
         let entry = self.entries.get(self.cursor)?;
         matches!(entry.kind, EntryKind::File | EntryKind::Symlink)

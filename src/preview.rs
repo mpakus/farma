@@ -1,4 +1,5 @@
 use crate::i18n;
+pub(crate) mod git;
 mod office;
 mod tools;
 mod video;

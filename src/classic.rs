@@ -162,6 +162,27 @@ pub(crate) fn action_hints(hints: &str, width: u16) -> ratatui::text::Text<'_> {
     text
 }
 
+// Keep long paths and diagnostics readable even when one word spans several rows.
+pub(crate) fn wrapped_lines(text: &str, width: usize) -> Vec<ratatui::text::Line<'_>> {
+    use ratatui::text::Line;
+    use unicode_segmentation::UnicodeSegmentation;
+    let mut rows = Vec::new();
+    for line in text.lines() {
+        let (mut start, mut used) = (0, 0);
+        for (at, cluster) in line.grapheme_indices(true) {
+            let cells = cluster.width();
+            if used != 0 && used + cells > width.max(1) {
+                rows.push(Line::from(&line[start..at]));
+                start = at;
+                used = 0;
+            }
+            used += cells;
+        }
+        rows.push(Line::from(&line[start..]));
+    }
+    rows
+}
+
 impl KeyBar {
     pub(crate) fn new(context: Context, map: &Keymap) -> Self {
         Self(std::array::from_fn(|index| {

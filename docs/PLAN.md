@@ -1,6 +1,6 @@
 # Farma feature plan
 
-At v0.12.0, items 1 and 3–16 have shipped, item 2 is partial, and item 17 is planned. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including directory history, panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
+At v0.13.0, items 1 and 3–17 have shipped. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including directory history, panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
 
 | Order | Feature | First complete workflow | Effort | Status in v0.7.0 |
 | --- | --- | --- | --- | --- |
@@ -47,13 +47,13 @@ The terminal suite checks member names and bytes with Python’s ZIP and TAR rea
 
 Terminal tests open real archives, check extracted bytes and filenames, and cancel an active extraction. Worker tests exercise path confinement, size limits, changed sources, encrypted headers and split RAR volumes. [Archive reader tests](../tests/pty_archive_formats.py) · [Format capabilities](../README.md#create-an-archive)
 
-## Next tasks
+## Completed in v0.13.0
 
-| Order | Feature | Current behavior and implementation | Acceptance check | Effort |
-| --- | --- | --- | --- | --- |
-| 17 | Preview Git repositories, browse branches and search commits | Add a read-only repository view to Quick View with branch selection, paged history, commit details and search by message or hash. Compare an embedded Git backend against invoking the installed `git` executable. | Test branches, detached HEAD, an empty repository, search and a missing system Git. Measure stripped binary size and startup on both platforms. Prefer the embedded backend if its size is acceptable, otherwise detect and use system Git. | Large |
+| Order | Feature | Shipped behavior |
+| --- | --- | --- |
+| 17 | Preview Git repositories, browse branches and search commits | Ctrl+Q previews a selected repository. Ctrl+G focuses its read-only history. B selects a branch, / searches by commit message or hash, and Enter opens commit details. History pages stay on the selected tip while browsing. |
 
-Item 17 can use paged Git history and message filtering from the system executable while the size comparison is underway. [Git history and filtering](https://git-scm.com/docs/git-log)
+The terminal suite covers local branches, paging, literal searches in commit bodies, hash reachability, detached HEAD, unborn branches, bare repositories, linked worktrees, missing Git and cancelling a slow helper. [Git preview tests](../tests/pty_git.py) · [Backend comparison](benchmark-gates.md#git-preview-backend)
 
 ## Verification
 

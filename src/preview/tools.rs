@@ -161,15 +161,32 @@ pub(super) fn run(
         Some(executable) => Command::new(executable),
         None => Command::new(default),
     };
+    command.current_dir(scratch.path()).env("LC_ALL", "C");
+    let (status, output) = command_output(args(&mut command), default, limit, budget)?;
+    if status.success() {
+        Ok(output)
+    } else {
+        Err(io::Error::other(i18n::format(
+            "{0} failed ({1})",
+            &[&default, &status],
+        )))
+    }
+}
+
+pub(super) fn command_output(
+    command: &mut Command,
+    default: &str,
+    limit: usize,
+    budget: &Budget<'_>,
+) -> io::Result<(std::process::ExitStatus, Vec<u8>)> {
+    budget.check()?;
     command
         .process_group(0)
-        .current_dir(scratch.path())
-        .env("LC_ALL", "C")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    constrain(&mut command);
-    let child = args(&mut command).spawn().map_err(|error| {
+    constrain(command);
+    let child = command.spawn().map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
             missing(default)
         } else {
@@ -216,14 +233,7 @@ pub(super) fn run(
         )?;
         if let Some(status) = child.0.try_wait()? {
             child.1 = true;
-            return if status.success() {
-                Ok(output)
-            } else {
-                Err(io::Error::other(i18n::format(
-                    "{0} failed ({1})",
-                    &[&default, &status],
-                )))
-            };
+            return Ok((status, output));
         }
         thread::sleep(WAIT_INTERVAL);
     }

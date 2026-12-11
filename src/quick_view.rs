@@ -1,5 +1,9 @@
 use crate::i18n;
 pub(crate) mod images;
+mod repository;
+use crate::preview::git;
+use crossterm::event::KeyEvent;
+use repository::Repository;
 
 use std::io;
 use std::path::PathBuf;
@@ -26,11 +30,13 @@ const DEBOUNCE: Duration = Duration::from_millis(45);
 struct Source {
     path: PathBuf,
     archive: Option<Arc<Archive>>,
+    directory: bool,
 }
 
 impl PartialEq for Source {
     fn eq(&self, other: &Self) -> bool {
         self.path == other.path
+            && self.directory == other.directory
             && match (&self.archive, &other.archive) {
                 (Some(left), Some(right)) => Arc::ptr_eq(left, right),
                 (None, None) => true,
@@ -39,9 +45,14 @@ impl PartialEq for Source {
     }
 }
 
+enum Content {
+    File(Preview),
+    Directory(Option<git::Page>),
+}
+
 struct Request {
     cancel: Arc<AtomicBool>,
-    task: JoinHandle<io::Result<Preview>>,
+    task: JoinHandle<io::Result<Content>>,
 }
 
 pub(crate) struct QuickView {
@@ -54,7 +65,8 @@ pub(crate) struct QuickView {
     dirty: bool,
     source: Option<Source>,
     page: usize,
-    result: Option<io::Result<Preview>>,
+    result: Option<io::Result<Content>>,
+    repo: Repository,
     request: Option<Request>,
     due: Instant,
 }
@@ -63,6 +75,7 @@ impl QuickView {
     pub(crate) fn new() -> Self {
         Self {
             enabled: false,
+            repo: Repository::default(),
             plugins: Arc::default(),
             graphics: Graphics::new(),
             zoom: Zoom::default(),
@@ -96,6 +109,7 @@ impl QuickView {
 
     pub(crate) fn suspend(&mut self) {
         if self.source.take().is_some() {
+            self.repo = Repository::default();
             self.invalidate();
             self.page = 1;
         }
@@ -115,11 +129,22 @@ impl QuickView {
     }
 
     pub(crate) fn update(&mut self, panel: &Panel) {
-        let source = panel.file_to_view().map(|path| Source {
-            path,
-            archive: panel.archive(),
-        });
+        let source = panel
+            .file_to_view()
+            .map(|path| Source {
+                path,
+                archive: panel.archive(),
+                directory: false,
+            })
+            .or_else(|| {
+                panel.directory_to_preview().map(|path| Source {
+                    path,
+                    directory: true,
+                    archive: None,
+                })
+            });
         if self.source != source {
+            self.repo = Repository::default();
             self.source = source;
             self.page = 1;
             self.zoom.fit();
@@ -129,7 +154,7 @@ impl QuickView {
     }
 
     pub(crate) fn page(&mut self, next: bool) {
-        let Some(Ok(result)) = &self.result else {
+        let Some(Ok(Content::File(result))) = &self.result else {
             return;
         };
         if let Some(video) = result.video {
@@ -158,14 +183,14 @@ impl QuickView {
     }
 
     pub(crate) fn seek(&mut self, seek: VideoSeek) {
-        if matches!(&self.result, Some(Ok(preview)) if preview.video.is_some()) {
+        if matches!(&self.result, Some(Ok(Content::File(preview))) if preview.video.is_some()) {
             self.seek = seek;
             self.schedule();
         }
     }
 
     pub(crate) fn zoom(&mut self, key: char) {
-        if matches!(&self.result, Some(Ok(preview)) if preview.is_still_image()) {
+        if matches!(&self.result, Some(Ok(Content::File(preview))) if preview.is_still_image()) {
             match key {
                 '=' => self.zoom.increase(),
                 '-' => self.zoom.decrease(),
@@ -174,11 +199,37 @@ impl QuickView {
         }
     }
 
+    pub(crate) fn git_focused(&self) -> bool {
+        self.enabled && self.repo.focused
+    }
+
+    pub(crate) fn git_focus(&mut self) -> bool {
+        if matches!(self.result, Some(Ok(Content::Directory(Some(_))))) {
+            self.repo.focused = true;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn git_paste(&mut self, text: &str) {
+        self.repo.paste(text);
+    }
+
+    pub(crate) fn git_key(&mut self, key: KeyEvent) {
+        let page = match &self.result {
+            Some(Ok(Content::Directory(Some(page)))) => Some(page),
+            _ => None,
+        };
+        if self.repo.key(key, page) {
+            self.invalidate();
+        }
+    }
     pub(crate) fn play(&self) -> io::Result<crate::desktop::Launcher> {
         let Some(source) = &self.source else {
             return Err(io::Error::other(i18n::tr("Select a video in Quick View.")));
         };
-        if !matches!(&self.result, Some(Ok(preview)) if preview.video.is_some()) {
+        if !matches!(&self.result, Some(Ok(Content::File(preview))) if preview.video.is_some()) {
             return Err(io::Error::other(i18n::tr("Select a video in Quick View.")));
         }
         if source.archive.is_some() {
@@ -206,7 +257,11 @@ impl QuickView {
             && let Some(result) = (&mut request.task).now_or_never()
         {
             if !request.cancel.load(Relaxed) {
-                self.result = Some(result.map_err(io::Error::other).and_then(|result| result));
+                let value = result.map_err(io::Error::other).and_then(|result| result);
+                if let Ok(Content::Directory(Some(page))) = &value {
+                    self.repo.query.target = Some(page.target.clone());
+                }
+                self.result = Some(value);
             }
             self.request = None;
         }
@@ -222,7 +277,11 @@ impl QuickView {
             let cancel = Arc::new(AtomicBool::new(false));
             let signal = Arc::clone(&cancel);
             let plugins = Arc::clone(&self.plugins);
+            let query = self.repo.query.clone();
             let task = spawn_blocking(move || {
+                if source.directory {
+                    return git::read(&source.path, &query, &signal).map(Content::Directory);
+                }
                 let file = if let Some(archive) = source.archive {
                     archive.read(&source.path, &signal)?
                 } else {
@@ -233,9 +292,9 @@ impl QuickView {
                         .get_or_init(Registry::discover)
                         .preview(&file, &source.path, &signal)?
                 {
-                    return Ok(preview);
+                    return Ok(Content::File(preview));
                 }
-                preview::render(file, &source.path, page, seek, &signal)
+                preview::render(file, &source.path, page, seek, &signal).map(Content::File)
             });
             self.request = Some(Request { cancel, task });
         }
@@ -259,7 +318,14 @@ impl QuickView {
         );
         let mut lines = vec![Line::from(title)];
         match &self.result {
-            Some(Ok(preview)) => {
+            Some(Ok(Content::Directory(Some(page)))) => {
+                self.repo.draw(frame, inner, page);
+                return;
+            }
+            Some(Ok(Content::Directory(None))) => {
+                lines.push(Line::from(i18n::tr("Select a file to preview.")));
+            }
+            Some(Ok(Content::File(preview))) => {
                 let still = preview.is_still_image();
                 let hint = if still {
                     lines.push(Line::from(format!(

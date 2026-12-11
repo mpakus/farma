@@ -2,7 +2,7 @@
 
 Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
-The v0.12.0 source adds read-only panels for 7z, RAR, TAR.XZ and TAR.BZ2. Build it with `cargo build --release --locked` and run `target/release/farma`. The packaged downloads below are v0.10.0. [v0.12.0 source](https://github.com/mpakus/farma/tree/v0.12.0)
+In **v0.13.0**, select a Git repository folder and press **Ctrl+Q** to preview its history. Press **Ctrl+G** to browse branches, read commit messages or search. [Git preview controls](#preview-a-git-repository)
 
 ## Install
 
@@ -22,16 +22,16 @@ Run `farma` to open the panels. The script installs in `~/.local/bin` and prints
 
 ![Farma’s two file panels with two marked files](docs/screenshots/panels.png)
 
-## Download prebuilt binaries · v0.10.0
+## Download prebuilt binaries · v0.13.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.10.0/farma-0.10.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.10.0/farma-0.10.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.10.0/farma-0.10.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.10.0/farma-0.10.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.10.0/farma-0.10.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.10.0/farma-0.10.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.10.0/farma-0.10.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.10.0/farma-0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.13.0/farma-0.13.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.13.0/farma-0.13.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.13.0/farma-0.13.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.13.0/farma-0.13.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.13.0/farma-0.13.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.13.0/farma-0.13.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.13.0/farma-0.13.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.13.0/farma-0.13.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.10.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.10.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.13.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.13.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -193,6 +193,21 @@ Quick View reads MP4, M4V, MOV, WebM and MKV locally without copying the whole v
 PDF previews show the selected page and its text. DOCX and ODT previews show paragraphs. Supported archive members use the same preview controls.
 
 For PDF, put Poppler’s `pdfinfo`, `pdftotext` and `pdftoppm` on PATH. For video, put `ffprobe` and `ffmpeg` on PATH. You can also set their absolute paths with `FARMA_PDFINFO`, `FARMA_PDFTOTEXT`, `FARMA_PDFTOPPM`, `FARMA_FFPROBE` and `FARMA_FFMPEG`. Missing tools leave available text or metadata visible. Install both sets of helpers with `brew install ffmpeg poppler` on Homebrew, or `sudo apt install ffmpeg poppler-utils` on Debian and Ubuntu.
+
+### Preview a Git repository
+
+Select a repository folder and press **Ctrl+Q**. If you are already inside the repository root, put the cursor on `..` to preview that repository. Linked worktrees and bare repositories also work. The preview shows the current branch or detached HEAD and the latest commits.
+
+| While browsing Git | Action |
+| --- | --- |
+| **Ctrl+G** | Give the Git preview keyboard focus. |
+| **↑ / ↓**, **PgUp / PgDn** | Select a row or move between pages of 24 commits or branches. |
+| **B**, then **Enter** | Choose a local branch or remote-tracking ref. The working tree stays on its current branch. |
+| **/**, then **Enter** | Search the displayed branch’s commit messages for literal text, or enter an unambiguous 7–64 digit hexadecimal hash. An empty search restores the full history. |
+| **Enter** on a commit | Read its full hash, author, date and message. Scroll with **↑ / ↓**. |
+| **Esc**, **Ctrl+Q** | Esc returns from details or branches, cancels search input, or gives focus back to the file panel. Ctrl+Q closes Quick View. |
+
+Farma uses `git` from `PATH` and reads local objects. Browsing another branch works with uncommitted files. Moving the panel cursor to a different entry cancels a pending preview. [Git preview tests](tests/pty_git.py)
 
 ### Create an archive
 

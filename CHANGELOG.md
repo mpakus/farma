@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.13.0 · 2026-12-10
+
+- Ctrl+Q previews a selected Git repository. Ctrl+G focuses paged history, branch selection, commit details and literal message or hash search. Works with local Git, including linked worktrees, bare repositories, detached HEAD and empty branches.
+- Repository reads run on demand with cancellation, a deadline and bounded output. All new controls are translated into the eight interface languages.
+- The downloadable packages also include the archive creation and extraction changes from v0.11.0 and v0.12.0.
+
 ## v0.12.0 · 2026-12-10
 
 - Enter opens read-only panels for 7z, RAR4/5, TAR.XZ and TAR.BZ2 using system libarchive. F3 views a member and F5 extracts marked files and folders.

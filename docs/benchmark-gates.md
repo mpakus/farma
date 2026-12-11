@@ -135,3 +135,14 @@ rtk proxy /tmp/farma-bench-env/bin/python benchmarks/features_bench.py \
 ```
 
 The feature suite uses Poppler and FFmpeg from `PATH`. The core and feature suites need permission to read the process table with `ps`.
+
+## Git preview backend
+
+v0.13.0 invokes system Git on demand inside the existing bounded preview worker. A static libgit2 probe included repository open, branch iteration, revision walking, commit lookup and message filtering. Compared with an empty C executable built and stripped with the same flags, the probe added 334,392 bytes on Apple silicon (libgit2 1.8.4) and 999,520 bytes on Debian ARM64 (libgit2 1.5). These are incremental probe sizes with system dependencies linked dynamically. An integrated Rust backend would also need its bindings and UI. The system command keeps Git optional across all four release targets and uses the installed Git’s repository-format support.
+
+| ARM64 release build | v0.12.0 stripped bytes | v0.13.0 stripped bytes | v0.12.0 first panels | v0.13.0 first panels |
+| --- | ---: | ---: | ---: | ---: |
+| macOS, Apple silicon | 6,371,800 | 6,338,904 | 11.94 ms | 13.01 ms |
+| Debian 12, Docker Desktop Linux guest | 6,644,008 | 6,644,008 | 7.06 ms | 7.27 ms |
+
+Times are warm medians from 21 alternating pairs after two warm-up pairs, measured from PTY launch until both panels showed their first filename. Each panel had 200 files and Quick View was off. These figures include test-harness setup and screen decoding. They measure ordinary panel startup independently of the time to load a repository.
