@@ -2,7 +2,7 @@
 
 Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-**New in v0.27.0** · Open **F11 → Docker** to browse Docker contexts and containers. Open a container and press **F3** on its status or recent logs. [Docker explorer](#docker-explorer)
+**New in v0.28.0** · Open **F11 → Kubernetes** to browse contexts, namespaces, pods and containers. Read pod conditions and current or previous container logs with **F3**. [Kubernetes explorer](#kubernetes-explorer)
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.27.0
+## Download prebuilt binaries · v0.28.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.27.0/farma-0.27.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.27.0/farma-0.27.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.27.0/farma-0.27.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.27.0/farma-0.27.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.27.0/farma-0.27.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.27.0/farma-0.27.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.27.0/farma-0.27.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.27.0/farma-0.27.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.28.0/farma-0.28.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.28.0/farma-0.28.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.28.0/farma-0.28.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.28.0/farma-0.28.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.28.0/farma-0.28.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.28.0/farma-0.28.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.28.0/farma-0.28.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.28.0/farma-0.28.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.27.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.27.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.28.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.28.0) · [Changelog](CHANGELOG.md)
 
 ## Feature guide
 
@@ -337,7 +337,11 @@ To add another provider, install its directory under `plugins/` beside your `con
 
 Docker is built into Farma and enabled by default. Install the Docker CLI on your PATH and configure a context. Press **F11**, select **Docker**, then press **Enter** on a context and a container. **F3** on **Container status** shows its image, state and ports. **F3** on **Recent logs** captures up to 200 lines and keeps the last 1 MiB of output. Close and reopen the file to refresh it. **Esc** cancels a pending request.
 
-Kubernetes exploration and an AI agent inbox are next in the [plugin roadmap](docs/PLAN-PLUGINS.md).
+### Kubernetes explorer
+
+Kubernetes is built in and enabled by default. Install `kubectl` on your PATH and configure access to your cluster. Open **F11 → Kubernetes**, then choose a context, namespace and pod. Press **F3** on **Pod conditions**, or open a container and press **F3** on **Current logs** or **Previous logs**. Previous logs require a retained, terminated container instance. Each snapshot requests the last 200 lines, up to 1 MiB. Reopen it to refresh. **Esc** cancels a pending request.
+
+The explorer uses your existing kubeconfig and RBAC permissions. It passes the selected context explicitly and leaves your current context unchanged. [Plugin guide](docs/plugins.md#kubernetes-explorer) · [Plugin roadmap](docs/PLAN-PLUGINS.md)
 
 ## Preview files and update ZIP archives
 
@@ -501,9 +505,9 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature plan](docs/PLAN.md) | 29 of 30 numbered items shipped through v0.27.0. Preview diagnostics are partial. |
+| [Feature plan](docs/PLAN.md) | 29 of 30 numbered items shipped through v0.28.0. Preview diagnostics are partial. |
 | [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
-| [Plugin roadmap](docs/PLAN-PLUGINS.md) | Upstream plugin inventory and the shipped Docker explorer and 11 proposals, with dependencies and acceptance checks |
+| [Plugin roadmap](docs/PLAN-PLUGINS.md) | Upstream plugin inventory and the shipped Docker and Kubernetes explorers plus 10 proposals, with dependencies and acceptance checks |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | Shipped panel and preview protocols, editor integrations, archive formats and proposed API extensions |
 | [Delivery and performance tests](docs/delivery.md) | Feature scope by milestone, the first implementation slice, platform tests and the comparison that would justify a speed or memory claim |

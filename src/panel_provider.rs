@@ -51,6 +51,7 @@ struct Session<'a> {
     cancel: &'a AtomicBool,
     expires: Instant,
     sequence: usize,
+    kubernetes: bool,
 }
 
 impl<'a> Session<'a> {
@@ -72,13 +73,16 @@ impl<'a> Session<'a> {
             cancel,
             expires: Instant::now() + Duration::from_secs(30),
             sequence: 0,
+            kubernetes: provider.id == crate::kubernetes::ID,
         })
     }
 
     fn call(&mut self, method: &str, params: &Value) -> io::Result<Value> {
         self.sequence += 1;
         let id = format!("h{}", self.sequence);
-        let deadline = self.expires.min(Instant::now() + Duration::from_secs(2));
+        let deadline = self
+            .expires
+            .min(Instant::now() + Duration::from_secs(if self.kubernetes { 12 } else { 2 }));
         let stopped = || self.cancel.load(Relaxed);
         self.process.send(
             &json!({"method":method,"id":id,"params":params}),
@@ -106,7 +110,7 @@ impl<'a> Session<'a> {
             || (page.more && page.entries.is_empty())
             || page.entries.iter().any(|e| {
                 e.id.is_empty()
-                    || !clean_line(&e.id, 256)
+                    || !clean_line(&e.id, if self.kubernetes { 4096 } else { 256 })
                     || e.name.trim().is_empty()
                     || !clean_line(&e.name, 512)
             })

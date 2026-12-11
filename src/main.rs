@@ -2,6 +2,7 @@ mod archive;
 mod associations;
 mod attributes;
 mod classic;
+mod cli_panel;
 mod command_template;
 mod console;
 mod copy;
@@ -16,6 +17,7 @@ mod encoding;
 mod folders;
 mod help;
 mod i18n;
+mod kubernetes;
 mod links;
 mod masks;
 mod panels;
@@ -2532,6 +2534,7 @@ async fn main() -> io::Result<()> {
         Some("--") => {
             args.next();
         }
+        Some("--kubernetes-provider") if env::args_os().len() == 2 => return kubernetes::worker(),
         Some("--docker-provider") if env::args_os().len() == 2 => return docker::worker(),
         Some("--search-results-provider") if env::args_os().len() == 2 => {
             return plugins::search_provider_worker();

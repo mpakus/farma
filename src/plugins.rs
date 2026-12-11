@@ -99,31 +99,8 @@ impl Registry {
                 i18n::tr("Installed plugins"),
             );
         }
-        // The compiled-in Docker worker is available even in a binary-only installation.
-        if !registry
-            .entries
-            .iter()
-            .any(|e| e.info.id == crate::docker::ID && e.provider.is_some())
-            && let Ok(executable) = env::current_exe()
-            && let Some(directory) = executable.parent()
-        {
-            registry.push(
-                PluginInfo {
-                    id: crate::docker::ID.into(),
-                    name: "Docker".into(),
-                    role: "panel.list, panel.read".into(),
-                    formats: String::new(),
-                    source: display_path(&executable),
-                    status: i18n::tr("Ready").into(),
-                },
-                Some(Provider {
-                    directory: directory.to_owned(),
-                    executable,
-                    args: vec!["--docker-provider".into()],
-                    extensions: Vec::new(),
-                }),
-            );
-        }
+        registry.builtin(crate::docker::ID, "Docker", "--docker-provider");
+        registry.builtin(crate::kubernetes::ID, "Kubernetes", "--kubernetes-provider");
         registry.editor(
             "FARMA_HIGHLIGHTER",
             i18n::tr("External highlighter"),
@@ -139,6 +116,33 @@ impl Registry {
             &LSP_STATUS,
         );
         registry
+    }
+
+    fn builtin(&mut self, id: &str, name: &str, flag: &str) {
+        if !self
+            .entries
+            .iter()
+            .any(|e| e.info.id == id && e.provider.is_some())
+            && let Ok(executable) = env::current_exe()
+            && let Some(directory) = executable.parent()
+        {
+            self.push(
+                PluginInfo {
+                    id: id.into(),
+                    name: name.into(),
+                    role: "panel.list, panel.read".into(),
+                    formats: String::new(),
+                    source: display_path(&executable),
+                    status: i18n::tr("Ready").into(),
+                },
+                Some(Provider {
+                    directory: directory.to_owned(),
+                    executable,
+                    args: vec![flag.into()],
+                    extensions: Vec::new(),
+                }),
+            );
+        }
     }
 
     pub(crate) fn list(&self) -> Vec<PluginInfo> {

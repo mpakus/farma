@@ -136,6 +136,8 @@ def verify_install(args):
                 suites.append("pty_temp_panel.py")
             if major_minor >= (0, 27):
                 suites.append("pty_docker.py")
+            if major_minor >= (0, 28):
+                suites.append("pty_kubernetes.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:

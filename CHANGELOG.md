@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.28.0 · 2026-12-11
+
+- F11 includes a read-only Kubernetes explorer by default. Select a context, namespace and pod to inspect conditions or view current and previous container logs. Reads use the selected namespace and pod UID and respect kubeconfig permissions.
+
 ## v0.27.0 · 2026-12-11
 
 - F11 includes a read-only Docker explorer by default. Choose a context and container to view its status, published ports and a bounded snapshot of recent logs. The Docker CLI runs on demand.
