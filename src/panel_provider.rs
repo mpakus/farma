@@ -221,8 +221,11 @@ pub(crate) fn search_provider_worker() -> io::Result<()> {
             Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
             other => other?,
         };
-        let params = &mut request["params"];
-        let entries = params["sources"].take();
+        let entries = request
+            .get_mut("params")
+            .and_then(|params| params.get_mut("sources"))
+            .ok_or_else(invalid)?
+            .take();
         if request["method"] != "panel.list" || entries.as_array().is_none_or(|e| e.len() > PAGE) {
             return Err(invalid());
         }
