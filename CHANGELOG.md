@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.22.0 · 2026-12-11
+
+- Alt+F7 can search the current folder, a folder tree or selected folders. Include folder names and archive members, then view, copy or reveal a match directly from the results.
+- Search text in five encodings, restrict matches to whole words or enter a sequence of hexadecimal bytes. The new controls are available in all eight interface languages.
+
 ## v0.21.0 · 2026-12-11
 
 - F12 switches between panels, live editors and viewers, preserving unsaved text, selection, undo and viewer position. Shift+F2 and Ctrl+Shift+S open Save As.

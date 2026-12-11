@@ -1,7 +1,8 @@
 //! The panel search keeps its results while a viewer, editor or copy dialog is open.
+use crate::encoding::Encoding;
+use crate::folders::Location;
 use crate::i18n;
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 use unicode_width::UnicodeWidthStr;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -11,18 +12,27 @@ use ratatui::widgets::{Paragraph, Wrap};
 
 use crate::dialog_ui::{self, State};
 use crate::panels::{display_path, tail};
-use crate::search_worker::{SearchJob, SearchSummary};
+use crate::search_worker::{SearchHit, SearchJob, SearchOptions, SearchSummary};
 
 const INPUT_LIMIT: usize = 4096;
+const FIELD_COUNT: usize = 8;
+const SCOPES: [&str; 3] = ["Folder tree", "Current folder only", "Selected folders"];
+const ENCODINGS: [Encoding; 5] = [
+    Encoding::Utf8,
+    Encoding::Utf16LeRaw,
+    Encoding::Utf16BeRaw,
+    Encoding::Windows1251,
+    Encoding::Cp866,
+];
 
 pub(crate) enum Action {
     None,
     Close,
     Background,
-    View(PathBuf),
-    Edit(PathBuf),
-    Reveal(PathBuf),
-    Copy(Vec<PathBuf>),
+    View(SearchHit),
+    Edit(SearchHit),
+    Reveal(SearchHit),
+    Copy(Vec<SearchHit>),
 }
 
 enum Phase {
@@ -32,12 +42,16 @@ enum Phase {
 }
 
 pub(crate) struct Search {
-    root: PathBuf,
+    root: Location,
+    selected_folders: Vec<Location>,
+    scope: usize,
+    encoding: usize,
+    options: SearchOptions,
     phase: Phase,
     fields: [String; 2],
     inputs: [State; 2],
     focus: usize,
-    paths: Vec<PathBuf>,
+    paths: Vec<SearchHit>,
     marked: BTreeSet<usize>,
     selected: usize,
     first: usize,
@@ -46,9 +60,13 @@ pub(crate) struct Search {
 }
 
 impl Search {
-    pub(crate) fn new(root: PathBuf) -> Self {
+    pub(crate) fn new(root: Location, selected_folders: Vec<Location>) -> Self {
         Self {
             root,
+            selected_folders,
+            scope: 0,
+            encoding: 0,
+            options: SearchOptions::default(),
             phase: Phase::Form,
             fields: Default::default(),
             inputs: Default::default(),
@@ -116,10 +134,22 @@ impl Search {
     }
 
     fn start(&mut self) {
+        let roots = if self.scope == 2 {
+            if self.selected_folders.is_empty() {
+                self.set_error(i18n::tr("Select a folder in the panel first.").into());
+                return;
+            }
+            self.selected_folders.clone()
+        } else {
+            vec![self.root.clone()]
+        };
+        self.options.recursive = self.scope != 1;
+        self.options.encoding = ENCODINGS[self.encoding];
         match SearchJob::start(
-            self.root.clone(),
+            roots,
             self.fields[0].clone(),
             self.fields[1].clone(),
+            self.options,
         ) {
             Ok(job) => {
                 self.phase = Phase::Running {
@@ -143,7 +173,7 @@ impl Search {
     }
 
     pub(crate) fn paste(&mut self, text: &str) {
-        if matches!(self.phase, Phase::Form) {
+        if matches!(self.phase, Phase::Form) && self.focus < 2 {
             self.inputs[self.focus].insert(&mut self.fields[self.focus], text, INPUT_LIMIT);
         }
     }
@@ -157,13 +187,35 @@ impl Search {
         if matches!(self.phase, Phase::Form) {
             match code {
                 KeyCode::Esc | KeyCode::F(10) => return Action::Close,
-                KeyCode::Tab | KeyCode::BackTab => self.focus ^= 1,
+                KeyCode::BackTab => self.focus = (self.focus + FIELD_COUNT - 1) % FIELD_COUNT,
+                KeyCode::Tab => self.focus = (self.focus + 1) % FIELD_COUNT,
+                KeyCode::Left | KeyCode::Right | KeyCode::Char(' ') if self.focus >= 2 => {
+                    let cycle = |i: usize, len: usize| {
+                        (i + if code == KeyCode::Left { len - 1 } else { 1 }) % len
+                    };
+                    match self.focus {
+                        2 => self.scope = cycle(self.scope, SCOPES.len()),
+                        3 if !self.options.hex => {
+                            self.encoding = cycle(self.encoding, ENCODINGS.len());
+                        }
+                        4 if self.fields[1].is_empty() && !self.options.hex => {
+                            self.options.folders ^= true;
+                        }
+                        5 => self.options.archives ^= true,
+                        6 if !self.options.hex => self.options.whole_words ^= true,
+                        7 => self.options.hex ^= true,
+                        _ => {}
+                    }
+                }
                 KeyCode::Enter => self.start(),
-                KeyCode::Char('u') if key.modifiers == KeyModifiers::CONTROL => {
+                KeyCode::Char('u') if self.focus < 2 && key.modifiers == KeyModifiers::CONTROL => {
                     self.fields[self.focus].clear();
                     self.inputs[self.focus] = State::default();
                 }
-                _ => self.inputs[self.focus].edit(&mut self.fields[self.focus], key, INPUT_LIMIT),
+                _ if self.focus < 2 => {
+                    self.inputs[self.focus].edit(&mut self.fields[self.focus], key, INPUT_LIMIT);
+                }
+                _ => {}
             }
             return Action::None;
         }
@@ -225,51 +277,115 @@ impl Search {
     }
 
     fn draw_form(&mut self, frame: &mut Frame<'_>) {
-        let area = dialog_ui::surface(frame, i18n::tr("Find file"), 76, 13, dialog_ui::NORMAL);
-        let notice_text = if self.error.is_empty() {
-            i18n::tr("* and ? match names. Leave the mask blank for all files.")
-        } else {
-            &self.error
-        };
-        let hint_text = i18n::tr("Enter Search  Tab Next field  Esc Cancel");
-        let wrapped_rows = |text: &str| {
-            let cells = text.width();
-            let width = usize::from(area.width.max(1));
-            u16::try_from(cells.div_ceil(width).max(1) + usize::from(cells > width))
-                .unwrap_or(u16::MAX)
-        };
-        let hint_rows = wrapped_rows(hint_text).min(area.height.saturating_sub(3).max(1));
-        let notice_rows = wrapped_rows(notice_text).min(area.height.saturating_sub(4 + hint_rows));
-        let [root, fields, notice_area, keys] = Layout::vertical([
-            Constraint::Length(u16::from(area.height >= 5)),
-            Constraint::Min(2),
-            Constraint::Length(notice_rows),
-            Constraint::Length(hint_rows),
+        let area = dialog_ui::surface(frame, i18n::tr("Find file"), 78, 18, dialog_ui::NORMAL);
+        let hint = i18n::tr("Tab Field  Space Change  Enter Search  Esc Cancel");
+        let hint_rows = u16::try_from(hint.width().div_ceil(usize::from(area.width.max(1))))
+            .unwrap_or(u16::MAX);
+        let [root, fields, error, keys] = Layout::vertical([
+            Constraint::Length(u16::from(usize::from(area.height) > FIELD_COUNT + 1)),
+            Constraint::Min(1),
+            Constraint::Length(if self.error.is_empty() { 0 } else { 2 }),
+            Constraint::Length(hint_rows.min(2)),
         ])
         .areas(area);
-        frame.render_widget(Paragraph::new(display_path(&self.root)), root);
-        let fields: [Rect; 2] = Layout::vertical([Constraint::Ratio(1, 2); 2]).areas(fields);
-        for (i, (label, row)) in [i18n::tr("File mask"), i18n::tr("Containing text")]
+        frame.render_widget(Paragraph::new(self.root.label()), root);
+        let content_label = if self.options.hex {
+            "Hex bytes"
+        } else {
+            "Containing text"
+        };
+        let labels = [
+            "File mask",
+            content_label,
+            "Search scope",
+            "Encoding",
+            "Find folders",
+            "Search archives",
+            "Whole words",
+            "Hex search",
+        ]
+        .map(i18n::tr);
+        let label_width =
+            u16::try_from(labels[..4].iter().map(|s| s.width()).max().unwrap_or(0) + 1)
+                .unwrap_or(u16::MAX)
+                .min(fields.width / 2);
+        let first = (self.focus + 1).saturating_sub(usize::from(fields.height));
+        for (i, label) in labels
             .iter()
-            .zip(fields)
             .enumerate()
+            .skip(first)
+            .take(fields.height.into())
         {
-            let [label_area, input_area] = if row.height > 1 {
-                Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(row)
-            } else {
-                let width = u16::try_from(label.width() + 1)
-                    .unwrap_or(0)
-                    .min(row.width / 2);
-                Layout::horizontal([Constraint::Length(width), Constraint::Min(0)]).areas(row)
+            let row = Rect::new(
+                fields.x,
+                fields.y + u16::try_from(i - first).unwrap_or_default(),
+                fields.width,
+                1,
+            );
+            let enabled = match i {
+                3 | 6 => !self.options.hex,
+                4 => self.fields[1].is_empty() && !self.options.hex,
+                _ => true,
             };
-            frame.render_widget(Paragraph::new(*label), label_area);
-            self.inputs[i].draw_input(frame, &self.fields[i], input_area, self.focus == i);
+            let mut style = if self.focus == i {
+                dialog_ui::LIST_CURSOR
+            } else {
+                dialog_ui::NORMAL
+            };
+            if !enabled {
+                style = style.add_modifier(ratatui::style::Modifier::DIM);
+            }
+            if i < 4 {
+                let [left, right] =
+                    Layout::horizontal([Constraint::Length(label_width), Constraint::Min(0)])
+                        .areas(row);
+                frame.render_widget(Paragraph::new(*label).style(style), left);
+                if i < 2 {
+                    self.inputs[i].draw_input(frame, &self.fields[i], right, self.focus == i);
+                } else {
+                    let value = if i == 2 {
+                        i18n::tr(SCOPES[self.scope])
+                    } else {
+                        ENCODINGS[self.encoding].name()
+                    };
+                    frame.render_widget(Paragraph::new(value).style(style), right);
+                }
+            } else {
+                let checked = [
+                    self.options.folders,
+                    self.options.archives,
+                    self.options.whole_words,
+                    self.options.hex,
+                ][i - 4];
+                let mark = if enabled && checked { 'x' } else { ' ' };
+                frame.render_widget(
+                    Paragraph::new(format!("[{mark}] {label}")).style(style),
+                    row,
+                );
+            }
         }
         frame.render_widget(
-            Paragraph::new(notice_text).wrap(Wrap { trim: true }),
-            notice_area,
+            Paragraph::new(self.error.as_str()).wrap(Wrap { trim: true }),
+            error,
         );
-        frame.render_widget(Paragraph::new(hint_text).wrap(Wrap { trim: true }), keys);
+        frame.render_widget(Paragraph::new(hint).wrap(Wrap { trim: true }), keys);
+    }
+
+    fn result_name(&self, path: &SearchHit) -> String {
+        let (file, member) = path.location.parts();
+        let (root_file, root_member) = self.root.parts();
+        let mut name = match (root_member, member) {
+            (Some(base), Some(member)) if file == root_file => {
+                display_path(member.strip_prefix(base).unwrap_or(member))
+            }
+            (_, member) => {
+                Location::new(file.strip_prefix(root_file).unwrap_or(file), member).label()
+            }
+        };
+        if path.directory {
+            name.push('/');
+        }
+        name
     }
 
     fn draw_results(&mut self, frame: &mut Frame<'_>) {
@@ -353,8 +469,7 @@ impl Search {
             } else {
                 dialog_ui::NORMAL
             };
-            let relative = path.strip_prefix(&self.root).unwrap_or(path);
-            let name = display_path(relative);
+            let name = self.result_name(path);
             let name = tail(&name, usize::from(rows.width.saturating_sub(2)));
             let item = Paragraph::new(format!("{mark} {name}")).style(style);
             let row = Rect::new(
@@ -373,21 +488,30 @@ impl Search {
 mod tests {
     use super::*;
     use ratatui::{Terminal, backend::TestBackend};
+    use std::path::Path;
 
     #[test]
     fn appended_results_keep_marks_and_selection_for_file_actions() {
-        let mut search = Search::new(PathBuf::from("/example"));
+        let mut search = Search::new(Location::new(Path::new("/example"), None), Vec::new());
         search.phase = Phase::Finished(SearchSummary::default());
-        let a = search.root.join("a.txt");
-        let b = search.root.join("nested/b.txt");
-        let c = search.root.join("nested/c.txt");
+        let a = SearchHit::local(Path::new("/example/a.txt"), false);
+        let b = SearchHit::local(Path::new("/example/nested/b.txt"), false);
+        let c = SearchHit::local(Path::new("/example/nested/c.txt"), false);
         search.paths.extend([a.clone(), b.clone()]);
         search.key(KeyCode::Insert.into());
         search.paths.push(c);
-        assert!(matches!(search.key(KeyCode::F(3).into()), Action::View(p) if p == b));
-        assert!(matches!(search.key(KeyCode::F(4).into()), Action::Edit(p) if p == b));
-        assert!(matches!(search.key(KeyCode::F(5).into()), Action::Copy(paths) if paths == [a]));
-        assert!(matches!(search.key(KeyCode::Enter.into()), Action::Reveal(p) if p == b));
+        assert!(
+            matches!(search.key(KeyCode::F(3).into()), Action::View(p) if p.location == b.location)
+        );
+        assert!(
+            matches!(search.key(KeyCode::F(4).into()), Action::Edit(p) if p.location == b.location)
+        );
+        assert!(
+            matches!(search.key(KeyCode::F(5).into()), Action::Copy(paths) if paths.len() == 1 && paths[0].location == a.location)
+        );
+        assert!(
+            matches!(search.key(KeyCode::Enter.into()), Action::Reveal(p) if p.location == b.location)
+        );
         assert!(matches!(
             search.key(KeyCode::Tab.into()),
             Action::Background
@@ -396,7 +520,7 @@ mod tests {
 
     #[test]
     fn narrow_dialog_keeps_caret_visible_and_shows_the_selected_filename() {
-        let mut search = Search::new(PathBuf::from("/example"));
+        let mut search = Search::new(Location::new(Path::new("/example"), None), Vec::new());
         let mut term = Terminal::new(TestBackend::new(32, 14)).unwrap();
         search.paste(&"長い名前".repeat(12));
         let frame = term.draw(|frame| search.draw(frame)).unwrap();
@@ -413,11 +537,10 @@ mod tests {
         assert_eq!(search.fields[1], "café");
 
         search.phase = Phase::Finished(SearchSummary::default());
-        search.paths.push(
-            search
-                .root
-                .join("a-very-long-path/nested-directory/target.rs"),
-        );
+        search.paths.push(SearchHit::local(
+            Path::new("/example/a-very-long-path/nested-directory/target.rs"),
+            false,
+        ));
         let frame = term.draw(|frame| search.draw(frame)).unwrap();
         let screen: String = frame
             .buffer

@@ -2,7 +2,7 @@
 
 Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
-In **v0.21.0**, press **F12** to switch between the panels and open documents without losing unsaved edits. **Alt+F8** recalls commands and **Alt+F11** reopens recently viewed or edited documents across sessions. [Document and history controls](#switch-documents-and-recall-history)
+In **v0.22.0**, use **Alt+F7** to find folders and archive members, limit where Farma searches, or match whole words, encoded text and hex bytes. [Search controls](#find-files-with-altf7)
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.21.0
+## Download prebuilt binaries · v0.22.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.21.0/farma-0.21.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.21.0/farma-0.21.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.21.0/farma-0.21.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.21.0/farma-0.21.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.21.0/farma-0.21.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.21.0/farma-0.21.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.21.0/farma-0.21.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.21.0/farma-0.21.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.22.0/farma-0.22.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.22.0/farma-0.22.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.22.0/farma-0.22.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.22.0/farma-0.22.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.22.0/farma-0.22.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.22.0/farma-0.22.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.22.0/farma-0.22.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.22.0/farma-0.22.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.21.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.21.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.22.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.22.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -71,7 +71,7 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | Ctrl+Alt+F / Ctrl+Alt+M | Filter the panel / mark files by filename mask. |
 | `+` / `-` / `*` | Mark by mask / unmark by mask / invert the visible selection. Ctrl+Alt+M, Ctrl+Alt+U and Ctrl+Alt+I also work. |
 | Ctrl+Alt+R | Restore the previous group selection in this panel. Press again to switch back. |
-| Alt+F7 | Find local files by name and content, or return to background search results. Also available under F9 → Commands → Find files. |
+| Alt+F7 | Find files, folders and archive members, or return to a background search. Also available under F9 → Commands → Find files. |
 | Ctrl+Alt+D | Compare the visible entries in both panels. Also available under F9 → Commands → Compare folders. |
 | F11 | List plugins, supported formats, installation paths and errors. F5 reloads the list. |
 | F8 or Delete | Move selected local files or folders to Trash. Inside a ZIP, either key asks whether to remove the selected members from the archive. |
@@ -159,17 +159,29 @@ Filter, Mark by mask, Unmark by mask and Alt+F7 share case-sensitive filename ma
 
 In the directory you want to search, press **Alt+F7** or choose **F9 → Commands → Find files**. For example, enter `*.toml`, press **Tab**, enter `edition`, then press **Enter**. Matches appear as Farma finds them.
 
-Leave the mask empty to search all filenames, or leave the text empty to search by name alone. The mask matches the whole filename, with `*` for any sequence and `?` for one character. Both fields are case-sensitive. Content search looks for literal UTF-8 bytes. It includes hidden regular files, skips symlinks and treats each archive as a single file. The results show how many entries could not be read and indicate when more than 10,000 files match.
+Leave **Containing text** empty for a name-only search. The mask matches the entire name and accepts the same include/exclude patterns as the panels. With the default settings, Farma recursively searches regular files in the active folder, including hidden files. It skips symbolic links.
+
+Use **Tab** or **Shift+Tab** to move between controls, **Space** or the **arrow keys** to change an option, and **Enter** to start.
+
+| To find | Search settings |
+| --- | --- |
+| Files in one folder | Choose **Current folder only**. Choose **Selected folders** to search marked folders recursively. With no marks, Farma uses the folder under the cursor. |
+| Folders by name | Enable **Find folders** and leave the content field empty. |
+| Files inside an archive | Enable **Search archives** while browsing a local folder, or open an archive panel and press **Alt+F7** there. |
+| A word in an older text file | Enter the word, enable **Whole words** and choose the encoding. Text search is case-sensitive and supports UTF-8, UTF-16LE, UTF-16BE, Windows-1251 and CP866. |
+| A sequence of bytes | Enable **Hex search** and enter byte pairs such as `50 4B 03 04`. Hex search ignores the text encoding and whole-word setting. |
+
+Archive search examines one archive level and uses the same format readers as archive panels. Results arrive during the search. The status reports unreadable entries and whether the 10,000-result limit was reached.
 
 | In search results | Action |
 | --- | --- |
-| F3 / F4 | View or edit the selected file. Esc returns to the same result. |
-| Space / Insert | Mark or unmark a file. Insert also advances the cursor. |
-| F5 | Copy marked files, or the current match, to the opposite panel using the usual confirmation dialog. |
-| Enter | Open the containing directory in the original panel and select the file. |
+| F3 / F4 | View a local file or archive member / edit a local file. Extract an archive member with F5 before editing it. |
+| Space / Insert | Mark or unmark a result. Insert also advances the cursor. |
+| F5 | Copy marked results or the current match to the opposite panel. For extraction, select entries from one archive per operation. Marked entries with the same destination name must be copied separately. |
+| Enter | Reveal the match in its containing local or archive folder. |
 | Tab / Alt+F7 | Return to the panels while the search continues / reopen the results. |
 | Esc | Stop a running search and keep its matches. Press Esc again to close the results. |
-| Ctrl+N | Edit the criteria and start a new search in the same directory. |
+| Ctrl+N | Edit the criteria and start a new search. |
 
 ### Menus and command line
 

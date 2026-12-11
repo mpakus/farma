@@ -339,7 +339,13 @@ impl Panel {
         if name.as_encoded_bytes().starts_with(b".") {
             listing.show_hidden = true;
         }
-        let entries = listing.read(parent, None)?;
+        // Local search results are absolute; archive members are validated relative paths.
+        let archive = if file.is_relative() {
+            self.archive()
+        } else {
+            None
+        };
+        let entries = listing.read(parent, archive.as_deref())?;
         let cursor = entries
             .iter()
             .position(|entry| entry.name == name)
@@ -349,9 +355,11 @@ impl Panel {
                     i18n::format("Result no longer exists: {0}", &[&display_path(file)]),
                 )
             })?;
-        if self.local_directory() != Some(parent) {
+        if self.path != parent || (self.mount.is_some() && archive.is_none()) {
             self.path = parent.to_path_buf();
-            self.mount = None;
+            if archive.is_none() {
+                self.mount = None;
+            }
             self.marks = Arc::default();
             self.previous_marks = None;
             self.top = 0;
@@ -528,6 +536,21 @@ impl Panel {
     pub(crate) fn sources_for(&self, scope: TargetScope) -> Vec<PathBuf> {
         self.selected_entries(scope)
             .map(|entry| self.path.join(&entry.name))
+            .collect()
+    }
+
+    pub(crate) fn selected_folders(&self) -> Vec<crate::folders::Location> {
+        self.selected_entries(TargetScope::Selection)
+            .filter(|entry| entry.kind == EntryKind::Directory)
+            .map(|entry| {
+                let folder = self.path.join(&entry.name);
+                match &self.mount {
+                    Some(mount) => {
+                        crate::folders::Location::new(mount.archive.path(), Some(&folder))
+                    }
+                    None => crate::folders::Location::new(&folder, None),
+                }
+            })
             .collect()
     }
 

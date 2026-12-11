@@ -27,3 +27,15 @@ Search root is no longer a directory	Исходный путь поиска бо
 Shell: {0}	Оболочка: {0}	Оболонка: {0}	シェル: {0}	Intérprete: {0}	Shell: {0}	Shell: {0}	Skal: {0}
 Shell output: {0}	Вывод оболочки: {0}	Вивід оболонки: {0}	シェル出力: {0}	Salida del intérprete: {0}	Shell-Ausgabe: {0}	Output della shell: {0}	Skalutdata: {0}
 Farma is not the foreground process	Farma не является активным процессом терминала	Farma не є активним процесом термінала	Farma はフォアグラウンドプロセスではありません	Farma no es el proceso en primer plano	Farma ist nicht der Vordergrundprozess	Farma non è il processo in primo piano	Farma är inte förgrundsprocessen
+Folder tree	Дерево папок	Дерево тек	フォルダーツリー	Árbol de carpetas	Ordnerbaum	Albero delle cartelle	Mappträd
+Current folder only	Только текущая папка	Лише поточна тека	現在のフォルダーのみ	Solo la carpeta actual	Nur aktueller Ordner	Solo cartella corrente	Endast aktuell mapp
+Selected folders	Выбранные папки	Вибрані теки	選択したフォルダー	Carpetas seleccionadas	Ausgewählte Ordner	Cartelle selezionate	Markerade mappar
+Select a folder in the panel first.	Сначала выберите папку в панели.	Спочатку виберіть теку на панелі.	先にパネルでフォルダーを選択してください。	Primero selecciona una carpeta en el panel.	Zuerst einen Ordner im Fenster auswählen.	Seleziona prima una cartella nel pannello.	Välj först en mapp i panelen.
+Tab Field  Space Change  Enter Search  Esc Cancel	Tab Поле  Пробел Изменить  Enter Найти  Esc Отмена	Tab Поле  Пробіл Змінити  Enter Знайти  Esc Скасувати	Tab 項目  Space 変更  Enter 検索  Esc キャンセル	Tab Campo  Espacio Cambiar  Enter Buscar  Esc Cancelar	Tab Feld  Leertaste Ändern  Enter Suchen  Esc Abbrechen	Tab Campo  Spazio Cambia  Invio Cerca  Esc Annulla	Tab Fält  Mellanslag Ändra  Enter Sök  Esc Avbryt
+Hex bytes	Байты в hex	Байти у hex	16進バイト列	Bytes hexadecimales	Hexadezimale Bytes	Byte esadecimali	Hexadecimala byte
+Search scope	Область поиска	Область пошуку	検索範囲	Ámbito de búsqueda	Suchbereich	Ambito di ricerca	Sökområde
+Find folders	Искать папки	Шукати теки	フォルダーも検索	Buscar carpetas	Ordner suchen	Cerca cartelle	Sök mappar
+Search archives	Искать в архивах	Шукати в архівах	書庫内も検索	Buscar en archivos comprimidos	Archive durchsuchen	Cerca negli archivi	Sök i arkiv
+Whole words	Только целые слова	Лише цілі слова	単語単位	Palabras completas	Ganze Wörter	Parole intere	Hela ord
+Hex search	Шестнадцатеричный поиск	Шістнадцятковий пошук	16進数で検索	Búsqueda hexadecimal	Hexadezimale Suche	Ricerca esadecimale	Hexadecimal sökning
+Copy local results or members of one archive at a time.	За один раз можно скопировать локальные результаты или элементы одного архива.	За раз можна скопіювати локальні результати або елементи одного архіву.	一度にコピーできるのはローカルの検索結果か、同じ書庫内の項目です。	Copia por separado los resultados locales y los elementos de cada archivo comprimido.	Lokale Treffer und Inhalte einzelner Archive getrennt kopieren.	Copia separatamente i risultati locali e gli elementi di ciascun archivio.	Kopiera lokala träffar och varje arkivs innehåll separat.

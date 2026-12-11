@@ -9,7 +9,7 @@ use ratatui::{
 
 use crate::{dialog_ui, i18n};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub(crate) enum Encoding {
     Utf8,
     Utf8Bom,

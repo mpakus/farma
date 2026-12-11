@@ -1,20 +1,67 @@
-use crate::masks::Masks;
+use crate::{
+    archive::{self, Stamp},
+    encoding::Encoding,
+    folders::Location,
+    masks::Masks,
+    search_matcher::Matcher,
+};
+use serde::{Deserialize, Serialize};
 use std::fs::OpenOptions;
-use std::io::{self, Read};
+use std::io;
 
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 use std::thread;
 
-use memchr::memmem::Finder;
 use walkdir::WalkDir;
 
-const READ_CHUNK: usize = 64 * 1024;
 const QUEUE_SIZE: usize = 128;
 const RESULT_LIMIT: usize = 10_000;
+
+// Independent search-dialog controls; several options can be combined.
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub(crate) struct SearchOptions {
+    pub(crate) recursive: bool,
+    pub(crate) folders: bool,
+    pub(crate) archives: bool,
+    pub(crate) encoding: Encoding,
+    pub(crate) whole_words: bool,
+    pub(crate) hex: bool,
+}
+
+impl Default for SearchOptions {
+    fn default() -> Self {
+        Self {
+            recursive: true,
+            folders: false,
+            archives: false,
+            encoding: Encoding::Utf8,
+            whole_words: false,
+            hex: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SearchHit {
+    pub(crate) location: Location,
+    pub(crate) directory: bool,
+    pub(crate) archive_stamp: Option<Stamp>,
+}
+
+impl SearchHit {
+    pub(crate) fn local(path: &Path, directory: bool) -> Self {
+        Self {
+            location: Location::new(path, None),
+            directory,
+            archive_stamp: None,
+        }
+    }
+}
 
 #[derive(Debug, Default)]
 pub(crate) struct SearchSummary {
@@ -25,7 +72,7 @@ pub(crate) struct SearchSummary {
 }
 
 enum Event {
-    Match(PathBuf),
+    Match(SearchHit),
     Finished(SearchSummary),
 }
 
@@ -35,15 +82,32 @@ pub(crate) struct SearchJob {
 }
 
 impl SearchJob {
-    pub(crate) fn start(root: PathBuf, mask: String, content: String) -> io::Result<Self> {
+    pub(crate) fn start(
+        roots: Vec<Location>,
+        mask: String,
+        content: String,
+        options: SearchOptions,
+    ) -> io::Result<Self> {
         let mask = Masks::parse(mask)?;
+        let matcher = Matcher::new(&content, options.encoding, options.whole_words, options.hex)?;
         let cancel = Arc::new(AtomicBool::new(false));
         let worker_cancel = Arc::clone(&cancel);
         let (send, events) = mpsc::sync_channel(QUEUE_SIZE);
         thread::Builder::new()
             .name("farma-search".to_owned())
             .spawn(move || {
-                let summary = scan(&root, &mask, &content, &worker_cancel, &send, RESULT_LIMIT);
+                let mut scan = Scan {
+                    mask,
+                    content,
+                    matcher,
+                    options,
+                    cancel: &worker_cancel,
+                    sender: &send,
+                    remaining: RESULT_LIMIT,
+                    summary: SearchSummary::default(),
+                };
+                scan.run(&roots);
+                let summary = scan.summary;
                 let _ = send.send(Event::Finished(summary));
             })?;
         Ok(Self { cancel, events })
@@ -54,7 +118,7 @@ impl SearchJob {
     }
 
     /// Drain at most one queue's worth per frame. Discard the job after its final summary.
-    pub(crate) fn poll(&mut self, paths: &mut Vec<PathBuf>) -> Option<SearchSummary> {
+    pub(crate) fn poll(&mut self, paths: &mut Vec<SearchHit>) -> Option<SearchSummary> {
         for _ in 0..QUEUE_SIZE {
             match self.events.try_recv() {
                 Ok(Event::Match(path)) => paths.push(path),
@@ -81,106 +145,147 @@ impl Drop for SearchJob {
     }
 }
 
-fn scan(
-    root: &Path,
-    mask: &Masks,
-    content: &str,
-    cancel: &AtomicBool,
-    sender: &SyncSender<Event>,
-    limit: usize,
-) -> SearchSummary {
-    let mut summary = SearchSummary::default();
-    let mut count = 0;
-    let mut filter = (!content.is_empty()).then(|| ContentFilter::new(content));
-    for entry in WalkDir::new(root).follow_root_links(false) {
-        if cancel.load(Relaxed) {
-            break;
-        }
-        let entry = match entry {
-            Err(error) if error.depth() == 0 => {
-                summary.error = Some(error.to_string());
+struct Scan<'a> {
+    mask: Masks,
+    content: String,
+    matcher: Option<Matcher>,
+    options: SearchOptions,
+    cancel: &'a AtomicBool,
+    sender: &'a SyncSender<Event>,
+    remaining: usize,
+    summary: SearchSummary,
+}
+
+impl Scan<'_> {
+    fn run(&mut self, roots: &[Location]) {
+        for root in roots {
+            if self.stopped() {
                 break;
             }
-            Err(_) => {
-                summary.skipped += 1;
-                continue;
+            let (path, member) = root.parts();
+            let result = match member {
+                Some(member) => self.archive(path, member),
+                None => self.directory(path),
+            };
+            if let Err(error) = result {
+                self.summary.skipped += 1;
+                self.summary.error.get_or_insert_with(|| error.to_string());
             }
-            Ok(entry) => entry,
-        };
-        if entry.depth() == 0 {
-            if !entry.file_type().is_dir() {
-                summary.error =
-                    Some(crate::i18n::tr("Search root is no longer a directory").to_owned());
+        }
+        self.summary.cancelled = self.cancel.load(Relaxed);
+        if self.summary.cancelled {
+            self.summary.error = None;
+        }
+    }
+
+    fn stopped(&self) -> bool {
+        self.cancel.load(Relaxed) || self.summary.truncated
+    }
+
+    fn emit(&mut self, hit: SearchHit) {
+        if self.remaining == 0 {
+            self.summary.truncated = true;
+        } else if self.sender.send(Event::Match(hit)).is_err() {
+            self.cancel.store(true, Relaxed);
+        } else {
+            self.remaining -= 1;
+        }
+    }
+
+    fn archive(&mut self, path: &Path, dir: &Path) -> io::Result<()> {
+        let (stamp, members) = archive::find_members(
+            path,
+            dir,
+            &self.mask.source,
+            &self.content,
+            self.options,
+            self.cancel,
+        )?;
+        for (member, directory) in members {
+            if self.stopped() {
                 break;
             }
-            continue;
+            self.emit(SearchHit {
+                location: Location::new(path, Some(&member)),
+                directory,
+                archive_stamp: Some(stamp),
+            });
         }
-        if !entry.file_type().is_file() || !mask.matches(entry.file_name()) {
-            continue;
+        Ok(())
+    }
+
+    fn directory(&mut self, root: &Path) -> io::Result<()> {
+        let mut walk = WalkDir::new(root).follow_root_links(false);
+        if !self.options.recursive {
+            walk = walk.max_depth(1);
         }
-        if let Some(filter) = &mut filter {
-            match filter.matches(entry.path(), cancel) {
-                Ok(true) => {}
-                Ok(false) => continue,
+        for entry in walk {
+            if self.stopped() {
+                break;
+            }
+            let entry = match entry {
+                Err(error) if error.depth() == 0 => return Err(error.into()),
                 Err(_) => {
-                    summary.skipped += 1;
+                    self.summary.skipped += 1;
                     continue;
                 }
-            }
-        }
-        if count == limit {
-            summary.truncated = true;
-            break;
-        }
-        if sender.send(Event::Match(entry.into_path())).is_err() {
-            break;
-        }
-        count += 1;
-    }
-    summary.cancelled = cancel.load(Relaxed);
-    summary
-}
-
-// Literals compare native filename bytes; wildcards consume Unicode scalars or single invalid bytes.
-struct ContentFilter<'a> {
-    needle: Finder<'a>,
-    buffer: Vec<u8>,
-}
-
-impl<'a> ContentFilter<'a> {
-    fn new(content: &'a str) -> Self {
-        Self {
-            needle: Finder::new(content.as_bytes()),
-            buffer: vec![0; READ_CHUNK + content.len() - 1],
-        }
-    }
-
-    fn matches(&mut self, path: &Path, cancel: &AtomicBool) -> io::Result<bool> {
-        // A regular file may have become a symlink or FIFO since enumeration.
-        let mut file = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(path)?;
-        if !file.metadata()?.is_file() {
-            return Ok(false);
-        }
-        let mut overlap = 0;
-        while !cancel.load(Relaxed) {
-            let chunk = &mut self.buffer[overlap..overlap + READ_CHUNK];
-            let read = match file.read(chunk) {
-                Ok(0) => break,
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                result => result?,
+                Ok(entry) => entry,
             };
-            let end = overlap + read;
-            if self.needle.find(&self.buffer[..end]).is_some() {
-                return Ok(true);
+            let dir = entry.file_type().is_dir();
+            if entry.depth() == 0 {
+                if !dir {
+                    return Err(io::Error::other(crate::i18n::tr(
+                        "Search root is no longer a directory",
+                    )));
+                }
+                continue;
             }
-            overlap = (self.needle.needle().len() - 1).min(end);
-            self.buffer.copy_within(end - overlap..end, 0);
+            if dir {
+                if self.options.folders
+                    && !self.options.hex
+                    && self.matcher.is_none()
+                    && self.mask.matches(entry.file_name())
+                {
+                    self.emit(SearchHit::local(entry.path(), true));
+                }
+                continue;
+            }
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            if self.mask.matches(entry.file_name()) {
+                let matched = match &mut self.matcher {
+                    None => Ok(true),
+                    Some(filter) => matches_local(filter, entry.path(), self.cancel),
+                };
+                match matched {
+                    Ok(true) => self.emit(SearchHit::local(entry.path(), false)),
+                    Err(_) => self.summary.skipped += 1,
+                    Ok(false) => {}
+                }
+            }
+            if !self.stopped()
+                && self.options.archives
+                && archive::is_supported(entry.path())
+                && self.archive(entry.path(), Path::new("")).is_err()
+            {
+                self.summary.skipped += 1;
+            }
         }
-        Ok(false)
+        Ok(())
     }
+}
+
+fn matches_local(matcher: &mut Matcher, path: &Path, cancel: &AtomicBool) -> io::Result<bool> {
+    // A regular file may have become a symlink or FIFO since enumeration.
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    if !file.metadata()?.is_file() {
+        return Ok(false);
+    }
+    matcher.matches(file, cancel)
 }
 
 #[cfg(test)]
@@ -215,7 +320,7 @@ mod tests {
         }
     }
 
-    fn finish(job: &mut SearchJob, paths: &mut Vec<PathBuf>) -> SearchSummary {
+    fn finish(job: &mut SearchJob, paths: &mut Vec<SearchHit>) -> SearchSummary {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             if let Some(summary) = job.poll(paths) {
@@ -237,7 +342,7 @@ mod tests {
         #[cfg(not(target_os = "linux"))]
         let raw_path = nested.join("report-雪.toml");
         let mut file = File::create(&raw_path).unwrap();
-        file.write_all(&vec![b'.'; READ_CHUNK - 1]).unwrap();
+        file.write_all(&vec![b'.'; 64 * 1024 - 1]).unwrap();
         file.write_all("雪search!".as_bytes()).unwrap();
         drop(file);
         fs::write(root.join("wrong.toml"), "雪SEARCH!").unwrap();
@@ -252,15 +357,50 @@ mod tests {
 
         let mut paths = Vec::new();
         let mut job = SearchJob::start(
-            root.to_owned(),
+            vec![Location::new(root, None)],
             "*.toml;*.txt | wrong*".into(),
             "雪search!".into(),
+            SearchOptions::default(),
         )
         .unwrap();
         let summary = finish(&mut job, &mut paths);
-        assert_eq!(paths, [raw_path]);
+        assert_eq!(paths, [SearchHit::local(&raw_path, false)]);
         assert_eq!(summary.skipped, 0);
         assert!(summary.error.is_none() && !summary.cancelled && !summary.truncated);
+    }
+
+    #[test]
+    fn scoped_search_includes_matching_directories_only_for_empty_content() {
+        let source = tempfile::tempdir().unwrap();
+        let folder = source.path().join("project");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("project.txt"), b"project").unwrap();
+        let run = |root: &Path, content: &str, options| {
+            let mut job = SearchJob::start(
+                vec![Location::new(root, None)],
+                "project*".into(),
+                content.into(),
+                options,
+            )
+            .unwrap();
+            let mut hits = Vec::new();
+            assert!(finish(&mut job, &mut hits).error.is_none());
+            hits
+        };
+        let immediate = SearchOptions {
+            folders: true,
+            recursive: false,
+            ..SearchOptions::default()
+        };
+        assert_eq!(
+            run(source.path(), "", immediate),
+            [SearchHit::local(&folder, true)]
+        );
+        assert!(run(source.path(), "project", immediate).is_empty());
+        assert_eq!(
+            run(&folder, "project", immediate),
+            [SearchHit::local(&folder.join("project.txt"), false)]
+        );
     }
 
     #[test]
@@ -269,9 +409,24 @@ mod tests {
         File::create(dir.path().join("one")).unwrap();
         let (sender, events) = mpsc::sync_channel(2);
         let stop = AtomicBool::new(false);
-        assert!(!scan(dir.path(), &Masks::default(), "", &stop, &sender, 1).truncated);
-        File::create(dir.path().join("two")).unwrap();
-        assert!(scan(dir.path(), &Masks::default(), "", &stop, &sender, 1).truncated);
+        let root = Location::new(dir.path(), None);
+        for (name, truncated) in [(None, false), (Some("two"), true)] {
+            if let Some(name) = name {
+                File::create(dir.path().join(name)).unwrap();
+            }
+            let mut scan = Scan {
+                mask: Masks::default(),
+                content: String::new(),
+                matcher: None,
+                options: SearchOptions::default(),
+                cancel: &stop,
+                sender: &sender,
+                remaining: 1,
+                summary: SearchSummary::default(),
+            };
+            scan.run(std::slice::from_ref(&root));
+            assert_eq!(scan.summary.truncated, truncated);
+        }
         assert_eq!(events.try_iter().count(), 2);
     }
 
@@ -282,14 +437,25 @@ mod tests {
             .unwrap()
             .set_len(16 << 30)
             .unwrap();
-        let mut job = SearchJob::start(dir.path().to_owned(), "*".into(), "needle".into()).unwrap();
+        let mut job = SearchJob::start(
+            vec![Location::new(dir.path(), None)],
+            "*".into(),
+            "needle".into(),
+            SearchOptions::default(),
+        )
+        .unwrap();
         job.cancel();
         let mut paths = Vec::new();
         assert!(finish(&mut job, &mut paths).cancelled);
         assert!(paths.is_empty());
 
-        let mut job =
-            SearchJob::start(dir.path().join("missing"), "*".into(), String::new()).unwrap();
+        let mut job = SearchJob::start(
+            vec![Location::new(&dir.path().join("missing"), None)],
+            "*".into(),
+            String::new(),
+            SearchOptions::default(),
+        )
+        .unwrap();
         assert!(finish(&mut job, &mut paths).error.is_some());
     }
 }

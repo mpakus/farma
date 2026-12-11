@@ -21,6 +21,7 @@ mod quick_view;
 #[cfg(target_os = "macos")]
 mod resident_memory;
 mod screens;
+mod search_matcher;
 mod search_ui;
 mod search_worker;
 mod settings;
@@ -191,6 +192,9 @@ enum Dialog {
 enum Opened {
     TreeChildren(Vec<PathBuf>),
     Folder(usize, Option<Box<Panel>>),
+    SearchPanel(usize, Box<Panel>),
+    SearchExtract(Arc<Archive>, Vec<PathBuf>),
+    ArchiveView(Arc<Archive>, PathBuf),
     VolumeMenu(usize, Vec<PathBuf>),
     ChooseEncoding {
         path: PathBuf,
@@ -1233,14 +1237,13 @@ impl App {
         if let Some(find) = &mut self.find {
             find.visible = true;
             self.active = find.panel;
-        } else if let Some(root) = self.panels[self.active].local_directory() {
+        } else {
+            let panel = &self.panels[self.active];
             self.find = Some(FindSession {
-                ui: search_ui::Search::new(root.to_owned()),
+                ui: search_ui::Search::new(panel.folder_location(), panel.selected_folders()),
                 panel: self.active,
                 visible: true,
             });
-        } else {
-            self.status = i18n::tr("Find files starts in a local directory.").into();
         }
     }
 
@@ -1254,30 +1257,116 @@ impl App {
                 find.visible = false;
                 self.status.clear();
             }
-            Action::Reveal(path) => match self.panels[find.panel].reveal(&path) {
-                Ok(()) => {
-                    self.active = find.panel;
-                    self.find = None;
-                    self.status.clear();
+            Action::Reveal(hit) => {
+                let side = find.panel;
+                let (path, member) = hit.location.parts();
+                if let Some(member) = member {
+                    let member = member.to_owned();
+                    let parent = folders::Location::new(path, member.parent());
+                    let load = self.panels[side].folder_loader(parent);
+                    self.open(move |cancel| {
+                        let mut panel = load(cancel)?;
+                        if let (Some(stamp), Some(archive)) = (hit.archive_stamp, panel.archive()) {
+                            archive.check_stamp(stamp)?;
+                        }
+                        panel.reveal(&member)?;
+                        Ok(Opened::SearchPanel(side, Box::new(panel)))
+                    });
+                } else {
+                    match self.panels[side].reveal(path) {
+                        Ok(()) => {
+                            self.active = side;
+                            self.find = None;
+                            self.status.clear();
+                        }
+                        Err(err) => find.ui.set_error(status_line(&err.to_string())),
+                    }
                 }
-                Err(err) => find.ui.set_error(status_line(&err.to_string())),
-            },
+            }
             Action::Copy(_) | Action::View(_) | Action::Edit(_) if self.job.is_some() => {
                 find.ui
                     .set_error(i18n::tr("A file operation is in progress.").into());
             }
-            Action::Copy(paths) => {
-                self.transfer_sources(Operation::Copy, None, paths);
-                if let Some(find) = &mut self.find {
-                    if self.dialog.is_some() {
-                        find.visible = false;
-                    } else {
-                        find.ui.set_error(self.status.clone());
-                    }
+            Action::Copy(hits) => self.prepare_search_copy(&hits),
+            Action::View(hit) if hit.directory => {
+                find.ui.set_error(i18n::tr("Select a file to view.").into());
+            }
+            Action::View(hit) => {
+                let (path, member) = hit.location.parts();
+                if let Some(member) = member {
+                    let outer = path.to_owned();
+                    let member = member.to_owned();
+                    self.open(move |cancel| {
+                        let archive = Archive::open(outer, cancel)?;
+                        if let Some(stamp) = hit.archive_stamp {
+                            archive.check_stamp(stamp)?;
+                        }
+                        Ok(Opened::ArchiveView(Arc::new(archive), member))
+                    });
+                } else {
+                    self.view_path(path.to_owned(), None);
                 }
             }
-            Action::View(path) => self.view_path(path, None),
-            Action::Edit(path) => self.edit_path(path),
+            Action::Edit(hit) => {
+                let (path, member) = hit.location.parts();
+                if hit.directory {
+                    find.ui
+                        .set_error(i18n::tr("Select a local text file to edit.").into());
+                } else if member.is_some() {
+                    find.ui
+                        .set_error(i18n::tr("Use F5 to extract before editing.").into());
+                } else {
+                    self.edit_path(path.to_owned());
+                }
+            }
+        }
+    }
+
+    fn prepare_search_copy(&mut self, hits: &[search_worker::SearchHit]) {
+        let Some(first) = hits.first() else { return };
+        let (outer, member) = first.location.parts();
+        let source_archive = member.map(|_| outer);
+        if hits.iter().any(|hit| {
+            let (path, member) = hit.location.parts();
+            member.map(|_| path) != source_archive || hit.archive_stamp != first.archive_stamp
+        }) {
+            if let Some(find) = &mut self.find {
+                find.ui.set_error(
+                    i18n::tr("Copy local results or members of one archive at a time.").into(),
+                );
+            }
+            return;
+        }
+        let paths = hits
+            .iter()
+            .map(|h| {
+                let (path, member) = h.location.parts();
+                member.unwrap_or(path).to_owned()
+            })
+            .collect();
+        if let Some(outer) = source_archive {
+            let outer = outer.to_owned();
+            let stamp = first.archive_stamp;
+            self.open(move |cancel| {
+                let archive = Archive::open(outer, cancel)?;
+                if let Some(stamp) = stamp {
+                    archive.check_stamp(stamp)?;
+                }
+                Ok(Opened::SearchExtract(Arc::new(archive), paths))
+            });
+        } else {
+            self.copy_search_results(None, paths);
+        }
+    }
+
+    fn copy_search_results(&mut self, archive: Option<Arc<Archive>>, paths: Vec<PathBuf>) {
+        self.transfer_sources(Operation::Copy, archive, paths);
+        if let Some(find) = &mut self.find {
+            if self.dialog.is_some() {
+                find.visible = false;
+            } else {
+                find.ui.set_error(self.status.clone());
+            }
         }
     }
 
@@ -1295,13 +1384,17 @@ impl App {
             || folders::Location::new(&path, None),
             |a| folders::Location::new(a.path(), Some(&path)),
         );
-        if self.resume_document(&screens::DocumentEntry::View(location.clone())) {
+        let stamp = archive.as_ref().map(|a| a.stamp());
+        if let Some(i) = self.parked.iter().position(|screen| {
+            matches!(screen, screens::Screen::View(viewer) if viewer.location() == &location && viewer.archive_stamp() == stamp)
+        }) {
+            self.switch_screen(i + 1);
             return;
         }
         self.status = i18n::format("Opening {0}", &[&display_path(&path)]);
         self.open(move |cancel| {
             if let Some(archive) = archive {
-                ViewerFile::from_file(archive.read(&path, cancel)?, location)
+                ViewerFile::from_archive(&archive, &path, cancel)
             } else {
                 ViewerFile::open(path)
             }
@@ -1426,6 +1519,16 @@ impl App {
                     self.panels[side].last_local_directory(),
                 ));
                 self.status.clear();
+            }
+            Ok(Opened::SearchPanel(side, panel)) => {
+                self.active = side;
+                self.panels[side] = *panel;
+                self.find = None;
+                self.status.clear();
+            }
+            Ok(Opened::ArchiveView(archive, member)) => self.view_path(member, Some(archive)),
+            Ok(Opened::SearchExtract(archive, paths)) => {
+                self.copy_search_results(Some(archive), paths);
             }
             Ok(Opened::Folder(side, panel)) => {
                 if let Some(panel) = panel {
@@ -1748,13 +1851,7 @@ impl App {
                 let job = match (operation, archive) {
                     (Operation::Move, _) => copy::start_move(sources, destination, None),
                     (_, Some(archive)) => copy::start_prepared(destination, move |cancel| {
-                        let scratch = archive.stage(&sources, cancel)?;
-                        let staged = sources
-                            .iter()
-                            .filter_map(|member| member.file_name())
-                            .map(|name| scratch.path().join(name))
-                            .collect();
-                        Ok((staged, scratch))
+                        archive.stage(&sources, cancel)
                     }),
                     _ => copy::start(sources, destination),
                 };

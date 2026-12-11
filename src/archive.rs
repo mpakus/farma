@@ -1,5 +1,7 @@
 mod native;
 mod rar5;
+mod search;
+pub(crate) use search::find_members;
 
 use crate::i18n::tr;
 use std::collections::{BTreeMap, BTreeSet};
@@ -128,7 +130,15 @@ impl Archive {
     }
 
     pub(crate) fn check_version(&self, metadata: &Metadata) -> io::Result<()> {
-        if Stamp::from(metadata) == self.stamp {
+        self.check_stamp(Stamp::from(metadata))
+    }
+
+    pub(crate) fn stamp(&self) -> Stamp {
+        self.stamp
+    }
+
+    pub(crate) fn check_stamp(&self, stamp: Stamp) -> io::Result<()> {
+        if self.stamp == stamp {
             Ok(())
         } else {
             Err(invalid(
@@ -167,8 +177,19 @@ impl Archive {
         File::open(scratch.path().join(leaf(member)?))
     }
 
-    pub(crate) fn stage(&self, members: &[PathBuf], cancel: &AtomicBool) -> io::Result<TempDir> {
-        self.stage_with_limit(members, cancel, MAX_STAGE)
+    pub(crate) fn stage(
+        &self,
+        members: &[PathBuf],
+        cancel: &AtomicBool,
+    ) -> io::Result<(Vec<PathBuf>, TempDir)> {
+        let scratch = self.stage_with_limit(members, cancel, MAX_STAGE)?;
+        let mut sources = scratch
+            .path()
+            .read_dir()?
+            .map(|entry| entry.map(|entry| entry.path()))
+            .collect::<io::Result<Vec<_>>>()?;
+        sources.sort_unstable();
+        Ok((sources, scratch))
     }
 
     fn stage_with_limit(
@@ -248,8 +269,8 @@ impl Format {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-struct Stamp {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub(crate) struct Stamp {
     device: u64,
     inode: u64,
     len: u64,
@@ -279,6 +300,13 @@ struct Hello {
 enum Operation {
     Index {
         archive: Vec<u8>,
+    },
+    Search {
+        archive: Vec<u8>,
+        directory: Vec<u8>,
+        mask: String,
+        content: String,
+        options: crate::search_worker::SearchOptions,
     },
     Stage {
         archive: Vec<u8>,
@@ -473,6 +501,20 @@ fn run_operation(command: Operation, output: &mut impl Write) -> io::Result<()> 
                 })
             })
         }
+        Operation::Search {
+            archive,
+            directory,
+            mask,
+            content,
+            options,
+        } => search::run(
+            &unix_path(archive),
+            &member_path(&directory)?,
+            mask,
+            &content,
+            options,
+            output,
+        ),
         Operation::Stage {
             archive,
             stamp,
@@ -725,13 +767,27 @@ impl Stage {
                 return Err(invalid("invalid archive selection"));
             }
         }
-        let parent = roots.keys().next().and_then(|path| path.parent());
-        if roots.keys().any(|path| path.parent() != parent) {
-            return Err(invalid("archive selection must share a directory"));
+        // A selected directory already includes all marked descendants.
+        let mut selected_roots = BTreeMap::new();
+        let mut dest_names = BTreeSet::new();
+        for (path, directory) in roots {
+            if path
+                .ancestors()
+                .skip(1)
+                .any(|ancestor| selected_roots.get(ancestor) == Some(&true))
+            {
+                continue;
+            }
+            if !dest_names.insert(leaf(&path)?.to_owned()) {
+                return Err(invalid(
+                    "Selected archive members have the same destination name.",
+                ));
+            }
+            selected_roots.insert(path, directory);
         }
         Ok(Self {
             scratch,
-            roots,
+            roots: selected_roots,
             directories: BTreeSet::new(),
             remaining: limit,
         })
@@ -895,6 +951,41 @@ mod tests {
     use super::*;
     use flate2::{Compression, write::GzEncoder};
     use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
+
+    #[test]
+    fn stages_results_from_multiple_folders_and_coalesces_selected_descendants() -> io::Result<()> {
+        let scratch = scratch_directory()?;
+        let selected = |path: &str, directory| Selected {
+            path: path.as_bytes().to_vec(),
+            directory,
+        };
+        let mut stage = Stage::new(
+            scratch.path().into(),
+            vec![
+                selected("different/b.txt", false),
+                selected("nested/a.txt", false),
+                selected("nested", true),
+            ],
+            2,
+        )?;
+        for (path, byte) in [("nested/a.txt", b'a'), ("different/b.txt", b'b')] {
+            stage.write_member(Path::new(path), false, 1, &mut [byte].as_slice())?;
+        }
+        stage.finish()?;
+        assert_eq!(fs::read(scratch.path().join("nested/a.txt"))?, b"a");
+        assert_eq!(fs::read(scratch.path().join("b.txt"))?, b"b");
+        assert!(!scratch.path().join("a.txt").exists());
+
+        let collision = scratch_directory()?;
+        let result = Stage::new(
+            collision.path().into(),
+            vec![selected("one/note", true), selected("two/note", false)],
+            10,
+        );
+        assert!(result.is_err());
+        assert_eq!(fs::read_dir(collision.path())?.count(), 0);
+        Ok(())
+    }
 
     #[test]
     fn recognizes_compressed_tar_aliases_and_all_new_extensions_case_insensitively() {

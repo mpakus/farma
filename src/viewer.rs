@@ -36,6 +36,7 @@ enum Mode {
 }
 
 pub(crate) struct ViewerFile {
+    archive_stamp: Option<crate::archive::Stamp>,
     location: Location,
     file: File,
     title: String,
@@ -69,6 +70,17 @@ impl ViewerFile {
         Self::from_file(file, location)
     }
 
+    pub(crate) fn from_archive(
+        archive: &crate::archive::Archive,
+        member: &Path,
+        cancel: &std::sync::atomic::AtomicBool,
+    ) -> io::Result<Self> {
+        let location = Location::new(archive.path(), Some(member));
+        let mut source = Self::from_file(archive.read(member, cancel)?, location)?;
+        source.archive_stamp = Some(archive.stamp());
+        Ok(source)
+    }
+
     pub(crate) fn from_file(file: File, location: Location) -> io::Result<Self> {
         let title = location.label();
         let metadata = file.metadata()?;
@@ -83,6 +95,7 @@ impl ViewerFile {
             title
         };
         Ok(Self {
+            archive_stamp: None,
             file,
             location,
             title,
@@ -96,6 +109,10 @@ impl ViewerFile {
 }
 
 impl Viewer {
+    pub(crate) fn archive_stamp(&self) -> Option<crate::archive::Stamp> {
+        self.source.archive_stamp
+    }
+
     pub(crate) fn location(&self) -> &Location {
         &self.source.location
     }

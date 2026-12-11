@@ -1,6 +1,6 @@
 //! Keep live document objects in this process; persist only reopenable locations.
 use crate::{
-    App, Editor, Opened, Viewer, ViewerFile, archive::Archive, classic, folders::Location, i18n,
+    App, Editor, Opened, Viewer, archive::Archive, classic, folders::Location, i18n,
     panels::display_path, profile_data::ProfileData,
 };
 use serde::{Deserialize, Serialize};
@@ -142,9 +142,6 @@ impl App {
             self.status = i18n::tr("A file operation is in progress.").into();
             return;
         }
-        if self.resume_document(&entry) {
-            return;
-        }
         match entry {
             DocumentEntry::Edit(path) => self.edit_path(path.into()),
             DocumentEntry::View(location) => {
@@ -154,8 +151,7 @@ impl App {
                     let path = path.to_owned();
                     self.open(move |cancel| {
                         let archive = Archive::open(path, cancel)?;
-                        ViewerFile::from_file(archive.read(&member, cancel)?, location)
-                            .map(Opened::Viewer)
+                        Ok(Opened::ArchiveView(std::sync::Arc::new(archive), member))
                     });
                 } else {
                     self.view_path(path.to_owned(), None);
