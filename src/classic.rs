@@ -257,7 +257,7 @@ impl Menu {
                 ("Make folder", Binding("mkdir")),
                 ("Delete (Trash for local files)", Binding("delete")),
                 ("Permanently delete", Binding("permanent_delete")),
-                ("Create ZIP", Binding("create_zip")),
+                ("Create archive", Binding("create_zip")),
                 ("Quit", Binding("quit")),
             ],
             2 => &[

@@ -365,6 +365,14 @@ impl crate::Dialog {
                 let field = destination.to_str().is_some();
                 (buttons, field, usize::from(field))
             }
+            Dialog::Name {
+                action: crate::NamedAction::CreateArchive { .. },
+                ..
+            } => (
+                &[("OK", KeyCode::Enter), ("F6 Format", KeyCode::F(6)), CANCEL],
+                true,
+                0,
+            ),
             Dialog::Name { .. } | Dialog::Mask { .. } => {
                 (&[("OK", KeyCode::Enter), CANCEL], true, 0)
             }
@@ -489,9 +497,13 @@ impl crate::Dialog {
                 match action {
                     NamedAction::Rename { .. } => i18n::tr("Rename selection"),
                     NamedAction::Directory(_) => i18n::tr("Create directory"),
-                    NamedAction::CreateZip { .. } => i18n::tr("Create ZIP"),
+                    NamedAction::CreateArchive { .. } => i18n::tr("Create archive"),
                 },
-                i18n::tr("New name").to_owned(),
+                match action {
+                    NamedAction::CreateArchive { format, .. } =>
+                        i18n::format("New name · {0}", &[&format.label()]),
+                    _ => i18n::tr("New name").to_owned(),
+                },
                 Some(input.as_str()),
                 false,
             ),

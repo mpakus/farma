@@ -1,3 +1,6 @@
+mod pack;
+pub(crate) use pack::Format;
+
 use crate::i18n::tr;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -148,7 +151,13 @@ fn apply_before_publish(
         .as_ref()
         .map(|file| read_zip(file, cancel, &budget))
         .transpose()?;
-    let additions = collect_sources(&edit, &destination, base.as_ref(), cancel)?;
+    let additions = collect_sources(
+        &edit.sources,
+        &edit.directory,
+        &destination,
+        base.as_ref(),
+        cancel,
+    )?;
     let (records, removed) = plan(&edit, old.as_ref(), additions, cancel)?;
     let mut staged = tempfile::Builder::new()
         .prefix(".farma-zip-")
@@ -195,7 +204,7 @@ fn apply_before_publish(
 fn absolute_destination(path: &Path) -> io::Result<PathBuf> {
     let name = path
         .file_name()
-        .ok_or_else(|| invalid("choose a ZIP filename"))?;
+        .ok_or_else(|| invalid("Enter one archive file name."))?;
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -204,25 +213,26 @@ fn absolute_destination(path: &Path) -> io::Result<PathBuf> {
 }
 
 fn collect_sources(
-    edit: &Edit,
+    sources: &[PathBuf],
+    directory: &Path,
     destination: &Path,
     base: Option<&Metadata>,
     cancel: &AtomicBool,
 ) -> io::Result<Additions> {
     let mut additions = BTreeMap::new();
     let mut total = 0;
-    for source in &edit.sources {
+    for source in sources {
         let name = source
             .file_name()
-            .ok_or_else(|| invalid("ZIP source needs a filename"))?;
+            .ok_or_else(|| invalid("archive member has no file name"))?;
         if source == destination || destination.starts_with(fs::canonicalize(source)?) {
             return Err(invalid(
-                "cannot put a ZIP inside an entry being added to it",
+                "Choose a destination outside the selected folders.",
             ));
         }
         collect(
             source,
-            &edit.directory.join(name),
+            &directory.join(name),
             &mut additions,
             &mut total,
             base,
@@ -245,7 +255,7 @@ fn collect(
     let metadata = fs::symlink_metadata(source)?;
     if !metadata.is_file() && !metadata.is_dir() {
         return Err(io::Error::other(crate::i18n::format(
-            "ZIP writes support regular files and directories: {0}",
+            "Select only regular files and folders: {0}",
             &[&display_path(source)],
         )));
     }
@@ -258,7 +268,7 @@ fn collect(
     }
     if additions.len() >= MAX_ENTRIES || *total > MAX_NEW_CONTENT {
         return Err(invalid(
-            "ZIP selection exceeds the entry count or 512 MiB limit",
+            "Archive selection exceeds 20,000 entries or 512 MiB.",
         ));
     }
     if additions
@@ -271,7 +281,9 @@ fn collect(
         )
         .is_some()
     {
-        return Err(invalid("ZIP selection includes duplicate paths"));
+        return Err(invalid(
+            "archive contains duplicate or conflicting member paths",
+        ));
     }
     if directory {
         for child in fs::read_dir(source)? {
@@ -286,7 +298,7 @@ fn collect(
             )?;
         }
         if !same_version(&additions[member].metadata, &fs::symlink_metadata(source)?) {
-            return Err(invalid("ZIP source directory changed while reading"));
+            return Err(invalid("Source changed while creating the archive."));
         }
     }
     Ok(())
@@ -565,7 +577,7 @@ fn entry_path(entry: &ZipFileEntry<'_>) -> io::Result<PathBuf> {
 fn member_name(path: &Path) -> io::Result<&str> {
     let name = path
         .to_str()
-        .ok_or_else(|| invalid("ZIP writes require UTF-8 member names"))?;
+        .ok_or_else(|| invalid("archive contains an invalid or oversized member name"))?;
     if name.len() > 1023
         || name.contains(['\\', '\0', ':'])
         || name.split('/').count() > 32
@@ -573,7 +585,7 @@ fn member_name(path: &Path) -> io::Result<&str> {
             .split('/')
             .any(|part| part.is_empty() || part.len() > 255 || part == "." || part == "..")
     {
-        return Err(invalid("ZIP contains an unsafe or oversized member path"));
+        return Err(invalid("archive contains an unsafe member path"));
     }
     Ok(name)
 }
@@ -585,7 +597,7 @@ fn open_file(path: &Path, writable: bool) -> io::Result<File> {
         .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
         .open(path)?;
     if !file.metadata()?.is_file() {
-        return Err(invalid("ZIP update and source paths must be regular files"));
+        return Err(invalid("Expected a regular file."));
     }
     Ok(file)
 }

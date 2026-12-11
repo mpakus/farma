@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.11.0 · 2026-12-10
+
+- Shift+F5 packs marked files and folders, or the cursor item, into ZIP, TGZ or RAR. F6 selects the format. ZIP and TGZ use built-in writers. RAR uses the installed `rar` command.
+- Archive creation preserves existing destinations and removes staged output on cancellation. The format selector and diagnostics are available in all eight interface languages.
+
 ## v0.10.0 · 2026-12-10
 
 - F3 opens the encoding selector with Shift+F8. Read and search UTF-8, UTF-16LE/BE, Windows-1251 and CP866 while retaining byte offsets for hex view and jumps.

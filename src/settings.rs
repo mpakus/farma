@@ -57,7 +57,7 @@ const PANELS: &[Action] = &[
         &["F8", "Delete"],
     ),
     ("permanent_delete", "Permanently delete", &["Shift+F8"]),
-    ("create_zip", "Create ZIP", &["Shift+F5"]),
+    ("create_zip", "Create archive", &["Shift+F5"]),
     ("preview", "Quick view", &["Ctrl+Q"]),
     ("previous_page", "Previous page or video frame", &["["]),
     ("next_page", "Next page or video frame", &["]"]),

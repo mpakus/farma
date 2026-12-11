@@ -2,6 +2,8 @@
 
 Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
+The v0.11.0 source adds ZIP, TGZ and RAR creation. Build it with `cargo build --release --locked` and run `target/release/farma`. The packaged downloads below are v0.10.0. [v0.11.0 source](https://github.com/mpakus/farma/tree/v0.11.0)
+
 ## Install
 
 Install with Homebrew on macOS or Linux.
@@ -20,7 +22,7 @@ Run `farma` to open the panels. The script installs in `~/.local/bin` and prints
 
 ![Farma’s two file panels with two marked files](docs/screenshots/panels.png)
 
-## Download v0.10.0
+## Download prebuilt binaries · v0.10.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
@@ -61,7 +63,7 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | Shift+F8 | Permanently delete the local selection, including folder contents. Press Y to confirm. |
 | Enter on ZIP, TAR, TAR.GZ or TGZ | Browse an archive. Use F3 to view a member and F5 to extract selected entries to the other panel. Backspace at the archive root restores the original panel. |
 | Ctrl+Q | Show or hide Quick View in the passive panel. Use `[` and `]` for PDF pages or video frames. |
-| Shift+F5 | Create a ZIP in the other local panel from the marked entries or current item. |
+| Shift+F5 | Create an archive in the other local panel. F6 cycles through ZIP, TGZ and RAR. |
 | Esc | Back out of a dialog or cancel the active file operation. |
 | F10 | Exit from the panels. |
 
@@ -192,7 +194,20 @@ PDF previews show the selected page and its text. DOCX and ODT previews show par
 
 For PDF, put Poppler’s `pdfinfo`, `pdftotext` and `pdftoppm` on PATH. For video, put `ffprobe` and `ffmpeg` on PATH. You can also set their absolute paths with `FARMA_PDFINFO`, `FARMA_PDFTOTEXT`, `FARMA_PDFTOPPM`, `FARMA_FFPROBE` and `FARMA_FFMPEG`. Missing tools leave available text or metadata visible. Install both sets of helpers with `brew install ffmpeg poppler` on Homebrew, or `sudo apt install ffmpeg poppler-utils` on Debian and Ubuntu.
 
-With a ZIP open in the passive panel, **F5** adds local selections to the current ZIP directory. Confirm before matching files are replaced. In a ZIP panel, **F8** removes selected members after confirmation. ZIP writes stage and verify a new archive before replacing the original. TAR and TAR.GZ remain read-only.
+### Create an archive
+
+Open the destination folder in the opposite panel. Mark files and folders with **Insert** or **Space**, then press **Shift+F5**. With no marks, Farma packs the item under the cursor. Enter a name, use **F6** to choose the format and press **Enter**. For example, entering `photos` and choosing TGZ creates `photos.tgz`. The selected format determines the suffix. TGZ also accepts `.tar.gz`.
+
+| Format | Create | Browse and extract | Change existing members |
+| --- | --- | --- | --- |
+| ZIP | Built in | Yes | Add, replace, delete |
+| TGZ (gzip-compressed TAR) | Built in | Yes | — |
+| RAR | Requires the `rar` command on `PATH` | — | — |
+| TAR (uncompressed) | — | Yes | — |
+
+**Esc** cancels creation. Farma stages the output and requires a fresh destination name, so an existing archive is preserved. Selections may contain regular files and folders, including empty ones, up to 20,000 entries and 512 MiB of file contents. For RAR, install the command-line writer for your platform and check that `command -v rar` finds it in the terminal where you launch Farma. [RARLAB downloads](https://www.rarlab.com/download.htm)
+
+With a ZIP open in the passive panel, **F5** adds local selections to the current ZIP directory. Confirm before matching files are replaced. In a ZIP panel, **F8** removes selected members after confirmation. ZIP writes stage and verify a new archive before replacing the original. TAR and TGZ panels support browsing and extraction.
 
 ## View and edit text
 

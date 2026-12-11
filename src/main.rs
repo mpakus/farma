@@ -26,7 +26,7 @@ mod zip_write;
 use std::env;
 use std::ffi::OsString;
 use std::io::{self, IsTerminal};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel};
@@ -66,7 +66,7 @@ enum Operation {
     Move,
     Trash,
     Delete,
-    Zip,
+    Archive(zip_write::Format),
 }
 
 impl Operation {
@@ -76,7 +76,7 @@ impl Operation {
             Self::Move => i18n::tr("Move"),
             Self::Trash => i18n::tr("Trash"),
             Self::Delete => i18n::tr("Delete"),
-            Self::Zip => i18n::tr("ZIP"),
+            Self::Archive(format) => format.label(),
         }
     }
 
@@ -86,7 +86,7 @@ impl Operation {
             Self::Move => i18n::tr("Moving"),
             Self::Trash => i18n::tr("Moving to Trash"),
             Self::Delete => i18n::tr("Deleting"),
-            Self::Zip => i18n::tr("Writing ZIP"),
+            Self::Archive(_) => i18n::tr("Writing archive"),
         }
     }
 
@@ -96,12 +96,13 @@ impl Operation {
             Self::Move => "Cancelling move",
             Self::Trash => "Cancelling trash",
             Self::Delete => "Cancelling delete",
-            Self::Zip => "Cancelling zip",
+            Self::Archive(_) => "Cancelling archive",
         })
     }
 
     fn summary(self, report: &Report) -> String {
-        let cancelled = report.cancelled && (!matches!(self, Self::Zip) || report.copied == 0);
+        let cancelled =
+            report.cancelled && (!matches!(self, Self::Archive(_)) || report.copied == 0);
         let template = match (self, cancelled) {
             (Self::Copy, false) => "Copy finished · {0} copied · {1} skipped · {2} errors",
             (Self::Copy, true) => "Copy cancelled · {0} copied · {1} skipped · {2} errors",
@@ -111,12 +112,17 @@ impl Operation {
             (Self::Trash, true) => "Trash cancelled · {0} trashed · {1} skipped · {2} errors",
             (Self::Delete, false) => "Delete finished · {0} deleted · {1} skipped · {2} errors",
             (Self::Delete, true) => "Delete cancelled · {0} deleted · {1} skipped · {2} errors",
-            (Self::Zip, false) => "ZIP finished · {0} changed · {1} skipped · {2} errors",
-            (Self::Zip, true) => "ZIP cancelled · {0} changed · {1} skipped · {2} errors",
+            (Self::Archive(_), false) => "{3} finished · {0} changed · {1} skipped · {2} errors",
+            (Self::Archive(_), true) => "{3} cancelled · {0} changed · {1} skipped · {2} errors",
         };
         i18n::format(
             template,
-            &[&report.copied, &report.skipped, &report.errors.len()],
+            &[
+                &report.copied,
+                &report.skipped,
+                &report.errors.len(),
+                &self.label(),
+            ],
         )
     }
 }
@@ -127,7 +133,8 @@ enum NamedAction {
         parent: PathBuf,
     },
     Directory(PathBuf),
-    CreateZip {
+    CreateArchive {
+        format: zip_write::Format,
         destination: PathBuf,
         sources: Vec<PathBuf>,
     },
@@ -300,7 +307,7 @@ impl App {
                     operation.cancelling().into()
                 } else if matches!(
                     operation,
-                    Operation::Trash | Operation::Delete | Operation::Zip
+                    Operation::Trash | Operation::Delete | Operation::Archive(_)
                 ) {
                     operation.progress().into()
                 } else {
@@ -627,7 +634,7 @@ impl App {
             KeyCode::F(3) if self.job.is_none() => self.open_viewer(),
             KeyCode::F(4) if self.job.is_none() => self.open_editor(),
             KeyCode::F(5) if self.job.is_none() && key.modifiers.contains(KeyModifiers::SHIFT) => {
-                self.create_zip();
+                self.create_archive();
             }
             KeyCode::F(5) if self.job.is_none() => self.transfer(Operation::Copy),
             KeyCode::F(6) if self.job.is_none() && key.modifiers.contains(KeyModifiers::SHIFT) => {
@@ -1281,7 +1288,7 @@ impl App {
         self.status = i18n::tr("Select a file or directory to delete.").into();
     }
 
-    fn create_zip(&mut self) {
+    fn create_archive(&mut self) {
         let [source, target] = [&self.panels[self.active], &self.panels[self.active ^ 1]];
         if let (Some(_), Some(destination)) = (source.local_directory(), target.local_directory()) {
             let sources = source.sources();
@@ -1289,7 +1296,8 @@ impl App {
                 self.status = i18n::tr("Select a file or directory to archive.").into();
             } else {
                 self.dialog = Some(Dialog::Name {
-                    action: NamedAction::CreateZip {
+                    action: NamedAction::CreateArchive {
+                        format: zip_write::Format::Zip,
                         destination: destination.to_path_buf(),
                         sources,
                     },
@@ -1297,7 +1305,7 @@ impl App {
                 });
             }
         } else {
-            self.status = i18n::tr("Creating a ZIP requires two local panels.").into();
+            self.status = i18n::tr("Creating an archive requires two local panels.").into();
         }
     }
 
@@ -1343,6 +1351,17 @@ impl App {
             self.dialog = Some(dialog);
             return;
         };
+        if let Dialog::Name {
+            action: NamedAction::CreateArchive { format, .. },
+            ..
+        } = &mut dialog
+            && key.code == KeyCode::F(6)
+        {
+            *format = format.next();
+            self.dialog_state = state;
+            self.dialog = Some(dialog);
+            return;
+        }
         if controls.field
             && state.focus(controls) == 0
             && !matches!(key.code, KeyCode::Enter | KeyCode::Esc)
@@ -1425,7 +1444,7 @@ impl App {
                     ) | (Change::Delete { .. }, KeyCode::Char('y' | 'Y'))
                 ) =>
             {
-                self.start_zip(change, Some(archive));
+                self.start_zip(change, archive);
             }
             Dialog::Collision { respond, .. } if matches!(key.code, KeyCode::Char('o' | 'O')) => {
                 let _ = respond.send(Decision::Overwrite);
@@ -1477,17 +1496,16 @@ impl App {
     }
 
     fn apply_name(&mut self, action: NamedAction, input: String) {
-        let name = OsString::from(input);
         match action {
             NamedAction::Rename { source, parent } => self.start_job(
                 Operation::Move,
-                copy::start_move(vec![source], parent, Some(name)),
+                copy::start_move(vec![source], parent, Some(OsString::from(input))),
             ),
-            NamedAction::Directory(parent) => match copy::mkdir(&parent, &name) {
+            NamedAction::Directory(parent) => match copy::mkdir(&parent, input.as_ref()) {
                 Ok(()) => {
                     self.status = i18n::format(
                         "Created directory {0}",
-                        &[&display_path(&parent.join(name))],
+                        &[&display_path(&parent.join(input))],
                     );
                     if let Some(error) = self.refresh_panels() {
                         self.navigation_result(Err(error));
@@ -1500,49 +1518,35 @@ impl App {
                     );
                 }
             },
-            NamedAction::CreateZip {
+            NamedAction::CreateArchive {
+                format,
                 destination,
                 sources,
             } => {
-                if name.is_empty()
-                    || name == "."
-                    || name == ".."
-                    || name.as_encoded_bytes().contains(&b'/')
-                {
-                    self.status = i18n::tr("Enter one ZIP file name.").into();
+                let Ok(name) = format.filename(&input) else {
+                    self.status = i18n::tr("Enter one archive file name.").into();
                     return;
-                }
-                let mut name = name;
-                if !Path::new(&name)
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
-                {
-                    name.push(".zip");
-                }
-                self.start_zip(
-                    Change::Create {
-                        path: destination.join(name),
-                        sources,
-                    },
-                    None,
-                );
+                };
+                let path = destination.join(name);
+                let job = copy::start_counted("farma-pack", move |cancel| {
+                    format.create(path, sources, cancel)
+                });
+                self.start_job(Operation::Archive(format), job);
             }
         }
     }
 
-    fn start_zip(&mut self, change: Change, archive: Option<Arc<Archive>>) {
+    fn start_zip(&mut self, change: Change, archive: Arc<Archive>) {
         let (send, receive) = sync_channel(1);
         let job = copy::start_counted("farma-zip", move |cancel| {
-            let changed = zip_write::apply(change, cancel, archive.as_deref())?;
-            if let Some(archive) = archive {
-                let _ = send.send(Archive::open(archive.path().to_path_buf(), cancel));
-            }
+            let changed = zip_write::apply(change, cancel, Some(&archive))?;
+            let _ = send.send(Archive::open(archive.path().to_path_buf(), cancel));
             Ok(changed)
         });
         if job.is_ok() {
             self.zip_index = Some(receive);
         }
-        self.start_job(Operation::Zip, job);
+        self.start_job(Operation::Archive(zip_write::Format::Zip), job);
     }
 
     fn start_job(&mut self, operation: Operation, job: io::Result<Job>) {

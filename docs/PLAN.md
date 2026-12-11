@@ -1,6 +1,6 @@
 # Farma feature plan
 
-At v0.10.0, items 1 and 3–14 have shipped, item 2 is partial, and items 15–17 are planned. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including directory history, panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
+At v0.11.0, items 1 and 3–15 have shipped, item 2 is partial, and items 16 and 17 are planned. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including directory history, panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
 
 | Order | Feature | First complete workflow | Effort | Status in v0.7.0 |
 | --- | --- | --- | --- | --- |
@@ -31,15 +31,22 @@ At v0.10.0, items 1 and 3–14 have shipped, item 2 is partial, and items 15–1
 
 The terminal regression covers viewing and converting encoded files through the keyboard. [Encoding tests](../tests/pty_encoding.py) · [Far Manager shortcuts](https://github.com/FarGroup/FarManager/blob/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/far/FarEng.hlf.m4)
 
+## Completed in v0.11.0
+
+| Order | Feature | Shipped behavior |
+| --- | --- | --- |
+| 15 | Create ZIP, TGZ or RAR archives | Shift+F5 packs marked files and directory trees, or the cursor item, into the opposite local folder. F6 selects the writer. ZIP and TGZ are built in. RAR uses the installed `rar` command. Esc cancels the job and existing destinations are preserved. |
+
+The terminal suite checks member names and bytes with Python’s ZIP and TAR readers and, when given `--rar-dir`, libarchive’s `bsdtar`. It also checks cancellation, destination collisions, missing or failed RAR helpers and the format selector in Japanese. [Archive tests](../tests/pty_pack.py) · [Writer decision](plugins.md#archive-creation)
+
 ## Next tasks
 
 | Order | Feature | Current behavior and implementation | Acceptance check | Effort |
 | --- | --- | --- | --- | --- |
-| 15 | Create ZIP, RAR or TGZ archives from selected files and folders | Extend the existing ZIP creation dialog with a format selector. Use the built-in ZIP writer, add a gzip-compressed TAR writer and evaluate an embeddable RAR writer for interoperability and redistribution. Offer the installed RAR command as a fallback through the same dialog. | Pack a mix of files and nested folders in each available format. Check the result with an independent reader. Cancellation preserves any previous archive. Explain how to enable RAR when its writer is missing. | Large |
 | 16 | Browse and extract popular archive formats | ZIP, TAR and TAR.GZ already support browsing and F5 extraction. Add 7z, RAR, TAR.XZ and TAR.BZ2 to the archive worker. Report unsupported variants, including encryption, explicitly. | Browse and extract representative archives on both platforms. Verify file hashes, collision prompts, cancellation, path confinement and extraction limits. | Large |
 | 17 | Preview Git repositories, browse branches and search commits | Add a read-only repository view to Quick View with branch selection, paged history, commit details and search by message or hash. Compare an embedded Git backend against invoking the installed `git` executable. | Test branches, detached HEAD, an empty repository, search and a missing system Git. Measure stripped binary size and startup on both platforms. Prefer the embedded backend if its size is acceptable, otherwise detect and use system Git. | Large |
 
-Items 15 and 16 need separate read and write capability lists. For example, libarchive lists RAR among its input formats, while RAR creation needs a writer of its own. Item 17 can use paged Git history and message filtering from the system executable while the size comparison is underway. [libarchive formats](https://www.libarchive.org/) · [Git history and filtering](https://git-scm.com/docs/git-log)
+Item 16 covers additional readers, including RAR for browsing and extraction. The current format table lists each operation separately. [Archive controls](../README.md#create-an-archive) Item 17 can use paged Git history and message filtering from the system executable while the size comparison is underway. [libarchive formats](https://www.libarchive.org/) · [Git history and filtering](https://git-scm.com/docs/git-log)
 
 ## Verification
 
