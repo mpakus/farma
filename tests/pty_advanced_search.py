@@ -184,9 +184,9 @@ def japanese(binary, left, right):
             term.send(ALT_F7)
             term.wait_for("検索範囲")
             term.send("文書".encode() + TAB * 4 + RIGHT + ENTER)
-            term.wait_screen("Japanese folder result", lambda s: "文書/" in s)
+            term.wait_screen("completed Japanese folder search", lambda s: "文書/" in s and "完了" in s)
             term.send(ESC)
-            term.wait_for("設定")
+            term.wait_for("設定", absent="検索結果")
             term.send(F10)
 
 
