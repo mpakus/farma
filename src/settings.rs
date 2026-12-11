@@ -37,6 +37,8 @@ const PANELS: &[Action] = &[
     ("user_menu", "User menu", &["F2"]),
     ("menu", "Menu bar", &["F9"]),
     ("console", "Show or hide panels", &["Ctrl+O"]),
+    ("folder_history", "Folder history", &["Alt+F12"]),
+    ("folder_shortcuts", "Folder shortcuts", &["Ctrl+Alt+B"]),
     ("history", "Command history", &["Alt+F8"]),
     ("fast_find", "Fast find", &["Ctrl+F"]),
     ("find_files", "Find files", &["Alt+F7"]),
@@ -380,6 +382,7 @@ type Bindings = BTreeMap<String, KeyNames>;
 #[serde(default, deny_unknown_fields)]
 struct RawSettings {
     remember_panels: bool,
+    remember_folders: bool,
     quick_view: bool,
     user_menu: Option<BTreeMap<String, String>>,
     panels: Bindings,
@@ -391,6 +394,7 @@ impl Default for RawSettings {
     fn default() -> Self {
         Self {
             remember_panels: true,
+            remember_folders: true,
             quick_view: false,
             user_menu: None,
             panels: Bindings::new(),
@@ -402,6 +406,7 @@ impl Default for RawSettings {
 
 pub(crate) struct Settings {
     pub(crate) remember_panels: bool,
+    pub(crate) remember_folders: bool,
     pub(crate) quick_view: bool,
     pub(crate) keymap: Keymap,
     user_menu: Option<BTreeMap<String, String>>,
@@ -425,6 +430,7 @@ impl Settings {
     fn compile(raw: &RawSettings) -> io::Result<Self> {
         Ok(Self {
             remember_panels: raw.remember_panels,
+            remember_folders: raw.remember_folders,
             quick_view: raw.quick_view,
             keymap: Keymap::compile(raw)?,
             user_menu: raw.user_menu.clone(),

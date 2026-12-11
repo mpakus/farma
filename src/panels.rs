@@ -89,6 +89,60 @@ impl Panel {
         }
     }
 
+    pub(crate) fn folder_parts(&self) -> (&Path, Option<&Path>) {
+        match &self.mount {
+            Some(mount) => (mount.archive.path(), Some(&self.path)),
+            None => (&self.path, None),
+        }
+    }
+
+    pub(crate) fn folder_location(&self) -> crate::folders::Location {
+        let (path, member) = self.folder_parts();
+        crate::folders::Location::new(path, member)
+    }
+
+    pub(crate) fn folder_loader(
+        &self,
+        location: crate::folders::Location,
+    ) -> impl FnOnce(&std::sync::atomic::AtomicBool) -> io::Result<Self> + use<> {
+        let listing = self.listing.clone();
+        let names_only = self.names_only;
+        move |cancel| {
+            let (path, member) = location.parts();
+            if !path.is_absolute() {
+                return Err(io::Error::other(tr("Enter an absolute folder path")));
+            }
+            let base = if member.is_some() {
+                path.parent()
+                    .ok_or_else(|| io::Error::other(tr("Missing parent directory")))?
+            } else {
+                path
+            };
+            let mut panel = Self::at(base.to_owned(), listing.clone(), listing.read(base, None)?);
+            panel.names_only = names_only;
+            if let Some(member) = member {
+                let archive = Archive::open(path.to_owned(), cancel)?;
+                if !archive.contains_directory(member) {
+                    return Err(io::Error::new(
+                        io::ErrorKind::NotFound,
+                        i18n::format(
+                            "Archive folder no longer exists: {0}",
+                            &[&display_path(member)],
+                        ),
+                    ));
+                }
+                panel.cursor = panel
+                    .entries
+                    .iter()
+                    .position(|e| Some(e.name.as_os_str()) == path.file_name())
+                    .unwrap_or_default();
+                panel.mount(archive);
+                panel.change_directory(member.to_owned())?;
+            }
+            Ok(panel)
+        }
+    }
+
     pub(crate) fn local_directory(&self) -> Option<&Path> {
         self.mount.is_none().then_some(&self.path)
     }

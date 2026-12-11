@@ -1,6 +1,6 @@
 # Farma feature plan
 
-At v0.14.0, items 1 and 3–18 have shipped. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including directory history, panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
+At v0.15.0, items 1 and 3–19 have shipped. Item 20 is planned. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including additional panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
 
 | Order | Feature | First complete workflow | Effort | Status in v0.7.0 |
 | --- | --- | --- | --- | --- |
@@ -61,7 +61,23 @@ The terminal suite covers local branches, paging, literal searches in commit bod
 | --- | --- | --- |
 | 18 | Fast find in the current panel | Ctrl+F or a free Alt+character starts incremental, case-insensitive filename lookup. Cycle through matching visible entries in either direction, including inside archives. Wildcards, directory-only lookup and bracketed paste work. Marks and panel order are preserved. |
 
-The parity audit prioritizes daily navigation. Fast find uses the existing listing in both local and archive panels. Folder history needs persistent navigation state, and multi-document screens and virtual panels need broader changes to the document and provider models. [Upstream help and remaining gaps](far-parity.md#scope-and-implementation-order) · [Terminal regression](../tests/pty_fast_find.py)
+The parity audit prioritizes daily navigation. Fast find uses the existing listing in both local and archive panels. Item 19 adds persistent navigation state. Multi-document screens and virtual panels need broader changes to the document and provider models. [Upstream help and remaining gaps](far-parity.md#scope-and-implementation-order) · [Terminal regression](../tests/pty_fast_find.py)
+
+## Completed in v0.15.0
+
+| Order | Feature | Shipped behavior |
+| --- | --- | --- |
+| 19 | Persistent folder history and folder shortcuts | Alt+F12 reopens recently visited local and archive folders in either panel. Ten persistent slots support direct save/recall and a keyboard-accessible management list. Concurrent sessions merge their updates. Recording can be turned off independently of startup directories. |
+
+[Controls](../README.md#folder-history-and-shortcuts) · [Profile storage](../src/folders.rs) · [Restart and concurrency tests](../tests/pty_folders.py)
+
+## Planned
+
+| Order | Feature | First complete workflow | Status |
+| --- | --- | --- | --- |
+| 20 | Optional automatic updates | Check for a newer stable release in the background. Show the installed and available versions and release notes. Offer **Update now**, **Later**, and **Skip this version**. Persist a skipped version across restarts and offer a setting to disable automatic checks. | Planned |
+
+Item 20 requires explicit acceptance before downloading or installing a binary. Dismissing the prompt or choosing Later leaves the running version installed. A skipped version stays quiet, while a newer release can prompt again. Keep a manual check available when automatic checks are off. Route Homebrew installs through Homebrew. For standalone installs, verify the download for the OS and architecture, replace it atomically, and keep the working installation on cancellation or failure. Cover postponing, skipping across restarts, disabled checks and a failed download on both macOS and Linux.
 
 ## Verification
 

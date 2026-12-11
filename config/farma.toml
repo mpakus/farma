@@ -1,5 +1,6 @@
 # Copy this file to the config path described in the README to customize Farma.
 remember_panels = true
+remember_folders = true
 quick_view = false
 
 # Uncomment to supply the commands shown in the F2 menu.

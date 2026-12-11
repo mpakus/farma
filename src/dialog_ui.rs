@@ -496,12 +496,14 @@ impl crate::Dialog {
             Dialog::Name { action, input } => (
                 match action {
                     NamedAction::Rename { .. } => i18n::tr("Rename selection"),
+                    NamedAction::Shortcut(_) => i18n::tr("Edit folder shortcut"),
                     NamedAction::Directory(_) => i18n::tr("Create directory"),
                     NamedAction::CreateArchive { .. } => i18n::tr("Create archive"),
                 },
                 match action {
                     NamedAction::CreateArchive { format, .. } =>
                         i18n::format("New name · {0}", &[&format.label()]),
+                    NamedAction::Shortcut(_) => i18n::tr("Enter an absolute folder path").to_owned(),
                     _ => i18n::tr("New name").to_owned(),
                 },
                 Some(input.as_str()),

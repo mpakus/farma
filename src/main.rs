@@ -8,6 +8,7 @@ mod document;
 mod editor;
 mod editor_plugins;
 mod encoding;
+mod folders;
 mod help;
 mod i18n;
 mod panels;
@@ -130,6 +131,7 @@ impl Operation {
 }
 
 enum NamedAction {
+    Shortcut(usize),
     Rename {
         source: PathBuf,
         parent: PathBuf,
@@ -172,6 +174,7 @@ enum Dialog {
 }
 
 enum Opened {
+    Folder(usize, Box<Panel>),
     ChooseEncoding {
         path: PathBuf,
         selected: encoding::Encoding,
@@ -213,6 +216,8 @@ struct App {
     comparing: Option<CompareJob>,
     find: Option<FindSession>,
     fast_find: Option<String>,
+    folder_menu: Option<folders::FolderMenu>,
+    last_folders: [Option<folders::Location>; 2],
     panels: [Panel; 2],
     active: usize,
     dialog: Option<Dialog>,
@@ -267,6 +272,9 @@ impl App {
         } else {
             self.draw_panels(frame);
         }
+        if let Some(menu) = &mut self.folder_menu {
+            menu.draw(frame);
+        }
         if let Some(help) = &mut self.help {
             help.draw(frame);
         }
@@ -285,6 +293,7 @@ impl App {
                 && self.menu.is_none()
                 && self.dialog.is_none()
                 && self.plugins.is_none()
+                && self.folder_menu.is_none()
                 && self.help.is_none()
                 && !self.find_visible();
             for (index, (panel, area)) in self.panels.iter_mut().zip(split_panels(body)).enumerate()
@@ -350,6 +359,7 @@ impl App {
                     && self.dialog.is_none()
                     && self.menu.is_none()
                     && self.plugins.is_none()
+                    && self.folder_menu.is_none()
                     && self.help.is_none()
                     && !self.find_visible(),
             );
@@ -389,6 +399,7 @@ impl App {
             || self.menu.is_some()
             || self.opening.is_some()
             || self.plugins.is_some()
+            || self.folder_menu.is_some()
             || self.comparing.is_some()
         {
             return;
@@ -513,6 +524,14 @@ impl App {
     }
 
     fn overlay_key(&mut self, key: KeyEvent) -> Option<bool> {
+        if self.dialog.is_some() {
+            self.folder_menu = None;
+        }
+        if self.folder_menu.is_some() {
+            let result = self.folder_menu_key(key);
+            self.navigation_result(result);
+            return Some(true);
+        }
         if self.dialog.is_some() || self.opening.is_some() {
             self.fast_find = None;
         }
@@ -602,7 +621,7 @@ impl App {
     }
 
     fn dispatch_panel(&mut self, key: KeyEvent) {
-        if self.panel_options(key) {
+        if self.folder_keys(key) || self.panel_options(key) {
             return;
         }
         match (key.code, key.modifiers) {
@@ -923,6 +942,7 @@ impl App {
                 .request_foreground_command(self.panels[self.active].last_local_directory()),
             Some(Command::Swap) => {
                 self.panels.swap(0, 1);
+                self.last_folders.swap(0, 1);
                 self.active ^= 1;
                 self.console_panel ^= 1;
                 if let Some(find) = &mut self.find {
@@ -957,6 +977,10 @@ impl App {
             if picker.click(point) {
                 self.source_picker_key(KeyCode::Enter.into());
             }
+            return true;
+        }
+        if let Some(menu) = &mut self.folder_menu {
+            menu.click(point);
             return true;
         }
         if let Some(menu) = &mut self.plugins {
@@ -1243,6 +1267,10 @@ impl App {
             }) => {
                 self.source_picker = Some((path, encoding::Picker::new(selected)));
                 self.status = error.map_or_else(String::new, |message| status_line(&message));
+            }
+            Ok(Opened::Folder(side, panel)) => {
+                self.panels[side] = *panel;
+                self.status.clear();
             }
             Ok(Opened::Archive(archive)) => {
                 self.status = if archive.is_zip() {
@@ -1606,6 +1634,10 @@ impl App {
 
     fn apply_name(&mut self, action: NamedAction, input: String) {
         match action {
+            NamedAction::Shortcut(slot) => {
+                let result = self.edit_folder_shortcut(slot, &input);
+                self.navigation_result(result);
+            }
             NamedAction::Rename { source, parent } => self.start_job(
                 Operation::Move,
                 copy::start_move(vec![source], parent, Some(OsString::from(input))),
@@ -1854,6 +1886,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
         app.quick_view.begin_frame();
         terminal.draw(|frame| app.draw(frame))?;
         app.quick_view.finish_frame()?;
+        app.observe_folders();
         let elapsed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
@@ -1974,6 +2007,8 @@ async fn main() -> io::Result<()> {
         menu: None,
         find: None,
         fast_find: None,
+        folder_menu: None,
+        last_folders: [None, None],
         console: console::Console::default(),
         console_panel: 0,
         dialog_state: dialog_ui::State::default(),

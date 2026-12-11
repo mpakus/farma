@@ -2,7 +2,7 @@
 
 Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
-In **v0.14.0**, press **Ctrl+F** in either file panel and type a filename prefix to jump to it. Fast find also works inside archives. [Fast find controls](#fast-find-in-the-current-panel)
+In **v0.15.0**, press **Alt+F12** to revisit a folder from either panel or an earlier session. Save frequently used local or archive folders in ten numbered slots. [Folder history and shortcuts](#folder-history-and-shortcuts)
 
 ## Install
 
@@ -22,16 +22,16 @@ Run `farma` to open the panels. The script installs in `~/.local/bin` and prints
 
 ![Farma’s two file panels with two marked files](docs/screenshots/panels.png)
 
-## Download prebuilt binaries · v0.14.0
+## Download prebuilt binaries · v0.15.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.14.0/farma-0.14.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.14.0/farma-0.14.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.14.0/farma-0.14.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.14.0/farma-0.14.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.14.0/farma-0.14.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.14.0/farma-0.14.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.14.0/farma-0.14.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.14.0/farma-0.14.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.15.0/farma-0.15.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.15.0/farma-0.15.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.15.0/farma-0.15.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.15.0/farma-0.15.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.15.0/farma-0.15.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.15.0/farma-0.15.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.15.0/farma-0.15.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.15.0/farma-0.15.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.14.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.14.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.15.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.15.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -130,6 +130,21 @@ In an F5 or F6 dialog, Shift+Tab from the default button to edit the destination
 ![Command history open over the panels](docs/screenshots/command-history.png)
 
 [Interface reference and port coverage](docs/classic-ui.md)
+
+### Folder history and shortcuts
+
+**Alt+F12** opens the 64 most recently visited folders from both panels, newest first. Press **Enter** to return to a folder, **Ctrl+Shift+Enter** to open it in the opposite panel, or **Ctrl+Enter** to insert a local path into the command line. **Shift+Delete** removes the highlighted history entry. **Esc** closes the list. Both local directories and directories inside supported archives can be revisited after restarting Farma.
+
+| Folder shortcut action | Keys |
+| --- | --- |
+| Save or replace slot 0–9 with the active panel’s current folder | **Ctrl+Shift+digit** |
+| Open a saved slot in the active panel | **Ctrl+digit** |
+| View or manage all ten slots | **Commands → Folder shortcuts** or **Ctrl+Alt+B** |
+| In the shortcuts list | Select a slot with a digit or the arrows. **F2** or **Insert** assigns the current folder, **F4** edits an absolute local path, **Delete** clears the slot and **Enter** opens it. |
+
+Terminals often intercept modified digits or Alt+F12. Both lists are available from the **F9 → Commands** menu. With text already in the command line, Ctrl+digit inserts the saved local path for editing. A missing folder or archive member leaves the current panel in place.
+
+History and shortcuts are saved in the profile’s `folders.json`. Set `remember_folders = false` to stop recording visits. Existing history remains available, and you can still set shortcuts. The separate `remember_panels` option controls startup directories. [Terminal regression](tests/pty_folders.py)
 
 ### Fast find in the current panel
 

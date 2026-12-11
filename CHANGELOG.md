@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.15.0 · 2026-12-10
+
+- Alt+F12 recalls recently visited local and archive folders across sessions. Ten numbered shortcuts save frequently used folders. The Commands menu provides alternatives for terminals that intercept modified keys. A separate setting controls history recording.
+
 ## v0.14.0 · 2026-12-10
 
 - Added fast find in local and archive panels. Press Ctrl+F and type a name, use the arrow keys to cycle through matches, then press Esc to keep the cursor there. Wildcards, Unicode names, bracketed paste and directory-only matches are supported in all eight interface languages.
