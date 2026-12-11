@@ -343,6 +343,8 @@ impl Menu {
                 ("Delete current item", Binding("delete_cursor")),
                 ("Permanently delete", Binding("permanent_delete")),
                 ("Create archive", Binding("create_zip")),
+                ("Create links", Binding("create_links")),
+                ("File attributes", Binding("attributes")),
                 ("Quit", Binding("quit")),
             ],
             2 => COMMANDS,

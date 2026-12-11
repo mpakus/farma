@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.25.0 · 2026-12-11
+
+- F5 can copy only missing or strictly newer local files, filter names within selected folders, and copy to several destination directories in one job.
+- Alt+F6 creates symbolic or hard links from the selection. Ctrl+A edits Unix permissions and modification or access times on local files and directories.
+- All new dialogs are available in the eight interface languages.
+
 ## v0.24.0 · 2026-12-11
 
 - Wrap long lines, set numbered viewer bookmarks and find exact hex bytes. Press F6 to edit a local file at the current position.

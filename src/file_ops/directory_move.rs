@@ -680,6 +680,8 @@ mod tests {
             send: mpsc::sync_channel(1).0,
             buffer: vec![0; 1024],
             report: Report::default(),
+            newer_only: false,
+            mask: crate::masks::Masks::default(),
         }
     }
 

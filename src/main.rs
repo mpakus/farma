@@ -1,9 +1,11 @@
 mod archive;
 mod associations;
+mod attributes;
 mod classic;
 mod command_template;
 mod console;
 mod copy;
+mod copy_dialog;
 mod desktop;
 mod dialog_ui;
 mod document;
@@ -13,6 +15,7 @@ mod encoding;
 mod folders;
 mod help;
 mod i18n;
+mod links;
 mod masks;
 mod panels;
 mod plugin_menu;
@@ -74,6 +77,8 @@ const JOB_REFRESH: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Copy)]
 enum Operation {
+    Links,
+    Attributes,
     Copy,
     Move,
     Trash,
@@ -84,6 +89,8 @@ enum Operation {
 impl Operation {
     fn label(self) -> &'static str {
         match self {
+            Self::Links => i18n::tr("Create links"),
+            Self::Attributes => i18n::tr("File attributes"),
             Self::Copy => i18n::tr("Copy"),
             Self::Move => i18n::tr("Move"),
             Self::Trash => i18n::tr("Trash"),
@@ -94,6 +101,8 @@ impl Operation {
 
     fn progress(self) -> &'static str {
         match self {
+            Self::Links => i18n::tr("Creating links"),
+            Self::Attributes => i18n::tr("Updating attributes"),
             Self::Copy => i18n::tr("Copying"),
             Self::Move => i18n::tr("Moving"),
             Self::Trash => i18n::tr("Moving to Trash"),
@@ -104,6 +113,7 @@ impl Operation {
 
     fn cancelling(self) -> &'static str {
         i18n::tr(match self {
+            Self::Links | Self::Attributes => "Cancelling operation",
             Self::Copy => "Cancelling copy",
             Self::Move => "Cancelling move",
             Self::Trash => "Cancelling trash",
@@ -124,8 +134,14 @@ impl Operation {
             (Self::Trash, true) => "Trash cancelled · {0} trashed · {1} skipped · {2} errors",
             (Self::Delete, false) => "Delete finished · {0} deleted · {1} skipped · {2} errors",
             (Self::Delete, true) => "Delete cancelled · {0} deleted · {1} skipped · {2} errors",
-            (Self::Archive(_), false) => "{3} finished · {0} changed · {1} skipped · {2} errors",
-            (Self::Archive(_), true) => "{3} cancelled · {0} changed · {1} skipped · {2} errors",
+            (Self::Links, false) => "Links finished · {0} created · {2} errors",
+            (Self::Links, true) => "Links cancelled · {0} created · {2} errors",
+            (Self::Attributes | Self::Archive(_), false) => {
+                "{3} finished · {0} changed · {1} skipped · {2} errors"
+            }
+            (Self::Attributes | Self::Archive(_), true) => {
+                "{3} cancelled · {0} changed · {1} skipped · {2} errors"
+            }
         };
         i18n::format(
             template,
@@ -140,6 +156,7 @@ impl Operation {
 }
 
 enum NamedAction {
+    Link(links::Plan),
     EditFile(PathBuf),
     CopyCursor(PathBuf),
     Shortcut(usize),
@@ -163,6 +180,8 @@ enum MaskAction {
 }
 
 enum Dialog {
+    Attributes(Box<attributes::Form>),
+    LocalCopy(copy_dialog::LocalCopy),
     CommandParameter {
         pending: command_template::Prepared,
         title: String,
@@ -328,19 +347,23 @@ impl App {
         }
     }
 
+    fn panels_unobstructed(&self) -> bool {
+        self.source_picker.is_none()
+            && self.menu.is_none()
+            && self.dialog.is_none()
+            && self.plugins.is_none()
+            && self.folder_menu.is_none()
+            && self.help.is_none()
+            && !self.find_visible()
+    }
+
     fn draw_panels(&mut self, frame: &mut Frame) {
         let [top, body, status, prompt, keys] = panel_layout(frame.area(), self.status_height());
         classic::top(frame, top, self.menu.as_ref().map(|m| m.group));
         if self.console.visible {
             self.console.draw_output(frame, body);
         } else {
-            let media_visible = self.source_picker.is_none()
-                && self.menu.is_none()
-                && self.dialog.is_none()
-                && self.plugins.is_none()
-                && self.folder_menu.is_none()
-                && self.help.is_none()
-                && !self.find_visible();
+            let media_visible = self.panels_unobstructed();
             for (index, (panel, area)) in self.panels.iter_mut().zip(split_panels(body)).enumerate()
             {
                 if index != self.active
@@ -372,7 +395,11 @@ impl App {
                     operation.cancelling().into()
                 } else if matches!(
                     operation,
-                    Operation::Trash | Operation::Delete | Operation::Archive(_)
+                    Operation::Links
+                        | Operation::Attributes
+                        | Operation::Trash
+                        | Operation::Delete
+                        | Operation::Archive(_)
                 ) {
                     operation.progress().into()
                 } else {
@@ -408,13 +435,7 @@ impl App {
                     prompt.height,
                 ),
                 self.panels[self.active].last_local_directory(),
-                self.source_picker.is_none()
-                    && self.dialog.is_none()
-                    && self.menu.is_none()
-                    && self.plugins.is_none()
-                    && self.folder_menu.is_none()
-                    && self.help.is_none()
-                    && !self.find_visible(),
+                self.panels_unobstructed(),
             );
         }
         self.footers.panels.draw(frame, keys);
@@ -718,6 +739,7 @@ impl App {
 
     fn dispatch_panel(&mut self, key: KeyEvent) {
         if self.command_line_key(key)
+            || self.metadata_key(key)
             || self.panel_mode_key(key)
             || self.tree_key(key)
             || self.history_key(key)
@@ -1394,7 +1416,7 @@ impl App {
     }
 
     fn copy_search_results(&mut self, archive: Option<Arc<Archive>>, paths: Vec<PathBuf>) {
-        self.transfer_sources(Operation::Copy, archive, paths);
+        self.transfer_sources(Operation::Copy, archive, paths, String::new());
         if let Some(find) = &mut self.find {
             if self.dialog.is_some() {
                 find.visible = false;
@@ -1650,13 +1672,18 @@ impl App {
                 input,
             });
         } else {
-            self.transfer_sources(Operation::Copy, panel.archive(), sources);
+            self.transfer_sources(Operation::Copy, panel.archive(), sources, String::new());
         }
     }
 
     fn transfer(&mut self, operation: Operation) {
         let source = &self.panels[self.active];
-        self.transfer_sources(operation, source.archive(), source.sources());
+        self.transfer_sources(
+            operation,
+            source.archive(),
+            source.sources(),
+            source.filter().to_owned(),
+        );
     }
 
     fn transfer_sources(
@@ -1664,6 +1691,7 @@ impl App {
         operation: Operation,
         archive: Option<Arc<Archive>>,
         sources: Vec<PathBuf>,
+        filter: String,
     ) {
         let target = &self.panels[self.active ^ 1];
         if let Some((mounted, directory)) = target.zip_directory() {
@@ -1696,6 +1724,14 @@ impl App {
             self.status = i18n::tr("Select a file or directory.").into();
             return;
         }
+        if matches!(operation, Operation::Copy) && archive.is_none() {
+            self.dialog = Some(Dialog::LocalCopy(copy_dialog::LocalCopy::new(
+                sources,
+                destination.to_path_buf(),
+                filter,
+            )));
+            return;
+        }
         self.dialog = Some(Dialog::Transfer {
             operation,
             archive,
@@ -1703,6 +1739,44 @@ impl App {
             destination: destination.to_path_buf(),
             draft: None,
         });
+    }
+
+    fn confirm_local_copy(&mut self, mut copy: copy_dialog::LocalCopy, state: dialog_ui::State) {
+        let cwd = self.panels[self.active].last_local_directory();
+        match copy.prepare(cwd) {
+            Ok((targets, mask)) => self.start_job(Operation::Copy, copy.start(targets, mask)),
+            Err(error) => {
+                copy.error = Some(error.to_string());
+                self.dialog_state = state;
+                self.dialog = Some(Dialog::LocalCopy(copy));
+            }
+        }
+    }
+
+    fn confirm_transfer(
+        &mut self,
+        operation: Operation,
+        archive: Option<Arc<Archive>>,
+        sources: Vec<PathBuf>,
+        destination: PathBuf,
+        draft: Option<String>,
+    ) {
+        let destination = match draft {
+            Some(input) if input.is_empty() => {
+                self.status = i18n::tr("Enter a destination directory.").into();
+                return;
+            }
+            Some(input) => self.panels[self.active].last_local_directory().join(input),
+            None => destination,
+        };
+        let job = match (operation, archive) {
+            (Operation::Move, _) => copy::start_move(sources, destination, None),
+            (_, Some(archive)) => {
+                copy::start_prepared(destination, move |cancel| archive.stage(&sources, cancel))
+            }
+            _ => copy::start(sources, destination),
+        };
+        self.start_job(operation, job);
     }
 
     fn rename(&mut self) {
@@ -1848,13 +1922,30 @@ impl App {
             self.dialog = Some(dialog);
             return;
         };
-        if let Dialog::Name {
-            action: NamedAction::CreateArchive { format, .. },
-            ..
-        } = &mut dialog
-            && key.code == KeyCode::F(6)
-        {
-            *format = format.next();
+        let option_changed = match &mut dialog {
+            Dialog::Name {
+                action: NamedAction::CreateArchive { format, .. },
+                ..
+            } if key.code == KeyCode::F(6) => {
+                *format = format.next();
+                true
+            }
+            Dialog::Name {
+                action: NamedAction::Link(plan),
+                ..
+            } if key.code == KeyCode::F(6) => {
+                plan.toggle();
+                true
+            }
+            Dialog::Attributes(form) if key.code == KeyCode::F(6) => {
+                form.next();
+                state = dialog_ui::State::default();
+                true
+            }
+            Dialog::LocalCopy(copy) => copy.option(key, &mut state),
+            _ => false,
+        };
+        if option_changed {
             self.dialog_state = state;
             self.dialog = Some(dialog);
             return;
@@ -1872,7 +1963,16 @@ impl App {
     }
 
     fn apply_dialog(&mut self, dialog: Dialog, state: dialog_ui::State, key: KeyEvent) {
+        let confirm = matches!(key.code, KeyCode::Enter | KeyCode::Char('y' | 'Y'));
         match dialog {
+            Dialog::Attributes(mut form) if key.code == KeyCode::Enter => match form.start() {
+                Ok(job) => self.start_job(Operation::Attributes, Ok(job)),
+                Err(error) => {
+                    form.set_error(error.to_string());
+                    self.dialog_state = state;
+                    self.dialog = Some(Dialog::Attributes(form));
+                }
+            },
             Dialog::Update(_) if key.code == KeyCode::Esc => self.defer_update(),
             Dialog::Update(offer) if key.code == KeyCode::Enter => self.accept_update(offer),
             Dialog::Update(offer) if key.code == KeyCode::F(12) => self.skip_update(&offer),
@@ -1898,6 +1998,7 @@ impl App {
             Dialog::Mask { action, input } if key.code == KeyCode::Enter => {
                 self.apply_mask(action, input);
             }
+            Dialog::LocalCopy(copy) if confirm => self.confirm_local_copy(copy, state),
             Dialog::Transfer {
                 operation: Operation::Move,
                 ref sources,
@@ -1911,23 +2012,8 @@ impl App {
                 sources,
                 destination,
                 draft,
-            } if matches!(key.code, KeyCode::Enter | KeyCode::Char('y' | 'Y')) => {
-                let destination = match draft {
-                    Some(input) if input.is_empty() => {
-                        self.status = i18n::tr("Enter a destination directory.").into();
-                        return;
-                    }
-                    Some(input) => self.panels[self.active].last_local_directory().join(input),
-                    None => destination,
-                };
-                let job = match (operation, archive) {
-                    (Operation::Move, _) => copy::start_move(sources, destination, None),
-                    (_, Some(archive)) => copy::start_prepared(destination, move |cancel| {
-                        archive.stage(&sources, cancel)
-                    }),
-                    _ => copy::start(sources, destination),
-                };
-                self.start_job(operation, job);
+            } if confirm => {
+                self.confirm_transfer(operation, archive, sources, destination, draft);
             }
             Dialog::Trash(sources) if matches!(key.code, KeyCode::Char('y' | 'Y')) => {
                 self.start_job(Operation::Trash, copy::start_trash(sources));
@@ -1962,7 +2048,11 @@ impl App {
             Dialog::Name { action, input } if key.code == KeyCode::Enter => {
                 self.apply_name(action, input);
             }
-            Dialog::Transfer { .. } | Dialog::Trash(_) | Dialog::Delete(_) | Dialog::Zip { .. }
+            Dialog::LocalCopy(_)
+            | Dialog::Transfer { .. }
+            | Dialog::Trash(_)
+            | Dialog::Delete(_)
+            | Dialog::Zip { .. }
                 if matches!(key.code, KeyCode::Char('n' | 'N')) => {}
             other => {
                 self.dialog_state = state;
@@ -2008,6 +2098,7 @@ impl App {
 
     fn apply_name(&mut self, action: NamedAction, input: String) {
         match action {
+            NamedAction::Link(plan) => self.start_job(Operation::Links, plan.start(&input)),
             NamedAction::EditFile(directory) => {
                 if input.is_empty() || input.ends_with('/') {
                     self.status = i18n::tr("enter a file name").into();

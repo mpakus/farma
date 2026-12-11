@@ -12,7 +12,7 @@ use std::time::Duration;
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use tempfile::{NamedTempFile, TempDir, tempdir_in};
 
-use crate::panels::display_path;
+use crate::{masks::Masks, panels::display_path};
 
 #[path = "file_ops.rs"]
 mod file_ops;
@@ -54,6 +54,26 @@ pub(crate) struct Job {
 pub(crate) fn start(sources: Vec<PathBuf>, destination: PathBuf) -> io::Result<Job> {
     start_job("farma-copy", move |worker| {
         worker.copy_selection(&sources, &destination)
+    })
+}
+
+/// Preflight the roots together, then stage and publish each file independently.
+pub(crate) fn start_options(
+    sources: Vec<PathBuf>,
+    destinations: Vec<PathBuf>,
+    newer_only: bool,
+    mask: Masks,
+) -> io::Result<Job> {
+    start_job("farma-copy", move |worker| {
+        worker.newer_only = newer_only;
+        worker.mask = mask;
+        let roots = worker.destination_roots(&sources, &destinations)?;
+        for (root, metadata) in roots {
+            worker.check_cancel()?;
+            check_directory(&root, &metadata)?;
+            worker.copy_into(&sources, &root, &metadata)?;
+        }
+        Ok(())
     })
 }
 
@@ -106,6 +126,23 @@ pub(crate) fn start_prepared(
     })
 }
 
+pub(crate) fn start_entries<T: Send + 'static>(
+    name: &str,
+    entries: Vec<T>,
+    mut apply: impl FnMut(&T) -> io::Result<()> + Send + 'static,
+) -> io::Result<Job> {
+    start_job(name, move |worker| {
+        for entry in &entries {
+            worker.check_cancel()?;
+            match apply(entry) {
+                Ok(()) => worker.report.copied += 1,
+                Err(error) => worker.report.errors.push(error.to_string()),
+            }
+        }
+        Ok(())
+    })
+}
+
 pub(crate) fn start_counted(
     name: &str,
     work: impl FnOnce(&AtomicBool) -> io::Result<usize> + Send + 'static,
@@ -129,6 +166,8 @@ fn start_job(
         send,
         buffer: vec![0; CHUNK_SIZE],
         report: Report::default(),
+        newer_only: false,
+        mask: Masks::default(),
     };
     let thread = thread::Builder::new()
         .name(name.to_owned())
@@ -155,6 +194,8 @@ struct Worker {
     send: SyncSender<Event>,
     buffer: Vec<u8>,
     report: Report,
+    newer_only: bool,
+    mask: Masks,
 }
 
 impl Worker {
@@ -172,6 +213,81 @@ impl Worker {
         Ok(())
     }
 
+    fn destination_roots(
+        &self,
+        sources: &[PathBuf],
+        destinations: &[PathBuf],
+    ) -> io::Result<Vec<(PathBuf, Metadata)>> {
+        use std::collections::HashSet;
+
+        if destinations.is_empty() {
+            return Err(io::Error::other(tr("Enter a destination directory.")));
+        }
+        // Canonicalize the parent, not the source leaf: a symlink is itself a copyable entry.
+        let sources = sources
+            .iter()
+            .map(|path| {
+                self.check_cancel()?;
+                let name = path
+                    .file_name()
+                    .ok_or_else(|| io::Error::other(tr("missing file name")))?;
+                let parent = path.parent().expect("entry has a parent").canonicalize()?;
+                let path = parent.join(name);
+                let directory = fs::symlink_metadata(&path)?.is_dir();
+                Ok((path, directory))
+            })
+            .collect::<io::Result<Vec<_>>>()?;
+        let folders = sources
+            .iter()
+            .filter(|(_, directory)| *directory)
+            .filter_map(|(path, _)| path.file_name())
+            .collect::<HashSet<_>>();
+        let inside_output = |path: &Path, root: &Path| {
+            path.strip_prefix(root)
+                .ok()
+                .and_then(|tail| tail.iter().next())
+                .is_some_and(|first| folders.contains(first))
+        };
+        let mut identities = HashSet::new();
+        let mut roots = Vec::with_capacity(destinations.len());
+        for destination in destinations {
+            self.check_cancel()?;
+            let root = destination.canonicalize().map_err(|e| {
+                io::Error::new(e.kind(), format!("{}: {e}", display_path(destination)))
+            })?;
+            let info = fs::metadata(&root)?;
+            if !info.is_dir() {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotADirectory,
+                    crate::i18n::format(
+                        "Not a destination directory: {0}",
+                        &[&display_path(destination)],
+                    ),
+                ));
+            }
+            if !identities.insert((info.dev(), info.ino())) {
+                return Err(io::Error::other(tr("Duplicate copy destination.")));
+            }
+            for (source, directory) in &sources {
+                if *directory && root.starts_with(source) {
+                    return Err(io::Error::other(tr("cannot copy a directory into itself")));
+                }
+                if source.parent() == Some(&root) {
+                    return Err(io::Error::other(tr(
+                        "source and destination are the same file",
+                    )));
+                }
+                if inside_output(source, &root) {
+                    return Err(io::Error::other(tr(
+                        "A copy target contains a selected source.",
+                    )));
+                }
+            }
+            roots.push((root, info));
+        }
+        Ok(roots)
+    }
+
     fn copy_selection(&mut self, sources: &[PathBuf], destination: &Path) -> io::Result<()> {
         let destination = destination.canonicalize()?;
         let parent = fs::metadata(&destination)?;
@@ -181,10 +297,17 @@ impl Worker {
                 tr("copy destination"),
             ));
         }
+        self.copy_into(sources, &destination, &parent)
+    }
+
+    fn copy_into(
+        &mut self,
+        sources: &[PathBuf],
+        destination: &Path,
+        parent: &Metadata,
+    ) -> io::Result<()> {
         for source in sources {
-            if self.cancelled() {
-                break;
-            }
+            self.check_cancel()?;
             let Some(name) = source.file_name() else {
                 self.report.errors.push(format!(
                     "{}: {}",
@@ -193,7 +316,7 @@ impl Worker {
                 ));
                 continue;
             };
-            self.copy_entry(source, &destination.join(name), &parent, 0);
+            self.copy_entry(source, &destination.join(name), parent, 0);
         }
         Ok(())
     }
@@ -226,6 +349,14 @@ impl Worker {
         let target_dir = target.parent().expect("copy target has a parent");
         check_directory(target_dir, parent)?;
         let original = fs::symlink_metadata(source)?;
+        if !original.is_dir()
+            && !self
+                .mask
+                .matches(source.file_name().expect("copy entry has a name"))
+        {
+            self.report.skipped += 1;
+            return Ok(());
+        }
         let existing = metadata_if_exists(target)?;
         if existing
             .as_ref()
@@ -256,7 +387,14 @@ impl Worker {
             if !existing.is_file() && !existing.is_dir() && !existing.file_type().is_symlink() {
                 return Err(io::Error::other(tr("cannot replace a special file")));
             }
-            if !self.resolve_conflict(target)? {
+            let replace = if self.newer_only {
+                file_type.is_dir()
+                    || (original.mtime(), original.mtime_nsec())
+                        > (existing.mtime(), existing.mtime_nsec())
+            } else {
+                self.resolve_conflict(target)?
+            };
+            if !replace {
                 self.report.skipped += 1;
                 return Ok(());
             }
@@ -376,6 +514,18 @@ impl Worker {
         let scratch = tempdir_in(target.parent().expect("target parent"))?;
         let staged = scratch.path().join("link");
         symlink(link, &staged)?;
+        let times = rustix::fs::Timestamps {
+            last_access: rustix::fs::Timespec {
+                tv_sec: original.atime(),
+                tv_nsec: original.atime_nsec(),
+            },
+            last_modification: rustix::fs::Timespec {
+                tv_sec: original.mtime(),
+                tv_nsec: original.mtime_nsec(),
+            },
+        };
+        rustix::fs::utimensat(CWD, &staged, &times, rustix::fs::AtFlags::SYMLINK_NOFOLLOW)?;
+        check_same_version(original, &fs::symlink_metadata(source)?)?;
         let copied = fs::symlink_metadata(&staged)?;
         self.check_publish(target, parent, existing)?;
         if existing.is_some() {
@@ -493,6 +643,137 @@ mod tests {
     use super::*;
     use tempfile::tempdir;
 
+    fn finish(job: Job) -> Report {
+        let Event::Finished(report) = job.events.recv_timeout(Duration::from_secs(5)).unwrap()
+        else {
+            panic!("unexpected copy conflict");
+        };
+        job.thread.join().unwrap();
+        report
+    }
+
+    fn write_at(path: &Path, contents: &str, nanos: u32) -> io::Result<()> {
+        let mut file = File::create(path)?;
+        file.write_all(contents.as_bytes())?;
+        file.set_modified(std::time::UNIX_EPOCH + Duration::new(1_700_000_000, nanos))
+    }
+
+    #[test]
+    fn copy_newer_compares_each_destination_and_filters_nested_leaves() -> io::Result<()> {
+        let root = tempdir()?;
+        let tree = root.path().join("selection");
+        let first = root.path().join("first");
+        let second = root.path().join("second");
+        for folder in [&tree, &first.join("selection"), &second.join("selection")] {
+            fs::create_dir_all(folder.join("nested"))?;
+        }
+        let relative = Path::new("selection/nested/value.txt");
+        let src = root.path().join(relative);
+        let a = first.join(relative);
+        let b = second.join(relative);
+        write_at(&src, "source", 500_000_000)?;
+        write_at(&a, "older", 100_000_000)?;
+        write_at(&b, "newer", 900_000_000)?;
+        write_at(&tree.join("exclude.txt"), "excluded", 0)?;
+        write_at(&tree.join("nested/ignore.bin"), "excluded", 0)?;
+        let link = tree.join("broken.txt");
+        symlink("missing", &link)?;
+        let run = || {
+            start_options(
+                vec![tree.clone()],
+                vec![first.clone(), second.clone()],
+                true,
+                Masks::parse("*.txt|exclude*".into())?,
+            )
+        };
+        let report = finish(run()?);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_eq!(report.copied, 3);
+        assert_eq!(fs::read_to_string(&a)?, "source");
+        assert_eq!(
+            fs::metadata(&src)?.modified()?,
+            fs::metadata(&a)?.modified()?
+        );
+        assert_eq!(fs::read_to_string(&b)?, "newer");
+        for dest in [first.join("selection"), second.join("selection")] {
+            assert!(!dest.join("exclude.txt").exists());
+            assert!(!dest.join("nested/ignore.bin").exists());
+            let copy_link = dest.join("broken.txt");
+            assert_eq!(fs::read_link(&copy_link)?, Path::new("missing"));
+            assert_eq!(
+                fs::symlink_metadata(copy_link)?.modified()?,
+                fs::symlink_metadata(&link)?.modified()?
+            );
+        }
+        assert_eq!(finish(run()?).copied, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn all_roots_are_validated_before_first_publication() -> io::Result<()> {
+        let root = tempdir()?;
+        let source = root.path().join("source");
+        let first = root.path().join("first");
+        fs::create_dir(&source)?;
+        fs::create_dir(&first)?;
+        let alias = root.path().join("alias");
+        symlink(&first, &alias)?;
+        for invalid in [&alias, &root.path().join("missing"), &source] {
+            let report = finish(start_options(
+                vec![source.clone()],
+                vec![first.clone(), invalid.clone()],
+                true,
+                Masks::default(),
+            )?);
+            assert_eq!(report.copied, 0);
+            assert_eq!(report.errors.len(), 1);
+            assert!(!first.join("source").exists());
+        }
+        // Merging a selected directory into its own ancestor could change a source
+        // that is still needed for a later destination.
+        let nested = first.join("tree/tree");
+        fs::create_dir_all(&nested)?;
+        let report = finish(start_options(
+            vec![nested],
+            vec![first.clone()],
+            true,
+            Masks::default(),
+        )?);
+        assert_eq!(report.copied, 0);
+        assert_eq!(report.errors.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn multi_target_cancellation_preserves_completed_files_and_later_targets() -> io::Result<()> {
+        let root = tempdir()?;
+        let file = root.path().join("file");
+        fs::write(&file, "source")?;
+        let destinations = ["a", "b", "c"].map(|s| root.path().join(s));
+        for dest in &destinations {
+            fs::create_dir(dest)?;
+        }
+        fs::write(destinations[1].join("file"), "original")?;
+        let job = start_options(vec![file], destinations.to_vec(), false, Masks::default())?;
+        let Event::Conflict { target, respond } =
+            job.events.recv_timeout(Duration::from_secs(5)).unwrap()
+        else {
+            panic!("expected second-destination conflict");
+        };
+        assert_eq!(target, destinations[1].canonicalize()?.join("file"));
+        respond.send(Decision::Cancel).unwrap();
+        let report = finish(job);
+        assert!(report.cancelled && report.errors.is_empty());
+        assert_eq!(report.copied, 1);
+        assert_eq!(fs::read_to_string(destinations[0].join("file"))?, "source");
+        assert_eq!(
+            fs::read_to_string(destinations[1].join("file"))?,
+            "original"
+        );
+        assert!(!destinations[2].join("file").exists());
+        Ok(())
+    }
+
     #[test]
     fn cancellation_during_staging_preserves_old_destination() -> io::Result<()> {
         struct CancelAfterChunk {
@@ -519,6 +800,8 @@ mod tests {
             send,
             buffer: vec![0; CHUNK_SIZE],
             report: Report::default(),
+            newer_only: false,
+            mask: Masks::default(),
         };
         let mut input = CancelAfterChunk {
             bytes: Arc::clone(&worker.bytes),

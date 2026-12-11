@@ -93,6 +93,11 @@ impl State {
         false
     }
 
+    pub(crate) fn focus_field(&mut self) {
+        self.focus = Some(0);
+        self.cursor = None;
+    }
+
     fn at(&self, value: &str) -> usize {
         self.cursor.unwrap_or(value.len()).min(value.len())
     }
@@ -338,6 +343,24 @@ impl crate::Dialog {
         use crate::zip_write::Change;
         use crate::{Dialog, Operation};
         let (buttons, field, initial): (&'static [Button], _, _) = match self {
+            Dialog::LocalCopy(copy) => return copy.controls(),
+            Dialog::Attributes(_) => (
+                &[
+                    ("Apply", KeyCode::Enter),
+                    ("Next field", KeyCode::F(6)),
+                    CANCEL,
+                ],
+                true,
+                0,
+            ),
+            Dialog::Name {
+                action: crate::NamedAction::Link(_),
+                ..
+            } => (
+                &[("OK", KeyCode::Enter), ("F6 Type", KeyCode::F(6)), CANCEL],
+                true,
+                0,
+            ),
             Dialog::Update(_) => (
                 &[
                     ("Update now", KeyCode::Enter),
@@ -411,6 +434,8 @@ impl crate::Dialog {
 
     pub(crate) fn field(&self) -> Option<&str> {
         match self {
+            Self::Attributes(form) => Some(form.input()),
+            Self::LocalCopy(copy) => copy.field(),
             Self::Name { input, .. }
             | Self::Mask { input, .. }
             | Self::CommandParameter { input, .. } => Some(input),
@@ -423,10 +448,18 @@ impl crate::Dialog {
 
     pub(crate) fn edit(&mut self, state: &mut State, key: KeyEvent) {
         match self {
+            Self::Attributes(form)
+                if key.code == KeyCode::Char('u') && key.modifiers == KeyModifiers::CONTROL =>
+            {
+                form.input_mut().clear();
+                state.cursor = None;
+            }
+            Self::Attributes(form) => state.edit(form.input_mut(), key, 64),
+            Self::LocalCopy(copy) => copy.edit(state, key),
             Self::Mask { input, .. }
             | Self::CommandParameter { input, .. }
             | Self::Name {
-                action: crate::NamedAction::CopyCursor(_),
+                action: crate::NamedAction::CopyCursor(_) | crate::NamedAction::Link(_),
                 input,
             } if key.code == KeyCode::Char('u') && key.modifiers == KeyModifiers::CONTROL => {
                 input.clear();
@@ -451,6 +484,8 @@ impl crate::Dialog {
         let controls = self.controls();
         if controls.field && state.focus(controls) == 0 {
             match self {
+                Self::Attributes(form) => state.insert(form.input_mut(), text, 64),
+                Self::LocalCopy(copy) => copy.paste(state, text),
                 Self::Mask { input, .. } | Self::CommandParameter { input, .. } => {
                     state.insert(input, text, 4096);
                 }
@@ -471,6 +506,8 @@ impl crate::Dialog {
         use crate::zip_write::Change;
         use crate::{Dialog, NamedAction, Operation, display_path};
         let (title, body, field, warning) = match self {
+            Dialog::Attributes(form) => (i18n::tr("File attributes"), form.body(), Some(form.input()), false),
+            Dialog::LocalCopy(copy) => (i18n::tr("Copy selection"), copy.description(), copy.field(), false),
             Dialog::CommandParameter {title,input,..} => (i18n::tr("Command parameter"), title.clone(), Some(input.as_str()), false),
             Dialog::Update(offer) => (i18n::tr("Farma update"), offer.description(), None, false),
             Dialog::Compare => (
@@ -514,6 +551,7 @@ impl crate::Dialog {
             }
             Dialog::Name { action, input } => (
                 match action {
+                    NamedAction::Link(_) => i18n::tr("Create links"),
                     NamedAction::EditFile(_) => i18n::tr("Open or create file"),
                     NamedAction::CopyCursor(_) => i18n::tr("Copy current item"),
                     NamedAction::Rename { .. } => i18n::tr("Rename selection"),
@@ -524,6 +562,7 @@ impl crate::Dialog {
                 match action {
                     NamedAction::CreateArchive { format, .. } =>
                         i18n::format("New name · {0}", &[&format.label()]),
+                    NamedAction::Link(plan) => plan.body(),
                     NamedAction::CopyCursor(source) => i18n::format("Copy {0} to", &[&display_path(source)]),
                     NamedAction::Shortcut(_) => i18n::tr("Enter an absolute folder path").to_owned(),
                     _ => i18n::tr("New name").to_owned(),

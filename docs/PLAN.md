@@ -1,6 +1,6 @@
 # Farma feature plan
 
-At v0.24.0, items 1 and 3–28 have shipped. Items 29–30 are planned. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including additional panel modes, command customization, macros and virtual panels. [Compatibility audit](far-parity.md)
+At v0.25.0, items 1 and 3–29 have shipped. Item 30 is planned. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including additional panel modes, command customization, macros and virtual panels. [Compatibility audit](far-parity.md)
 
 | Order | Feature | First complete workflow | Effort | Status in v0.7.0 |
 | --- | --- | --- | --- | --- |
@@ -91,7 +91,7 @@ The terminal suite uses a disposable profile, release feed and installation pref
 | 26 | Advanced Alt+F7 search | Search a folder tree, the current folder or selected folders. Include matching folders and archive members, choose a text encoding, match whole words or search for hex bytes. [Terminal tests](../tests/pty_advanced_search.py) | Done in v0.22.0 |
 | 27 | Command line, user menu and associations | Insert panel paths or marked names, complete a shell word, and run per-mask open/view/edit commands. F2 and associations share file substitutions and cancellable prompts. [Terminal tests](../tests/pty_commands.py) | Done in v0.23.0 |
 | 28 | Advanced viewing and editing | F3 wraps text, stores numbered bookmarks, searches hex bytes and hands a local file to the editor at the current position. F4 adds go-to-line, regex/replace-all, column blocks, Shift+F4 creation and selectable save line endings. [Terminal tests](../tests/pty_advanced_documents.py) | Done in v0.24.0 |
-| 29 | File operations and metadata | Copy only newer files from a filtered selection, support multiple destinations, create links, and edit permissions and timestamps. | Planned |
+| 29 | File operations and metadata | Copy missing or newer files from a filtered selection to one or more local directories. Create symbolic or hard links and edit Unix mode, modification time and access time. [Copy](../tests/pty_advanced_copy.py) · [Links](../tests/pty_links.py) · [Attributes](../tests/pty_attributes.py) | Done in v0.25.0 |
 | 30 | Plugin-provided panels | An independently installed provider lists entries, navigates and reads files, and advertises optional writes. Use a temporary search-results panel as the first provider. | Planned |
 
 [Item 21 keyboard and archive tests](../tests/pty_cursor_ops.py) · [Trash recovery](../tests/pty_file_ops.py) · [Comparison and cancellation](../tests/pty_compare_plugins.py)

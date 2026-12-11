@@ -90,6 +90,8 @@ const PANELS: &[Action] = &[
     ("copy", "Copy", &["F5"]),
     ("copy_cursor", "Copy current item", &["Shift+F5"]),
     ("move", "Move", &["F6"]),
+    ("create_links", "Create links", &["Alt+F6"]),
+    ("attributes", "File attributes", &["Ctrl+A"]),
     ("rename", "Rename", &["Shift+F6"]),
     ("mkdir", "Mkdir", &["F7"]),
     ("delete", "Delete selection", &["F8", "Delete"]),

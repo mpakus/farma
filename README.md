@@ -2,7 +2,7 @@
 
 Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
-In **v0.24.0**, wrap long lines, bookmark positions and search for hex bytes in F3. Press **F6** to edit a local file at the same position. F4 adds regular-expression search, replace-all, rectangular blocks and line-ending conversion. [Viewer and editor controls](#advanced-viewing-and-editing)
+In **v0.25.0**, F5 can copy missing or newer files to several folders in one operation. **Alt+F6** creates hard or symbolic links, and **Ctrl+A** edits Unix permissions and timestamps. [File operations and attributes](#file-operations-and-attributes)
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.24.0
+## Download prebuilt binaries · v0.25.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.24.0/farma-0.24.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.24.0/farma-0.24.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.24.0/farma-0.24.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.24.0/farma-0.24.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.24.0/farma-0.24.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.24.0/farma-0.24.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.24.0/farma-0.24.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.24.0/farma-0.24.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.25.0/farma-0.25.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.25.0/farma-0.25.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.25.0/farma-0.25.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.25.0/farma-0.25.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.25.0/farma-0.25.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.25.0/farma-0.25.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.25.0/farma-0.25.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.25.0/farma-0.25.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.24.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.24.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.25.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.25.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -198,6 +198,18 @@ In an F5 or F6 dialog, Shift+Tab from the default button to edit the destination
 ![Command history open over the panels](docs/screenshots/command-history.png)
 
 [Interface reference and port coverage](docs/classic-ui.md)
+
+### File operations and attributes
+
+| Task | How to do it |
+| --- | --- |
+| Copy newer files | Mark entries and press **F5** between local panels. **F6** in the copy dialog enables *only newer*. Missing files are copied. An existing file is replaced only when the source modification time is strictly later. Equal or older files are skipped. |
+| Filter what gets copied | **F7** in the copy dialog switches between the destination and the filename mask. The mask starts with the active panel filter. For example, `*.rs;*.toml\|generated*` includes Rust and TOML files and excludes names beginning with `generated`. The mask also applies to files inside selected directories. |
+| Copy to several directories | Press **F8** in the copy dialog, then **Ctrl+U** to clear the field. Enter existing destinations separated by commas or semicolons, for example `../backup;"/Volumes/Work, East"`. Double a literal quote inside a quoted path. Relative paths start at the active panel. **Esc** cancels the dialog or stops a running job. Completed copies remain on disk. |
+| Create links | **Alt+F6** defaults to hard links for regular files and symbolic links when the selection includes a directory or symlink. **F6** switches the link type. Leave the destination blank to use the opposite local panel. For one entry you can supply a new link name relative to that folder. Multiple entries need an existing directory. Existing names are preserved. Hard links require the same filesystem. |
+| Edit attributes | **Ctrl+A** in the panels opens Unix attributes for the marks or the cursor entry. **F6** cycles through octal permissions, modification time and access time. Three octal digits preserve special mode bits. Four set the full mode. Enter times in UTC as `YYYY-MM-DD HH:MM:SS`. Blank fields retain their values. **Enter** applies the changes and **Esc** cancels. |
+
+The link and attribute actions are also in **F9 → Files**. Permissions and times apply directly to the selected files and directories. Directory contents and symlink targets are left untouched. Archive F5 operations continue to use the archive extraction or ZIP update dialog. [Copy tests](tests/pty_advanced_copy.py) · [Link tests](tests/pty_links.py) · [Attribute tests](tests/pty_attributes.py)
 
 ### Command customization
 

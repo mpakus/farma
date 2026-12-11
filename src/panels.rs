@@ -529,6 +529,11 @@ impl Panel {
         })
     }
 
+    pub(crate) fn listed_sources(&self) -> impl Iterator<Item = (PathBuf, u64)> {
+        self.selected_entries(TargetScope::Selection)
+            .map(|entry| (self.path.join(&entry.name), entry.inode))
+    }
+
     pub(crate) fn sources(&self) -> Vec<PathBuf> {
         self.sources_for(TargetScope::Selection)
     }
