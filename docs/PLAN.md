@@ -1,6 +1,6 @@
 # Farma feature plan
 
-At v0.16.0, items 1 and 3–20 have shipped. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including additional panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
+At v0.17.0, items 1 and 3–21 have shipped. Items 22–30 are planned. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including additional panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
 
 | Order | Feature | First complete workflow | Effort | Status in v0.7.0 |
 | --- | --- | --- | --- | --- |
@@ -10,7 +10,7 @@ At v0.16.0, items 1 and 3–20 have shipped. Item 2, preview diagnostics, is par
 | 4 | Search inside the F3 viewer | Find text in a multi-gigabyte log, step through matches in either direction and jump to a byte offset with bounded memory use. | Medium | Done |
 | 5 | Video previews and playback | Inspect frames from the beginning, middle and end, step through a clip or open it in the preferred player. Preview large local videos without copying the entire file to scratch space. | Medium | Done · start, midpoint, end, frame stepping and external playback. |
 | 6 | Sharper image previews | Add WebP and GIF, zoom and fit-to-panel. Display pixels in graphics-capable terminals and retain character-cell previews over SSH and in other terminals. | Medium | Done · WebP/GIF first frame, zoom, fit, native pixels and cell fallback. |
-| 7 | Move to Trash | Recover deleted local files through macOS or Linux Trash. Offer permanent deletion explicitly and indicate when a filesystem cannot use Trash. | Medium | Done · F8 moves local selections to system Trash. Shift+F8 confirms permanent deletion. |
+| 7 | Move to Trash | Recover deleted local files through macOS or Linux Trash. Offer permanent deletion explicitly and indicate when a filesystem cannot use Trash. | Medium | Done · F8 moves local selections to system Trash. Shift+Delete confirms permanent deletion in v0.17.0. |
 | 8 | Move folders across drives | Use F6 to move a directory across filesystems. Verify copied entries before removing their sources and report what remains after cancellation or a full disk. | Large | Done · staged and verified folder moves, collision handling and source-retention reports. |
 | 9 | Compare the two panels | Mark one-sided files and differences in size or modification time, optionally compare contents, then review and copy selected differences with F5. | Medium | Done · Ctrl+Alt+D compares visible entries in local and archive panels. Esc preserves the previous marks. |
 | 10 | F11 plugin menu and discovery | List installed plugins, supported file types and startup errors. Exercise discovery with an independently installed preview plugin. | Large | Done · F11 discovers preview providers, lists configured editor services and shows errors. F5 reloads the registry. |
@@ -35,7 +35,7 @@ The terminal regression covers viewing and converting encoded files through the 
 
 | Order | Feature | Shipped behavior |
 | --- | --- | --- |
-| 15 | Create ZIP, TGZ or RAR archives | Shift+F5 packs marked files and directory trees, or the cursor item, into the opposite local folder. F6 selects the writer. ZIP and TGZ are built in. RAR uses the installed `rar` command. Esc cancels the job and existing destinations are preserved. |
+| 15 | Create ZIP, TGZ or RAR archives | Shift+F1 (Shift+F5 before v0.17.0) packs marked files and directory trees, or the cursor item, into the opposite local folder. F6 selects the writer. ZIP and TGZ are built in. RAR uses the installed `rar` command. Esc cancels the job and existing destinations are preserved. |
 
 The terminal suite checks member names and bytes with Python’s ZIP and TAR readers and, when given `--rar-dir`, libarchive’s `bsdtar`. It also checks cancellation, destination collisions, missing or failed RAR helpers and the format selector in Japanese. [Archive tests](../tests/pty_pack.py) · [Writer decision](plugins.md#archive-creation)
 
@@ -79,6 +79,23 @@ The parity audit prioritizes daily navigation. Fast find uses the existing listi
 
 The terminal suite uses a disposable profile, release feed and installation prefixes. It checks all three decisions, a new release after a skip, disabled checks, cancellation, download and integrity failures, and package-manager routing on macOS and Linux. [Terminal tests](../tests/pty_updates.py) · [Installation guide](install.md#updates-from-inside-farma)
 
+## Far Manager compatibility milestones
+
+| Order | Feature | First complete workflow | Status |
+| --- | --- | --- | --- |
+| 21 | Far-compatible copy, delete and comparison | Mark A and B, leave the cursor on C. Shift+F5 copies C under a new name, Shift+F8 deletes C according to the Trash setting, and Shift+Delete permanently deletes A and B after confirmation. Metadata comparison marks the newer side, both files on an equal-time size mismatch, and skips directories. | Done in v0.17.0 |
+| 22 | Left and right location menus | Alt+F1 and Alt+F2 list mounted volumes and open the chosen location in the corresponding panel. | Planned |
+| 23 | Selection, masks and sorting | Deselect by mask, invert and restore selections, use include/exclude masks, and sort by extension. Share mask rules across panel operations. | Planned |
+| 24 | Folder totals, Info and Tree panels | Ctrl+Q counts folder contents with cancellation. Ctrl+L shows filesystem information and Ctrl+T navigates a directory tree. | Planned |
+| 25 | Open documents and histories | Use F12 to leave and return to an unsaved document with its position and selection intact. Persist Alt+F8 command history and add Alt+F11 document history. Migrate the editor’s F12 Save As alias. | Planned |
+| 26 | Advanced Alt+F7 search | Search folders and archive members, choose scope and encoding, and find whole words and hex patterns. | Planned |
+| 27 | Command line, user menu and associations | Insert panel paths or marked names into a command, complete it, configure per-mask open/view/edit actions, and use prompts and substitutions in the F2 menu. | Planned |
+| 28 | Advanced viewing and editing | Add F3 wrap, bookmarks, hex search and position-preserving handoff to F4. Add go-to-line, regex/replace-all, column blocks, Shift+F4 create and selectable save line endings. | Planned |
+| 29 | File operations and metadata | Copy only newer files from a filtered selection, support multiple destinations, create links, and edit permissions and timestamps. | Planned |
+| 30 | Plugin-provided panels | An independently installed provider lists entries, navigates and reads files, and advertises optional writes. Use a temporary search-results panel as the first provider. | Planned |
+
+[Item 21 keyboard and archive tests](../tests/pty_cursor_ops.py) · [Trash recovery](../tests/pty_file_ops.py) · [Comparison and cancellation](../tests/pty_compare_plugins.py)
+
 ## Verification
 
 The post-v0.10.0 maintenance audit records fixes and tests for stale deletion confirmations, ZIP timestamps and FFmpeg last-frame previews. [Maintenance checks](far-parity.md#maintenance-checks-after-v0100)
@@ -89,4 +106,4 @@ Alt+F7 met the 50 ms navigation target during a 10,000-file search on macOS and 
 
 The media tests check WebP/GIF decoding, pixel uploads and cleanup, zoom, color changes while seeking, and the path passed to an external player. A 512 MiB test video verifies that the helpers read the original file. [Media terminal tests](../tests/pty_media.py)
 
-File-operation tests exercise F8 recovery, Shift+F8 permanent deletion, collisions and cancellation during a cross-drive folder move. Release checks also filled a disposable APFS volume on macOS and a size-limited tmpfs on Linux. Both retained the source file with its original SHA-256 and removed the staged copy. Cancelling an APFS move immediately after publication left all 1,280 destination files byte-identical and reported the originals that remained. [File-operation terminal tests](../tests/pty_file_ops.py)
+File-operation tests exercise F8 recovery, confirmed permanent deletion, collisions and cancellation during a cross-drive folder move. Release checks also filled a disposable APFS volume on macOS and a size-limited tmpfs on Linux. Both retained the source file with its original SHA-256 and removed the staged copy. Cancelling an APFS move immediately after publication left all 1,280 destination files byte-identical and reported the originals that remained. [File-operation terminal tests](../tests/pty_file_ops.py)

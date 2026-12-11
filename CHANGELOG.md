@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.17.0 · 2026-12-11
+
+- Shift+F5 copies the cursor item. Local copies accept a new filename or a destination directory, and archive transfers use just the cursor entry.
+- Shift+F8 deletes the cursor item. F8 and Delete act on the selection. Trash defaults on for local files and follows `use_trash`. Shift+Delete permanently deletes the selection after confirmation. Archive creation moves to Shift+F1.
+- Size-and-time comparison marks the newer side, both files when equal timestamps have different sizes, and single-sided files. Directory entries are excluded. Contents retains symmetric byte comparison.
+- Restore the video file descriptor passed to FFmpeg and ffprobe for Quick View.
+
 ## v0.16.0 · 2026-12-11
 
 - Added manual and optional daily stable-release checks in Options. Choose Update now, Later or Skip this version. Homebrew upgrades use the tap. Standalone upgrades verify and atomically publish the complete package, retaining the previous copy.

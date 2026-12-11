@@ -9,7 +9,7 @@ import re
 import tempfile
 import zipfile
 
-from pty_smoke import DOWN, F5, HOME, INSERT, confirm_copy, launch
+from pty_smoke import DOWN, F5, HOME, INSERT, confirm_copy, launch, release_series
 
 
 ENTER, ESC, TAB = b"\r", b"\x1b", b"\t"
@@ -67,7 +67,8 @@ def compare_and_copy(binary, root, contents):
         term.wait_for("1 selected")
         compare_dialog(term, shortcut=contents)
         term.send(b"c" if contents else ENTER)
-        term.wait_for("Compare finished · 3 left marked · 3 right marked")
+        left_count = 3 if contents or release_series(binary) < (0, 17) else 2
+        term.wait_for(f"Compare finished · {left_count} left marked · 3 right marked")
         if not contents:
             term.send(TAB)
         confirm_copy(term)

@@ -5,6 +5,7 @@ use crate::i18n::tr;
 use rustix::fs::{
     AtFlags, FileType, Mode as FileMode, OFlags, Stat, fstat, open, openat, readlinkat, statat,
 };
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -133,20 +134,98 @@ fn changed(path: &Path) -> io::Error {
 fn compare(views: &[View; 2], mode: Mode, cancel: &AtomicBool) -> io::Result<[Marks; 2]> {
     let left = Side::scan(&views[0], cancel)?;
     let right = Side::scan(&views[1], cancel)?;
+    let marks = match mode {
+        Mode::Metadata => metadata_marks(&left, &right, cancel)?,
+        Mode::Contents => content_marks(&left, &right, cancel)?,
+    };
+    left.validate(cancel)?;
+    right.validate(cancel)?;
+    Ok(marks)
+}
+
+// Prefer exact Unix names. Pair a case-only difference only when unambiguous on both sides.
+fn metadata_marks(
+    left: &Side<'_>,
+    right: &Side<'_>,
+    cancel: &AtomicBool,
+) -> io::Result<[Marks; 2]> {
+    let mut marks = [Marks::new(), Marks::new()];
+    let mut unmatched = [HashMap::new(), HashMap::new()];
+    for (index, (side, other)) in [(left, right), (right, left)].into_iter().enumerate() {
+        for (&name, item) in &side.items {
+            check_cancel(cancel)?;
+            if item.kind == EntryKind::Directory {
+                continue;
+            }
+            marks[index].insert(name.to_owned(), item.inode);
+            if other
+                .items
+                .get(name)
+                .is_some_and(|it| it.kind != EntryKind::Directory)
+            {
+                continue;
+            }
+            let folded = name
+                .to_str()
+                .map_or_else(|| name.to_ascii_lowercase(), |s| s.to_lowercase().into());
+            unmatched[index]
+                .entry(folded)
+                .and_modify(|unique| *unique = None)
+                .or_insert(Some(name));
+        }
+    }
+    let mut pair = |a: &OsStr, b: &OsStr| -> io::Result<()> {
+        let x = &left.items[a];
+        let y = &right.items[b];
+        let order = x
+            .time
+            .zip(y.time)
+            .and_then(|(x, y)| x.compare(y))
+            .ok_or_else(|| io::Error::other(tr("modification time unavailable; use Contents")))?;
+        if order == Ordering::Equal && x.size != y.size {
+            return Ok(());
+        }
+        if order != Ordering::Greater {
+            marks[0].remove(a);
+        }
+        if order != Ordering::Less {
+            marks[1].remove(b);
+        }
+        Ok(())
+    };
+    for (&name, item) in &left.items {
+        check_cancel(cancel)?;
+        if item.kind != EntryKind::Directory
+            && right
+                .items
+                .get(name)
+                .is_some_and(|it| it.kind != EntryKind::Directory)
+        {
+            pair(name, name)?;
+        }
+    }
+    for (folded, a) in &unmatched[0] {
+        check_cancel(cancel)?;
+        if let (Some(a), Some(Some(b))) = (a, unmatched[1].get(folded)) {
+            pair(a, b)?;
+        }
+    }
+    Ok(marks)
+}
+
+fn content_marks(left: &Side<'_>, right: &Side<'_>, cancel: &AtomicBool) -> io::Result<[Marks; 2]> {
     let mut marks = [Marks::new(), Marks::new()];
     // One buffer pair and at most one open input per side, independent of file length.
     let mut buffer = vec![0; 2 * 64 * 1024];
     for (&name, a) in &left.items {
         check_cancel(cancel)?;
         if let Some(b) = right.items.get(name) {
-            if equivalent((&left, a), (&right, b), name, mode, &mut buffer, cancel).map_err(
-                |error| {
-                    io::Error::new(
-                        error.kind(),
-                        format!("{}: {error}", display_path(Path::new(name))),
-                    )
-                },
-            )? {
+            if equivalent((left, a), (right, b), name, &mut buffer, cancel).map_err(|error| {
+                io::Error::new(
+                    error.kind(),
+                    format!("{}: {error}", display_path(Path::new(name))),
+                )
+            })? {
                 continue;
             }
             marks[1].insert(name.to_owned(), b.inode);
@@ -159,8 +238,6 @@ fn compare(views: &[View; 2], mode: Mode, cancel: &AtomicBool) -> io::Result<[Ma
             marks[1].insert(name.to_owned(), b.inode);
         }
     }
-    left.validate(cancel)?;
-    right.validate(cancel)?;
     Ok(marks)
 }
 
@@ -311,7 +388,6 @@ fn equivalent(
     (left, left_item): (&Side<'_>, &Item),
     (right, right_item): (&Side<'_>, &Item),
     name: &OsStr,
-    mode: Mode,
     buffer: &mut [u8],
     cancel: &AtomicBool,
 ) -> io::Result<bool> {
@@ -340,12 +416,6 @@ fn equivalent(
             )
         }
         EntryKind::File if left_item.size != right_item.size => Ok(false),
-        EntryKind::File if mode == Mode::Metadata => match (left_item.time, right_item.time) {
-            (Some(x), Some(y)) => Ok(x.matches(y)),
-            _ => Err(io::Error::other(tr(
-                "modification time unavailable; use Contents",
-            ))),
-        },
         EntryKind::File => {
             if let (Some(x), Some(y)) = (left_item.stat.as_ref(), right_item.stat.as_ref())
                 && same_version(x, y)
@@ -386,15 +456,23 @@ impl From<MemberTime> for Time {
 }
 
 impl Time {
-    fn matches(self, other: Self) -> bool {
+    fn compare(self, other: Self) -> Option<Ordering> {
         match (self, other) {
-            (Self::Unix(x, nx), Self::Unix(y, ny)) => {
-                x == y && nx.zip(ny).is_none_or(|(a, b)| a == b)
+            (Self::Unix(x, nx), Self::Unix(y, ny)) => Some(
+                x.cmp(&y)
+                    .then_with(|| nx.zip(ny).map_or(Ordering::Equal, |(a, b)| a.cmp(&b))),
+            ),
+            (Self::Dos(a, b), Self::Dos(c, d)) => Some((a, b).cmp(&(c, d))),
+            (Self::Unix(s, _), Self::Dos(d, t)) => {
+                // Dates outside the DOS range still have a known order.
+                let year = crate::classic::local_calendar(s.try_into().ok()?)?.tm_year + 1900;
+                match year {
+                    ..1980 => Some(Ordering::Less),
+                    2108.. => Some(Ordering::Greater),
+                    _ => Some(local_dos(s)?.cmp(&(d, t))),
+                }
             }
-            (Self::Dos(a, b), Self::Dos(c, d)) => (a, b) == (c, d),
-            (Self::Unix(s, _), Self::Dos(d, t)) | (Self::Dos(d, t), Self::Unix(s, _)) => {
-                local_dos(s) == Some((d, t))
-            }
+            (a @ Self::Dos(..), b @ Self::Unix(..)) => b.compare(a).map(Ordering::reverse),
         }
     }
 }
@@ -455,14 +533,14 @@ mod tests {
         symlink("../B", r.join("different.link"))?;
         let mut p = [Panel::new(l.to_owned())?, Panel::new(r.to_owned())?];
         p[0].mark_mask("equal");
-        assert_eq!(run(&mut p, Mode::Metadata)?, [4, 4]);
-        for side in &p {
-            assert!(
-                ["type", "different.link", "timestamp"]
-                    .iter()
-                    .all(|n| side.marks.contains_key(OsStr::new(n)))
-            );
-            assert!(!side.marks.contains_key(OsStr::new("equal")));
+        run(&mut p, Mode::Metadata)?;
+        for (index, side) in p.iter().enumerate() {
+            for name in ["equal", "onlydir", "sub", "bytes"] {
+                assert!(!side.marks.contains_key(OsStr::new(name)));
+            }
+            assert_eq!(side.marks.contains_key(OsStr::new("type")), index == 0);
+            assert_eq!(side.marks.contains_key(OsStr::new("timestamp")), index == 1);
+            assert_eq!(side.marks.contains_key(OsStr::new("onlyfile")), index == 1);
         }
         assert_eq!(run(&mut p, Mode::Contents)?, [4, 4]);
         for side in &p {
@@ -475,6 +553,30 @@ mod tests {
         p[1].set_filter("*.txt".into())?;
         // Directories remain visible through a filename filter.
         assert_eq!(run(&mut p, Mode::Contents)?, [1, 1]);
+        Ok(())
+    }
+
+    #[test]
+    fn metadata_pairs_case_variants_and_marks_by_timestamp_before_size() -> io::Result<()> {
+        let dirs = [tempfile::tempdir()?, tempfile::tempdir()?];
+        let l = dirs[0].path();
+        let r = dirs[1].path();
+        fixture(l, "Résumé", b"left", 20)?;
+        fixture(r, "résumé", b"right", 15)?;
+        fixture(l, "size", b"abc", 10)?;
+        fixture(r, "size", b"x", 10)?;
+        fixture(l, "older", b"abc", 10)?;
+        fixture(r, "older", b"abc", 11)?;
+        fs::create_dir(r.join("right-dir"))?;
+        let mut panels = [Panel::new(l.to_owned())?, Panel::new(r.to_owned())?];
+        assert_eq!(run(&mut panels, Mode::Metadata)?, [2, 2]);
+        for (index, names) in [["Résumé", "size"], ["size", "older"]].iter().enumerate() {
+            assert!(
+                names
+                    .iter()
+                    .all(|name| panels[index].marks.contains_key(OsStr::new(name)))
+            );
+        }
         Ok(())
     }
 
@@ -528,10 +630,22 @@ mod tests {
     fn compares_at_the_precision_available_in_each_source() {
         let t = 1_700_000_000;
         let (date, time) = local_dos(t).unwrap();
-        assert!(Time::Dos(date, time).matches(Time::Unix(t + 1, Some(100))));
-        assert!(!Time::Dos(date, time).matches(Time::Unix(t + 2, None)));
-        assert!(Time::Unix(t, None).matches(Time::Unix(t, Some(999))));
-        assert!(!Time::Unix(t, Some(0)).matches(Time::Unix(t, Some(1))));
+        assert_eq!(
+            Time::Dos(date, time).compare(Time::Unix(t + 1, Some(100))),
+            Some(Ordering::Equal)
+        );
+        assert_ne!(
+            Time::Dos(date, time).compare(Time::Unix(t + 2, None)),
+            Some(Ordering::Equal)
+        );
+        assert_eq!(
+            Time::Unix(t, None).compare(Time::Unix(t, Some(999))),
+            Some(Ordering::Equal)
+        );
+        assert_ne!(
+            Time::Unix(t, Some(0)).compare(Time::Unix(t, Some(1))),
+            Some(Ordering::Equal)
+        );
     }
 
     #[cfg(target_os = "linux")]

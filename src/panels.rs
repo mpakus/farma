@@ -48,6 +48,12 @@ pub(crate) enum FindFrom {
     Previous,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum TargetScope {
+    Cursor,
+    Selection,
+}
+
 pub(crate) struct Panel {
     path: PathBuf,
     mount: Option<Mount>,
@@ -464,27 +470,35 @@ impl Panel {
         self.marks.get(&entry.name) == Some(&entry.inode)
     }
 
-    fn selected_entries(&self) -> impl Iterator<Item = &Entry> {
-        let entries = if self.marks.is_empty() {
+    fn selected_entries(&self, scope: TargetScope) -> impl Iterator<Item = &Entry> {
+        let current = matches!(scope, TargetScope::Cursor) || self.marks.is_empty();
+        let entries = if current {
             self.entries
                 .get(self.cursor..=self.cursor)
                 .unwrap_or_default()
         } else {
             &self.entries
         };
-        entries.iter().filter(|entry| {
-            entry.kind != EntryKind::Parent && (self.marks.is_empty() || self.is_marked(entry))
+        entries.iter().filter(move |entry| {
+            entry.kind != EntryKind::Parent && (current || self.is_marked(entry))
         })
     }
 
     pub(crate) fn sources(&self) -> Vec<PathBuf> {
-        self.selected_entries()
+        self.sources_for(TargetScope::Selection)
+    }
+
+    pub(crate) fn sources_for(&self, scope: TargetScope) -> Vec<PathBuf> {
+        self.selected_entries(scope)
             .map(|entry| self.path.join(&entry.name))
             .collect()
     }
 
-    pub(crate) fn removal_targets(&self) -> io::Result<Vec<crate::copy::RemovalTarget>> {
-        self.selected_entries()
+    pub(crate) fn removal_targets(
+        &self,
+        scope: TargetScope,
+    ) -> io::Result<Vec<crate::copy::RemovalTarget>> {
+        self.selected_entries(scope)
             .map(|entry| {
                 crate::copy::RemovalTarget::capture(self.path.join(&entry.name), entry.inode)
             })

@@ -161,7 +161,10 @@ pub(super) fn run(
         Some(executable) => Command::new(executable),
         None => Command::new(default),
     };
-    command.current_dir(scratch.path()).env("LC_ALL", "C");
+    command
+        .stdin(Stdio::null())
+        .current_dir(scratch.path())
+        .env("LC_ALL", "C");
     let (status, output) = command_output(args(&mut command), default, limit, budget)?;
     if status.success() {
         Ok(output)
@@ -182,7 +185,6 @@ pub(super) fn command_output(
     budget.check()?;
     command
         .process_group(0)
-        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     constrain(command);

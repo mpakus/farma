@@ -33,6 +33,8 @@ def files(binary, root):
 
     version = subprocess.check_output([binary, "--version"], text=True).split()[1]
     permanent_delete = b"\x1b[19;2~" if tuple(map(int, version.split(".")[:2])) >= (0, 6) else F8
+    if tuple(map(int, version.split(".")[:2])) >= (0, 17):
+        permanent_delete = b"\x1b[3;2~"
     with launch(binary, left, right) as term:
         term.wait_for("note.txt")
         term.send(HOME + DOWN + F3)

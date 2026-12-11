@@ -41,6 +41,7 @@ struct Repo<'a> {
 impl Repo<'_> {
     fn output(&self, args: &[&str], allow_one: bool) -> io::Result<Option<Vec<u8>>> {
         let mut cmd = Command::new("git");
+        cmd.stdin(std::process::Stdio::null());
         // Keep discovery in the selected repository. Disable paging, optional writes,
         // network-backed lazy fetches and configured signature verification programs.
         for (key, _) in std::env::vars_os() {

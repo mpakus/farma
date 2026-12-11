@@ -12,11 +12,12 @@ import time
 from urllib.parse import unquote
 
 from pty_milestone2 import ENTER, ESC, F6, F8
-from pty_smoke import DOWN, END, HOME, INSERT, launch
+from pty_smoke import DOWN, END, HOME, INSERT, launch, release_series
 
 
 F10 = b"\x1b[21~"
-SHIFT_F8 = b"\x1b[19;2~"
+def permanent_key(binary):
+    return b"\x1b[3;2~" if release_series(binary) >= (0, 17) else b"\x1b[19;2~"
 
 
 @contextmanager
@@ -44,7 +45,7 @@ def replaced_during_confirmation(binary, root):
     left.mkdir()
     path = left / "station.txt"
     for key, title, summary in [
-        (SHIFT_F8, "Permanently delete", "Delete finished · 0 deleted"),
+        (permanent_key(binary), "Permanently delete", "Delete finished · 0 deleted"),
         (F8, "Move to Trash", "Trash finished · 0 trashed"),
     ]:
         path.write_bytes(b"selected")
@@ -101,6 +102,19 @@ def trash_and_delete(binary, root, other):
             term.send(ENTER)
             term.wait_panels(absent="Move to Trash")
             assert source.is_file() and link.is_symlink() and keep.is_file()
+            if release_series(binary) >= (0, 17):
+                term.send(b"\x1b[19;2~")
+                term.wait_for("Move to Trash")
+                term.send(b"y")
+                term.wait_for("Trash finished · 1 trashed · 0 skipped · 0 errors")
+                recovered = trashed_files / keep.name
+                try:
+                    assert recovered.read_bytes() == b"unmarked symlink target\n"
+                    assert source.exists() and link.is_symlink() and not keep.exists()
+                finally:
+                    if recovered.exists():
+                        recovered.rename(keep)
+                term.wait_for("2 selected")
             term.send(delete_key)
             term.wait_for("Move 2 selected items to Trash?")
             term.send(b"y")
@@ -120,12 +134,12 @@ def trash_and_delete(binary, root, other):
 
         with launch(binary, left, right, env=env) as term:
             term.wait_for(source.name)
-            term.send(HOME + DOWN + SHIFT_F8)
+            term.send(HOME + DOWN + permanent_key(binary))
             term.wait_for("Permanently delete")
             term.send(ENTER)
             term.wait_panels(absent="Permanently delete")
             assert source.is_file()
-            term.send(SHIFT_F8)
+            term.send(permanent_key(binary))
             term.wait_for("Permanently delete")
             term.send(b"y")
             term.wait_for("Delete finished · 1 deleted · 0 skipped · 0 errors")

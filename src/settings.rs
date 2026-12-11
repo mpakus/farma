@@ -51,16 +51,14 @@ const PANELS: &[Action] = &[
     ("view", "View", &["F3"]),
     ("edit", "Edit", &["F4"]),
     ("copy", "Copy", &["F5"]),
+    ("copy_cursor", "Copy current item", &["Shift+F5"]),
     ("move", "Move", &["F6"]),
     ("rename", "Rename", &["Shift+F6"]),
     ("mkdir", "Mkdir", &["F7"]),
-    (
-        "delete",
-        "Delete (Trash for local files)",
-        &["F8", "Delete"],
-    ),
-    ("permanent_delete", "Permanently delete", &["Shift+F8"]),
-    ("create_zip", "Create archive", &["Shift+F5"]),
+    ("delete", "Delete selection", &["F8", "Delete"]),
+    ("delete_cursor", "Delete current item", &["Shift+F8"]),
+    ("permanent_delete", "Permanently delete", &["Shift+Delete"]),
+    ("create_zip", "Create archive", &["Shift+F1"]),
     ("preview", "Quick view", &["Ctrl+Q"]),
     ("previous_page", "Previous page or video frame", &["["]),
     ("next_page", "Next page or video frame", &["]"]),
@@ -166,7 +164,8 @@ impl Chord {
     }
 
     fn reserved(self) -> bool {
-        matches!(self.0, KeyCode::Esc | KeyCode::F(1))
+        self.0 == KeyCode::Esc
+            || self == Self(KeyCode::F(1), KeyModifiers::NONE)
             || self == Self(KeyCode::Char('h'), KeyModifiers::ALT)
             || (self.0 == KeyCode::Char('c') && self.1.contains(KeyModifiers::CONTROL))
     }
@@ -380,8 +379,13 @@ type Bindings = BTreeMap<String, KeyNames>;
 
 #[derive(Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent user preferences in the TOML format"
+)]
 struct RawSettings {
     remember_panels: bool,
+    use_trash: bool,
     remember_folders: bool,
     quick_view: bool,
     user_menu: Option<BTreeMap<String, String>>,
@@ -394,6 +398,7 @@ impl Default for RawSettings {
     fn default() -> Self {
         Self {
             remember_panels: true,
+            use_trash: true,
             remember_folders: true,
             quick_view: false,
             user_menu: None,
@@ -404,8 +409,13 @@ impl Default for RawSettings {
     }
 }
 
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent user preferences"
+)]
 pub(crate) struct Settings {
     pub(crate) remember_panels: bool,
+    pub(crate) use_trash: bool,
     pub(crate) remember_folders: bool,
     pub(crate) quick_view: bool,
     pub(crate) keymap: Keymap,
@@ -430,6 +440,7 @@ impl Settings {
     fn compile(raw: &RawSettings) -> io::Result<Self> {
         Ok(Self {
             remember_panels: raw.remember_panels,
+            use_trash: raw.use_trash,
             remember_folders: raw.remember_folders,
             quick_view: raw.quick_view,
             keymap: Keymap::compile(raw)?,

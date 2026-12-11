@@ -49,7 +49,7 @@ The panels, editor, ZIP and TGZ writers, archive panels, image previews and offi
 
 ## Optional RAR creation (v0.11.0)
 
-Install the RAR command-line writer for your platform, then run `command -v rar` in the shell that starts Farma. Choose RAR with F6 in the Shift+F5 dialog. To verify a local installation of the writer, run `python3 tests/pty_pack.py target/debug/farma --rar-dir /path/to/rar-directory` from the source checkout with `bsdtar` on PATH. [RARLAB downloads](https://www.rarlab.com/download.htm) · [Archive controls](../README.md#create-an-archive)
+Install the RAR command-line writer for your platform, then run `command -v rar` in the shell that starts Farma. Choose RAR with F6 in the Shift+F1 dialog. To verify a local installation of the writer, run `python3 tests/pty_pack.py target/debug/farma --rar-dir /path/to/rar-directory` from the source checkout with `bsdtar` on PATH. [RARLAB downloads](https://www.rarlab.com/download.htm) · [Archive controls](../README.md#create-an-archive)
 
 ## Archive readers (v0.12.0)
 

@@ -10,6 +10,8 @@ When behavior changes, update the relevant audit row and any affected plan item.
 
 ## Regression checks
 
+- For copy, delete or comparison changes, exercise marks A/B with the cursor on C through the default keys and a writable ZIP. Check both comparison modes, exact marked sides, directory exclusion in metadata mode, and cancellation. Run `tests/pty_cursor_ops.py`, `tests/pty_file_ops.py` and `tests/pty_compare_plugins.py` on macOS and Linux.
+
 - For a destructive confirmation, test a replacement at the same pathname between opening the dialog and pressing Yes. Check the replacement’s contents and the worker’s reported result. Use an isolated fixture for Trash and permanent deletion. [File-operation PTY](tests/pty_file_ops.py)
 - For updater changes, run `python3 tests/pty_updates.py target/debug/farma` on macOS and Linux. Use disposable install prefixes and record requests separately for metadata and packages. Check consent, skip across restart, disabled automatic checks, cancellation, checksums, atomic replacement and the Homebrew command path. Use the packaged binary for clean-install verification.
 - For folder history and shortcut changes, exercise restart, overlapping sessions, local and archive folder jumps, active/passive targeting, cancellation, missing destinations and disabled recording. Keep raw Unix path bytes separate from display text. Run `python3 tests/pty_folders.py target/debug/farma` on macOS and Linux.

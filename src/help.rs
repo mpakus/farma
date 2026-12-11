@@ -22,7 +22,7 @@ pub(crate) enum MenuAction {
 }
 
 pub(crate) fn shortcut(key: KeyEvent, context: Context) -> bool {
-    key.code == KeyCode::F(1)
+    (key.code == KeyCode::F(1) && key.modifiers.is_empty())
         || (key.code == KeyCode::Char('h') && key.modifiers == KeyModifiers::ALT)
         || (matches!(context, Context::Panels)
             && key.code == KeyCode::Char('?')

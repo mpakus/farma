@@ -163,6 +163,8 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("--rar-dir", type=Path, help="also verify this directory's rar writer using bsdtar on PATH")
     args = parser.parse_args()
+    if pty_smoke.release_series(args.binary) >= (0, 17):
+        CREATE = b"\x1b[1;2P"
     rar_dir = args.rar_dir.resolve() if args.rar_dir else None
     if rar_dir and (not os.access(rar_dir / "rar", os.X_OK) or not shutil.which("bsdtar")):
         parser.error("--rar-dir requires an executable rar and bsdtar on PATH")

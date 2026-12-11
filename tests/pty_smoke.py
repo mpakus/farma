@@ -124,6 +124,11 @@ class Terminal:
         return self.process.returncode
 
 
+def release_series(binary):
+    output = subprocess.check_output([binary, "--version"], text=True)
+    return tuple(map(int, output.split()[1].split(".")[:2]))
+
+
 @contextmanager
 def launch(binary, left=None, right=None, *, env=None, cwd=None):
     master, slave = os.openpty()

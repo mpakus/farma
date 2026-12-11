@@ -55,7 +55,7 @@ use copy::{Decision, Event as CopyEvent, Job, Report};
 use editor::Editor;
 use help::{Help, MenuAction};
 use panels::compare::{CompareJob, Mode};
-use panels::{Panel, display_path};
+use panels::{Panel, TargetScope, display_path};
 use quick_view::QuickView;
 use settings::{Context, Keymap, Profile};
 use viewer::{Viewer, ViewerFile};
@@ -132,6 +132,7 @@ impl Operation {
 }
 
 enum NamedAction {
+    CopyCursor(PathBuf),
     Shortcut(usize),
     Rename {
         source: PathBuf,
@@ -698,8 +699,11 @@ impl App {
             }
             KeyCode::F(3) if self.job.is_none() => self.open_viewer(),
             KeyCode::F(4) if self.job.is_none() => self.open_editor(),
-            KeyCode::F(5) if self.job.is_none() && key.modifiers.contains(KeyModifiers::SHIFT) => {
+            KeyCode::F(1) if self.job.is_none() && key.modifiers == KeyModifiers::SHIFT => {
                 self.create_archive();
+            }
+            KeyCode::F(5) if self.job.is_none() && key.modifiers == KeyModifiers::SHIFT => {
+                self.copy_cursor();
             }
             KeyCode::F(5) if self.job.is_none() => self.transfer(Operation::Copy),
             KeyCode::F(6) if self.job.is_none() && key.modifiers.contains(KeyModifiers::SHIFT) => {
@@ -708,23 +712,33 @@ impl App {
             KeyCode::F(6) if self.job.is_none() => self.transfer(Operation::Move),
             KeyCode::F(7) if self.job.is_none() => self.make_directory(),
             KeyCode::F(8) if self.job.is_none() => {
-                self.delete(key.modifiers == KeyModifiers::SHIFT);
+                let scope = if key.modifiers == KeyModifiers::SHIFT {
+                    TargetScope::Cursor
+                } else {
+                    TargetScope::Selection
+                };
+                self.delete(scope, !self.profile.settings.use_trash);
             }
-            KeyCode::Esc => {
-                if self.updates.cancel_install() {
-                    return;
-                }
-                self.cancel_job();
-                if self.job.is_none() {
-                    if let Some(find) = &mut self.find {
-                        find.ui.stop();
-                    }
-                    self.status.clear();
-                }
+            KeyCode::Delete if self.job.is_none() && key.modifiers == KeyModifiers::SHIFT => {
+                self.delete(TargetScope::Selection, true);
             }
+            KeyCode::Esc => self.cancel_panel_action(),
             _ => {
                 self.console_key(key);
             }
+        }
+    }
+
+    fn cancel_panel_action(&mut self) {
+        if self.updates.cancel_install() {
+            return;
+        }
+        self.cancel_job();
+        if self.job.is_none() {
+            if let Some(find) = &mut self.find {
+                find.ui.stop();
+            }
+            self.status.clear();
         }
     }
 
@@ -1311,6 +1325,29 @@ impl App {
         }
     }
 
+    fn copy_cursor(&mut self) {
+        let panel = &self.panels[self.active];
+        let mut sources = panel.sources_for(TargetScope::Cursor);
+        if sources.is_empty() {
+            self.status = i18n::tr("Select a file or directory.").into();
+        } else if panel.local_directory().is_some()
+            && self.panels[self.active ^ 1].local_directory().is_some()
+        {
+            let source = sources.remove(0);
+            let input = source
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default()
+                .to_owned();
+            self.dialog = Some(Dialog::Name {
+                action: NamedAction::CopyCursor(source),
+                input,
+            });
+        } else {
+            self.transfer_sources(Operation::Copy, panel.archive(), sources);
+        }
+    }
+
     fn transfer(&mut self, operation: Operation) {
         let source = &self.panels[self.active];
         self.transfer_sources(operation, source.archive(), source.sources());
@@ -1400,7 +1437,7 @@ impl App {
         }
     }
 
-    fn delete(&mut self, permanently: bool) {
+    fn delete(&mut self, scope: TargetScope, permanently: bool) {
         let panel = &self.panels[self.active];
         let zip = panel.zip_directory();
         if panel.local_directory().is_none() && zip.is_none() {
@@ -1408,7 +1445,7 @@ impl App {
             return;
         }
         if let Some((archive, _)) = zip {
-            let members = panel.sources();
+            let members = panel.sources_for(scope);
             if !members.is_empty() {
                 self.dialog = Some(Dialog::Zip {
                     archive: Arc::clone(archive),
@@ -1420,7 +1457,7 @@ impl App {
                 return;
             }
         } else {
-            match panel.removal_targets() {
+            match panel.removal_targets(scope) {
                 Ok(targets) if !targets.is_empty() => {
                     self.dialog = Some(if permanently {
                         Dialog::Delete(targets)
@@ -1654,6 +1691,17 @@ impl App {
             NamedAction::Shortcut(slot) => {
                 let result = self.edit_folder_shortcut(slot, &input);
                 self.navigation_result(result);
+            }
+            NamedAction::CopyCursor(source) => {
+                if input.is_empty() {
+                    self.status = i18n::tr("missing file name").into();
+                    return;
+                }
+                let target = source
+                    .parent()
+                    .expect("panel entry has a parent")
+                    .join(input);
+                self.start_job(Operation::Copy, copy::start_named(source, target));
             }
             NamedAction::Rename { source, parent } => self.start_job(
                 Operation::Move,

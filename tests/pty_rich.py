@@ -243,6 +243,8 @@ def entry_metadata(path, member):
 
 
 def zip_writes(binary, root):
+    from pty_smoke import release_series
+    create = b"\x1b[1;2P" if release_series(binary) >= (0, 17) else b"\x1b[15;2~"
     left, right = panes(root)
     folder = left / "folder"
     folder.mkdir()
@@ -259,7 +261,7 @@ def zip_writes(binary, root):
 
     with launch(binary, left, right, env=TOOL_ENV) as term:
         term.wait_for("beta.txt")
-        term.send(HOME + DOWN + INSERT + INSERT + b"\x1b[15;2~")
+        term.send(HOME + DOWN + INSERT + INSERT + create)
         term.wait_for(NAME_FIELD)
         term.send(b"snapshot.zip" + ENTER)
         term.wait_for("ZIP finished", absent=NAME_FIELD)
@@ -269,7 +271,7 @@ def zip_writes(binary, root):
             actual = entry_metadata(archive, member)[0]
             assert actual == expected, (member, actual, expected)
         original = archive.read_bytes()
-        term.send(b"\x1b[15;2~")
+        term.send(create)
         term.wait_for(NAME_FIELD)
         term.send(b"snapshot.zip" + ENTER)
         term.wait_for("ZIP already exists", absent=NAME_FIELD)

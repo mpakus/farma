@@ -1,5 +1,6 @@
 # Copy this file to the config path described in the README to customize Farma.
 remember_panels = true
+use_trash = true
 remember_folders = true
 quick_view = false
 

@@ -57,6 +57,29 @@ pub(crate) fn start(sources: Vec<PathBuf>, destination: PathBuf) -> io::Result<J
     })
 }
 
+pub(crate) fn start_named(source: PathBuf, target: PathBuf) -> io::Result<Job> {
+    start_job("farma-copy", move |worker| {
+        let source_info = fs::symlink_metadata(&source)?;
+        if metadata_if_exists(&target)?.is_some_and(|dest| same_entry(&source_info, &dest)) {
+            return Err(io::Error::other(tr(
+                "source and destination are the same file",
+            )));
+        }
+        if target.is_dir() {
+            return worker.copy_selection(&[source], &target);
+        }
+        let parent = target
+            .parent()
+            .ok_or_else(|| io::Error::other(tr("copy destination")))?
+            .canonicalize()?;
+        let name = target
+            .file_name()
+            .ok_or_else(|| io::Error::other(tr("missing file name")))?;
+        worker.copy_entry(&source, &parent.join(name), &fs::metadata(&parent)?, 0);
+        Ok(())
+    })
+}
+
 pub(crate) fn start_trash(sources: Vec<RemovalTarget>) -> io::Result<Job> {
     start_job("farma-trash", move |worker| {
         for source in sources {

@@ -2,7 +2,7 @@
 
 Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
-In **v0.16.0**, use **F9 → Options → Check for updates** to see the latest stable release and its notes. You decide whether and when to install it. [Update controls](#optional-update-checks)
+In **v0.17.0**, **Shift+F5** copies the cursor item and **Shift+F8** deletes it even when other files are marked. **Shift+Delete** permanently deletes the selection, and **Shift+F1** creates an archive. [Comparison rules](#compare-two-folders)
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.16.0
+## Download prebuilt binaries · v0.17.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.16.0/farma-0.16.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.16.0/farma-0.16.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.16.0/farma-0.16.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.16.0/farma-0.16.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.16.0/farma-0.16.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.16.0/farma-0.16.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.16.0/farma-0.16.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.16.0/farma-0.16.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.17.0/farma-0.17.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.17.0/farma-0.17.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.17.0/farma-0.17.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.17.0/farma-0.17.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.17.0/farma-0.17.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.17.0/farma-0.17.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.17.0/farma-0.17.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.17.0/farma-0.17.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.16.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.16.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.17.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.17.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -72,10 +72,12 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | Ctrl+Alt+D | Compare the visible entries in both panels. Also available under F9 → Commands → Compare folders. |
 | F11 | List plugins, supported formats, installation paths and errors. F5 reloads the list. |
 | F8 or Delete | Move selected local files or folders to Trash. Inside a ZIP, either key asks whether to remove the selected members from the archive. |
-| Shift+F8 | Permanently delete the local selection, including folder contents. Press Y to confirm. |
+| Shift+F5 | Copy only the cursor item. Between local panels, edit the proposed filename to make a sibling copy, or enter a destination path. Ctrl+U clears the field. With an archive panel, copy the cursor item through the usual add/extract dialog. |
+| Shift+F8 | Delete only the cursor item, using the same Trash setting as F8. |
+| Shift+Delete | Permanently delete the marked entries, or the cursor item when nothing is marked. Press Y to confirm. |
 | Enter on ZIP, 7z, RAR, TAR or compressed TAR | Browse an archive. Use F3 to view a member and F5 to extract selected entries to the other panel. Backspace at the archive root restores the original panel. |
 | Ctrl+Q | Show or hide Quick View in the passive panel. Use `[` and `]` for PDF pages or video frames. |
-| Shift+F5 | Create an archive in the other local panel. F6 cycles through ZIP, TGZ and RAR. |
+| Shift+F1 | Create an archive in the other local panel. F6 cycles through ZIP, TGZ and RAR. |
 | Esc | Back out of a dialog or cancel the active file operation. |
 | F10 | Exit from the panels. |
 
@@ -83,9 +85,14 @@ File jobs run one at a time in the background. A staged overwrite keeps the orig
 
 ### Compare two folders
 
-Open one folder in each panel, press **Ctrl+Alt+D**, then choose **Size and time** or **Contents**. The first mode compares file sizes and modification times. Contents compares file bytes and ignores timestamp differences. Farma compares visible names in the current directory level, skips pairs of matching directories and compares symlinks by their targets. Archive panels also participate.
+Open one folder in each panel, press **Ctrl+Alt+D**, and choose a mode. Both modes compare the visible listings one level at a time and work with archive panels.
 
-Yellow marks show entries unique to either side and both copies of a changed file. Press **Tab** to choose the source panel, adjust its marks with **Space**, then press **F5** to copy. Check the count first. With zero marks, F5 acts on the current entry. **Esc** cancels a running comparison and keeps the previous marks.
+| Mode | What gets marked |
+| --- | --- |
+| **Size and time** (default) | Files present on only one side, the newer copy when timestamps differ, or both copies when times match but sizes differ. Equal size and time clears both marks. Directories are excluded, even when present on only one side. Exact filenames are paired first, then unambiguous case-insensitive matches. |
+| **Contents** | Entries present on one side and both copies of entries with different contents or types. Matches use exact names. Files are compared byte by byte, symlinks by their targets, and matching directories are skipped. |
+
+Press **Tab** to choose the source panel and **F5** to copy its marked entries. With zero marks, F5 acts on the cursor. Copying retains source spellings on case-sensitive filesystems. **Esc** cancels a running comparison and keeps the previous marks.
 
 ![Two folders after comparison, with two differences marked in each panel](docs/screenshots/compare-panels.png)
 
@@ -93,7 +100,7 @@ Yellow marks show entries unique to either side and both copies of a changed fil
 
 Select a local file or folder, or mark several with **Insert**, then press **Delete** or **F8**. On a Mac keyboard, **Fn+Delete** sends forward Delete. The confirmation starts on **Cancel**. Press **Y** or choose **Trash** to proceed. To recover an item on macOS, open Trash in Finder and drag it back. On Linux, open Trash in your desktop file manager and choose **Restore**. If the filesystem has no usable Trash, Farma reports the error and leaves the item in place.
 
-**Shift+F8** opens a separate permanent-delete confirmation. Both commands are available under **F9 → Files**. Inside a ZIP, deleting a member changes the archive and bypasses the desktop Trash.
+**Shift+F8** applies the same policy to the cursor item alone. **Shift+Delete** always opens the permanent-delete confirmation for the selection. To use permanent deletion for F8, Delete and Shift+F8 as well, set `use_trash = false` at the top of your `config.toml`. All actions are available under **F9 → Files**. Inside a ZIP, deleting a member changes the archive and bypasses the desktop Trash.
 
 ![Farma asking whether to move two marked files to the macOS Trash](docs/screenshots/move-to-trash.png)
 
@@ -252,7 +259,7 @@ Farma uses `git` from `PATH` and reads local objects. Browsing another branch wo
 
 ### Create an archive
 
-Open the destination folder in the opposite panel. Mark files and folders with **Insert** or **Space**, then press **Shift+F5**. With no marks, Farma packs the item under the cursor. Enter a name, use **F6** to choose the format and press **Enter**. For example, entering `photos` and choosing TGZ creates `photos.tgz`. The selected format determines the suffix. TGZ also accepts `.tar.gz`.
+Open the destination folder in the opposite panel. Mark files and folders with **Insert** or **Space**, then press **Shift+F1**. With no marks, Farma packs the item under the cursor. Enter a name, use **F6** to choose the format and press **Enter**. For example, entering `photos` and choosing TGZ creates `photos.tgz`. The selected format determines the suffix. TGZ also accepts `.tar.gz`.
 
 | Format | Create | Browse and extract | Change existing members |
 | --- | --- | --- | --- |
@@ -345,7 +352,7 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Read | What it decides |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature plan](docs/PLAN.md) | Ten prioritized additions and the first complete workflow for each |
+| [Feature plan](docs/PLAN.md) | Numbered milestones, shipped workflows and remaining Far Manager gaps |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | How to implement a colorizer, completion provider, archive panel or previewer, including fallbacks and failure handling |
 | [Delivery and performance tests](docs/delivery.md) | Feature scope by milestone, the first implementation slice, platform tests and the comparison that would justify a speed or memory claim |

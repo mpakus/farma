@@ -422,8 +422,10 @@ impl crate::Dialog {
     pub(crate) fn edit(&mut self, state: &mut State, key: KeyEvent) {
         match self {
             Self::Mask { input, .. }
-                if key.code == KeyCode::Char('u') && key.modifiers == KeyModifiers::CONTROL =>
-            {
+            | Self::Name {
+                action: crate::NamedAction::CopyCursor(_),
+                input,
+            } if key.code == KeyCode::Char('u') && key.modifiers == KeyModifiers::CONTROL => {
                 input.clear();
                 state.cursor = None;
             }
@@ -465,7 +467,7 @@ impl crate::Dialog {
             Dialog::Update(offer) => (i18n::tr("Farma update"), offer.description(), None, false),
             Dialog::Compare => (
                 i18n::tr("Compare folders"),
-                i18n::tr("Compare visible entries by name and mark differences in both panels.\nChoose Contents to compare file bytes. Matching folders are skipped.").into(),
+                i18n::tr("Size and time marks newer files and skips folders.\nContents compares file bytes.").into(),
                 None,
                 false,
             ),
@@ -505,6 +507,7 @@ impl crate::Dialog {
             }
             Dialog::Name { action, input } => (
                 match action {
+                    NamedAction::CopyCursor(_) => i18n::tr("Copy current item"),
                     NamedAction::Rename { .. } => i18n::tr("Rename selection"),
                     NamedAction::Shortcut(_) => i18n::tr("Edit folder shortcut"),
                     NamedAction::Directory(_) => i18n::tr("Create directory"),
@@ -513,6 +516,7 @@ impl crate::Dialog {
                 match action {
                     NamedAction::CreateArchive { format, .. } =>
                         i18n::format("New name · {0}", &[&format.label()]),
+                    NamedAction::CopyCursor(source) => i18n::format("Copy {0} to", &[&display_path(source)]),
                     NamedAction::Shortcut(_) => i18n::tr("Enter an absolute folder path").to_owned(),
                     _ => i18n::tr("New name").to_owned(),
                 },
