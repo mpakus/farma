@@ -11,6 +11,7 @@ quick_view = false
 # copy = ["F5", "Alt+C"]
 # preview = ["Ctrl+Q", "V"]
 # find_files = ["Alt+F7", "Ctrl+F"]
+# fast_find = "Ctrl+F"
 # mark_mask = "Ctrl+Alt+M"
 # filter = "Ctrl+Alt+F"
 # compare = "Ctrl+Alt+D"

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.14.0 · 2026-12-10
+
+- Added fast find in local and archive panels. Press Ctrl+F and type a name, use the arrow keys to cycle through matches, then press Esc to keep the cursor there. Wildcards, Unicode names, bracketed paste and directory-only matches are supported in all eight interface languages.
+
 ## v0.13.0 · 2026-12-10
 
 - Ctrl+Q previews a selected Git repository. Ctrl+G focuses paged history, branch selection, commit details and literal message or hash search. Works with local Git, including linked worktrees, bare repositories, detached HEAD and empty branches.

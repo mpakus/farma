@@ -2,7 +2,7 @@
 
 Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
-In **v0.13.0**, select a Git repository folder and press **Ctrl+Q** to preview its history. Press **Ctrl+G** to browse branches, read commit messages or search. [Git preview controls](#preview-a-git-repository)
+In **v0.14.0**, press **Ctrl+F** in either file panel and type a filename prefix to jump to it. Fast find also works inside archives. [Fast find controls](#fast-find-in-the-current-panel)
 
 ## Install
 
@@ -22,16 +22,16 @@ Run `farma` to open the panels. The script installs in `~/.local/bin` and prints
 
 ![Farma’s two file panels with two marked files](docs/screenshots/panels.png)
 
-## Download prebuilt binaries · v0.13.0
+## Download prebuilt binaries · v0.14.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.13.0/farma-0.13.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.13.0/farma-0.13.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.13.0/farma-0.13.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.13.0/farma-0.13.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.13.0/farma-0.13.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.13.0/farma-0.13.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.13.0/farma-0.13.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.13.0/farma-0.13.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.14.0/farma-0.14.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.14.0/farma-0.14.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.14.0/farma-0.14.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.14.0/farma-0.14.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.14.0/farma-0.14.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.14.0/farma-0.14.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.14.0/farma-0.14.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.14.0/farma-0.14.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.13.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.13.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.14.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.14.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -130,6 +130,20 @@ In an F5 or F6 dialog, Shift+Tab from the default button to edit the destination
 ![Command history open over the panels](docs/screenshots/command-history.png)
 
 [Interface reference and port coverage](docs/classic-ui.md)
+
+### Fast find in the current panel
+
+Press **Ctrl+F** or choose **Commands → Fast find**. You can also start with **Alt+letter** when the shortcut is free. On macOS, Ctrl+F works when Option types accented characters. Type the beginning of a name in any case. The cursor moves immediately among the entries shown in the active panel, using its current sort and filter. Marks stay in place.
+
+| While finding a name | Action |
+| --- | --- |
+| **↓ / ↑** or **Ctrl+Enter / Ctrl+Shift+Enter** | Cycle forward or backward through matches, wrapping at either end. |
+| **Backspace** | Shorten the prefix. Bracketed paste accepts characters up to the first mismatch. |
+| `?`, `*`, trailing `/` | Match one character, any number of characters, or directories only. For example, `*.rs` finds Rust filenames and `src/` finds a directory beginning with `src`. |
+| **Esc** | Return to the panel with the cursor on the match. |
+| **Enter**, **F3** | Open the selected entry or view the selected file. |
+
+Alt menu shortcuts and configured bindings retain their usual actions. For a recursive filename or content search, use **Alt+F7**. [Fast find terminal tests](tests/pty_fast_find.py)
 
 ## Interface language in v0.8.0
 

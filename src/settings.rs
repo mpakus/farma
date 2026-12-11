@@ -38,6 +38,7 @@ const PANELS: &[Action] = &[
     ("menu", "Menu bar", &["F9"]),
     ("console", "Show or hide panels", &["Ctrl+O"]),
     ("history", "Command history", &["Alt+F8"]),
+    ("fast_find", "Fast find", &["Ctrl+F"]),
     ("find_files", "Find files", &["Alt+F7"]),
     ("sort_name", "Sort by name", &["Ctrl+F3"]),
     ("sort_time", "Sort by time", &["Ctrl+F5"]),

@@ -41,6 +41,13 @@ enum EntryKind {
     Special,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum FindFrom {
+    Cursor,
+    Next,
+    Previous,
+}
+
 pub(crate) struct Panel {
     path: PathBuf,
     mount: Option<Mount>,
@@ -322,6 +329,42 @@ impl Panel {
             }
         }
         matched
+    }
+
+    pub(crate) fn fast_find(&mut self, query: &str, from: FindFrom) -> bool {
+        let count = self.entries.len();
+        let directories = query.ends_with('/');
+        let prefix = query.trim_end_matches('/').to_lowercase();
+        let mask = format!("{prefix}*");
+        let literal_ascii = prefix.is_ascii() && !prefix.contains(['?', '*']);
+        for offset in 0..count {
+            let index = match from {
+                FindFrom::Cursor => (self.cursor + offset) % count,
+                FindFrom::Next => (self.cursor + offset + 1) % count,
+                FindFrom::Previous => (self.cursor + count - offset - 1) % count,
+            };
+            let entry = &self.entries[index];
+            if entry.kind == EntryKind::Parent
+                || (directories && entry.kind != EntryKind::Directory)
+            {
+                continue;
+            }
+            let name = entry.name.as_encoded_bytes();
+            let matches = if literal_ascii && name.is_ascii() {
+                name.get(..prefix.len())
+                    .is_some_and(|part| part.eq_ignore_ascii_case(prefix.as_bytes()))
+            } else {
+                matches_mask(
+                    &mask,
+                    OsStr::new(&entry.name.to_string_lossy().to_lowercase()),
+                )
+            };
+            if matches {
+                self.cursor = index;
+                return true;
+            }
+        }
+        false
     }
 
     pub(crate) fn up(&mut self) {

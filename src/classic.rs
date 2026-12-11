@@ -290,6 +290,7 @@ impl Menu {
                 ("Run line in terminal", RunLine),
                 ("Command history", Binding("history")),
                 ("Find files", Binding("find_files")),
+                ("Fast find", Binding("fast_find")),
                 ("Compare folders", Binding("compare")),
                 ("Plugins", Binding("plugins")),
             ],

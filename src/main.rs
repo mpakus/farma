@@ -212,6 +212,7 @@ struct App {
     plugins: Option<plugin_menu::PluginMenu>,
     comparing: Option<CompareJob>,
     find: Option<FindSession>,
+    fast_find: Option<String>,
     panels: [Panel; 2],
     active: usize,
     dialog: Option<Dialog>,
@@ -321,29 +322,38 @@ impl App {
             },
         );
         frame.render_widget(Paragraph::new(status_text).style(classic::COMMAND), status);
-        let history_button = Rect::new(
-            prompt.right().saturating_sub(1),
-            prompt.y,
-            prompt.width.min(1),
-            prompt.height,
-        );
-        frame.render_widget(Paragraph::new("↑").style(classic::COMMAND), history_button);
-        self.console.draw_prompt(
-            frame,
-            Rect::new(
-                prompt.x,
+        if let Some(query) = &self.fast_find {
+            let line = i18n::format("Fast find: {0}", &[query]);
+            frame.render_widget(
+                Paragraph::new(panels::tail(&line, usize::from(prompt.width)))
+                    .style(classic::SELECT),
+                prompt,
+            );
+        } else {
+            let history_button = Rect::new(
+                prompt.right().saturating_sub(1),
                 prompt.y,
-                prompt.width.saturating_sub(1),
+                prompt.width.min(1),
                 prompt.height,
-            ),
-            self.panels[self.active].last_local_directory(),
-            self.source_picker.is_none()
-                && self.dialog.is_none()
-                && self.menu.is_none()
-                && self.plugins.is_none()
-                && self.help.is_none()
-                && !self.find_visible(),
-        );
+            );
+            frame.render_widget(Paragraph::new("↑").style(classic::COMMAND), history_button);
+            self.console.draw_prompt(
+                frame,
+                Rect::new(
+                    prompt.x,
+                    prompt.y,
+                    prompt.width.saturating_sub(1),
+                    prompt.height,
+                ),
+                self.panels[self.active].last_local_directory(),
+                self.source_picker.is_none()
+                    && self.dialog.is_none()
+                    && self.menu.is_none()
+                    && self.plugins.is_none()
+                    && self.help.is_none()
+                    && !self.find_visible(),
+            );
+        }
         self.footers.panels.draw(frame, keys);
         if let Some(find) = self.find.as_mut().filter(|f| f.visible) {
             find.ui.draw(frame);
@@ -391,6 +401,8 @@ impl App {
             dialog.paste(&mut self.dialog_state, text);
         } else if let Some(find) = self.find.as_mut().filter(|find| find.visible) {
             find.ui.paste(text);
+        } else if self.fast_find.is_some() {
+            self.extend_fast_find(text);
         } else if self.quick_view.git_focused() {
             self.quick_view.git_paste(text);
         } else {
@@ -501,6 +513,12 @@ impl App {
     }
 
     fn overlay_key(&mut self, key: KeyEvent) -> Option<bool> {
+        if self.dialog.is_some() || self.opening.is_some() {
+            self.fast_find = None;
+        }
+        if self.fast_find.is_some() && self.fast_find_key(key) {
+            return Some(true);
+        }
         if let Some(menu) = &mut self.plugins {
             match key.code {
                 KeyCode::Esc | KeyCode::F(10 | 11) => self.plugins = None,
@@ -626,7 +644,7 @@ impl App {
         ) {
             self.status.clear();
         }
-        if self.preview_key(key) {
+        if self.preview_key(key) || self.start_fast_find(key) {
             return;
         }
 
@@ -678,6 +696,75 @@ impl App {
                 self.console_key(key);
             }
         }
+    }
+
+    fn start_fast_find(&mut self, key: KeyEvent) -> bool {
+        match (key.code, key.modifiers) {
+            (KeyCode::Char('f'), KeyModifiers::CONTROL) => {
+                self.fast_find = Some(String::new());
+                true
+            }
+            (KeyCode::Char(ch), mods)
+                if mods.contains(KeyModifiers::ALT)
+                    && (mods - (KeyModifiers::ALT | KeyModifiers::SHIFT)).is_empty()
+                    && !ch.is_control()
+                    && !self.console.editing() =>
+            {
+                self.fast_find = Some(String::new());
+                self.extend_fast_find(ch.encode_utf8(&mut [0; 4]));
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn extend_fast_find(&mut self, text: &str) {
+        let Some(query) = &mut self.fast_find else {
+            return;
+        };
+        for ch in text.chars() {
+            if ch.is_control() || query.len() + ch.len_utf8() > 1024 {
+                break;
+            }
+            query.push(ch);
+            if !self.panels[self.active].fast_find(query, panels::FindFrom::Cursor) {
+                query.pop();
+                break;
+            }
+        }
+    }
+
+    fn fast_find_key(&mut self, key: KeyEvent) -> bool {
+        let query = self.fast_find.as_mut().expect("fast find is open");
+        match key.code {
+            KeyCode::Esc => self.fast_find = None,
+            _ if control_c(key) => self.fast_find = None,
+            KeyCode::Backspace => {
+                query.pop();
+            }
+            KeyCode::Down | KeyCode::Up | KeyCode::Enter
+                if key.code != KeyCode::Enter || key.modifiers.contains(KeyModifiers::CONTROL) =>
+            {
+                let previous =
+                    key.code == KeyCode::Up || key.modifiers.contains(KeyModifiers::SHIFT);
+                let from = if previous {
+                    panels::FindFrom::Previous
+                } else {
+                    panels::FindFrom::Next
+                };
+                self.panels[self.active].fast_find(query, from);
+            }
+            KeyCode::Char(ch)
+                if (key.modifiers - (KeyModifiers::ALT | KeyModifiers::SHIFT)).is_empty() =>
+            {
+                self.extend_fast_find(ch.encode_utf8(&mut [0; 4]));
+            }
+            _ => {
+                self.fast_find = None;
+                return false;
+            }
+        }
+        true
     }
 
     fn panel_options(&mut self, key: KeyEvent) -> bool {
@@ -864,6 +951,7 @@ impl App {
         let MouseEventKind::Down(MouseButton::Left) = event.kind else {
             return true;
         };
+        self.fast_find = None;
         let point = (event.column, event.row).into();
         if let Some((_, picker)) = &mut self.source_picker {
             if picker.click(point) {
@@ -1885,6 +1973,7 @@ async fn main() -> io::Result<()> {
         footers,
         menu: None,
         find: None,
+        fast_find: None,
         console: console::Console::default(),
         console_panel: 0,
         dialog_state: dialog_ui::State::default(),

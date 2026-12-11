@@ -95,3 +95,5 @@ Close viewer	Закрыть просмотр	Закрити переглядач
 Missing parent directory	Не найдена родительская папка	Не знайдено батьківської теки	親フォルダーが見つかりません	Falta la carpeta superior	Übergeordneter Ordner fehlt	Cartella superiore mancante	Överordnad mapp saknas
 Missing result filename	Отсутствует имя файла в результатах	У результатах немає назви файлу	検索結果にファイル名がありません	Falta el nombre del archivo en el resultado	Dateiname im Suchergebnis fehlt	Nome del file mancante nel risultato	Filnamn saknas i resultatet
 Result no longer exists: {0}	Результат больше не существует: {0}	Результат більше не існує: {0}	検索結果が見つかりません: {0}	El resultado ya no existe: {0}	Ergebnis nicht mehr vorhanden: {0}	Il risultato non esiste più: {0}	Resultatet finns inte längre: {0}
+Fast find	Быстрый поиск	Швидкий пошук	クイック検索	Búsqueda rápida	Schnellsuche	Ricerca rapida	Snabbsökning
+Fast find: {0}	Быстрый поиск: {0}	Швидкий пошук: {0}	クイック検索: {0}	Búsqueda rápida: {0}	Schnellsuche: {0}	Ricerca rapida: {0}	Snabbsökning: {0}

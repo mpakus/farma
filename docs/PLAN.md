@@ -1,6 +1,6 @@
 # Farma feature plan
 
-At v0.13.0, items 1 and 3–17 have shipped. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including directory history, panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
+At v0.14.0, items 1 and 3–18 have shipped. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including directory history, panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
 
 | Order | Feature | First complete workflow | Effort | Status in v0.7.0 |
 | --- | --- | --- | --- | --- |
@@ -54,6 +54,14 @@ Terminal tests open real archives, check extracted bytes and filenames, and canc
 | 17 | Preview Git repositories, browse branches and search commits | Ctrl+Q previews a selected repository. Ctrl+G focuses its read-only history. B selects a branch, / searches by commit message or hash, and Enter opens commit details. History pages stay on the selected tip while browsing. |
 
 The terminal suite covers local branches, paging, literal searches in commit bodies, hash reachability, detached HEAD, unborn branches, bare repositories, linked worktrees, missing Git and cancelling a slow helper. [Git preview tests](../tests/pty_git.py) · [Backend comparison](benchmark-gates.md#git-preview-backend)
+
+## Completed in v0.14.0
+
+| Order | Feature | Shipped behavior |
+| --- | --- | --- |
+| 18 | Fast find in the current panel | Ctrl+F or a free Alt+character starts incremental, case-insensitive filename lookup. Cycle through matching visible entries in either direction, including inside archives. Wildcards, directory-only lookup and bracketed paste work. Marks and panel order are preserved. |
+
+The parity audit prioritizes daily navigation. Fast find uses the existing listing in both local and archive panels. Folder history needs persistent navigation state, and multi-document screens and virtual panels need broader changes to the document and provider models. [Upstream help and remaining gaps](far-parity.md#scope-and-implementation-order) · [Terminal regression](../tests/pty_fast_find.py)
 
 ## Verification
 
