@@ -2,7 +2,7 @@
 
 Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
-The v0.11.0 source adds ZIP, TGZ and RAR creation. Build it with `cargo build --release --locked` and run `target/release/farma`. The packaged downloads below are v0.10.0. [v0.11.0 source](https://github.com/mpakus/farma/tree/v0.11.0)
+The v0.12.0 source adds read-only panels for 7z, RAR, TAR.XZ and TAR.BZ2. Build it with `cargo build --release --locked` and run `target/release/farma`. The packaged downloads below are v0.10.0. [v0.12.0 source](https://github.com/mpakus/farma/tree/v0.12.0)
 
 ## Install
 
@@ -61,7 +61,7 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | F11 | List plugins, supported formats, installation paths and errors. F5 reloads the list. |
 | F8 or Delete | Move selected local files or folders to Trash. Inside a ZIP, either key asks whether to remove the selected members from the archive. |
 | Shift+F8 | Permanently delete the local selection, including folder contents. Press Y to confirm. |
-| Enter on ZIP, TAR, TAR.GZ or TGZ | Browse an archive. Use F3 to view a member and F5 to extract selected entries to the other panel. Backspace at the archive root restores the original panel. |
+| Enter on ZIP, 7z, RAR, TAR or compressed TAR | Browse an archive. Use F3 to view a member and F5 to extract selected entries to the other panel. Backspace at the archive root restores the original panel. |
 | Ctrl+Q | Show or hide Quick View in the passive panel. Use `[` and `]` for PDF pages or video frames. |
 | Shift+F5 | Create an archive in the other local panel. F6 cycles through ZIP, TGZ and RAR. |
 | Esc | Back out of a dialog or cancel the active file operation. |
@@ -202,12 +202,19 @@ Open the destination folder in the opposite panel. Mark files and folders with *
 | --- | --- | --- | --- |
 | ZIP | Built in | Yes | Add, replace, delete |
 | TGZ (gzip-compressed TAR) | Built in | Yes | — |
-| RAR | Requires the `rar` command on `PATH` | — | — |
+| RAR | Requires the `rar` command on `PATH` | Yes, with system libarchive | — |
 | TAR (uncompressed) | — | Yes | — |
+| 7z, TAR.XZ, TAR.BZ2 | — | Yes, with system libarchive | — |
 
 **Esc** cancels creation. Farma stages the output and requires a fresh destination name, so an existing archive is preserved. Selections may contain regular files and folders, including empty ones, up to 20,000 entries and 512 MiB of file contents. For RAR, install the command-line writer for your platform and check that `command -v rar` finds it in the terminal where you launch Farma. [RARLAB downloads](https://www.rarlab.com/download.htm)
 
-With a ZIP open in the passive panel, **F5** adds local selections to the current ZIP directory. Confirm before matching files are replaced. In a ZIP panel, **F8** removes selected members after confirmation. ZIP writes stage and verify a new archive before replacing the original. TAR and TGZ panels support browsing and extraction.
+With a ZIP open in the passive panel, **F5** adds local selections to the current ZIP directory. Confirm before matching files are replaced. In a ZIP panel, **F8** removes selected members after confirmation. ZIP writes stage and verify a new archive before replacing the original. Other archive panels are read-only.
+
+### Browse and extract an archive
+
+Press **Enter** on an archive, navigate to a member, and press **F3** to read it or **Ctrl+Q** for Quick View. **F5** extracts the marked items, or the current item, to the other local panel. Existing destination files use the usual overwrite, skip and cancel prompts. **Backspace** at the archive root returns to the containing folder.
+
+7z, single-volume RAR (including RAR5), TAR.XZ and TAR.BZ2 use the system libarchive runtime. Farma also recognizes `.txz`, `.tbz` and `.tbz2`. Encrypted archives, split volumes and unsupported codecs produce a diagnostic. Reading RAR requires only libarchive. [Runtime installation](docs/install.md#archive-readers-v0120)
 
 ## View and edit text
 

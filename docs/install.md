@@ -38,6 +38,12 @@ The panels, editor, ZIP and TGZ writers, archive panels, image previews and offi
 
 Install the RAR command-line writer for your platform, then run `command -v rar` in the shell that starts Farma. Choose RAR with F6 in the Shift+F5 dialog. To verify a local installation of the writer, run `python3 tests/pty_pack.py target/debug/farma --rar-dir /path/to/rar-directory` from the source checkout with `bsdtar` on PATH. [RARLAB downloads](https://www.rarlab.com/download.htm) · [Archive controls](../README.md#create-an-archive)
 
+## Archive readers (v0.12.0)
+
+macOS supplies libarchive. On Linux, install your distribution’s libarchive 3 runtime providing `libarchive.so.13` to browse 7z, RAR, TAR.XZ and TAR.BZ2. On Debian 12 the command is `sudo apt install libarchive13`. The worker loads the library when one of these formats is opened. ZIP, TAR and TGZ use the built-in readers. Creating RAR archives separately requires the writer described above.
+
+To check the reader from a source checkout, run `cargo build --locked` and `python3 tests/pty_archive_formats.py target/debug/farma`. The suite includes small RAR and 7z fixtures and uses Python’s standard library to create compressed TARs.
+
 ## Create a package
 
 Run from the source checkout with Python 3.11 or later and the Rust toolchain. The packaging script reads Mach-O load commands with `otool` on macOS and ELF symbol requirements with `readelf` on Linux.

@@ -187,7 +187,11 @@ pub(super) fn run(
     loop {
         budget.check()?;
         #[cfg(target_os = "macos")]
-        check_resident_memory(child.0.id())?;
+        crate::resident_memory::check(
+            child.0.id(),
+            512 * MIB,
+            "decoder exceeded the preview memory limit",
+        )?;
         match stdout.read(&mut bytes) {
             Ok(0) => break,
             Ok(read) if output.len() + read <= limit => output.extend_from_slice(&bytes[..read]),
@@ -205,7 +209,11 @@ pub(super) fn run(
     loop {
         budget.check()?;
         #[cfg(target_os = "macos")]
-        check_resident_memory(child.0.id())?;
+        crate::resident_memory::check(
+            child.0.id(),
+            512 * MIB,
+            "decoder exceeded the preview memory limit",
+        )?;
         if let Some(status) = child.0.try_wait()? {
             child.1 = true;
             return if status.success() {
@@ -256,32 +264,6 @@ fn constrain(command: &mut Command) {
             Ok(())
         });
     }
-}
-
-#[cfg(target_os = "macos")]
-#[allow(unsafe_code)]
-fn check_resident_memory(pid: u32) -> io::Result<()> {
-    let pid = i32::try_from(pid).map_err(io::Error::other)?;
-    let size =
-        i32::try_from(std::mem::size_of::<libc::proc_taskinfo>()).expect("process info size");
-    let mut info = std::mem::MaybeUninit::<libc::proc_taskinfo>::uninit();
-    // Darwin rejects RLIMIT_AS. Sample the helper's resident memory instead.
-    // proc_pidinfo fills exactly this structure on success.
-    let filled = unsafe {
-        libc::proc_pidinfo(
-            pid,
-            libc::PROC_PIDTASKINFO,
-            0,
-            info.as_mut_ptr().cast(),
-            size,
-        )
-    };
-    if filled == size && unsafe { info.assume_init() }.pti_resident_size > 512 * MIB {
-        return Err(invalid(i18n::tr(
-            "decoder exceeded the preview memory limit",
-        )));
-    }
-    Ok(())
 }
 
 #[cfg(test)]

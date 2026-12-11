@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.12.0 · 2026-12-10
+
+- Enter opens read-only panels for 7z, RAR4/5, TAR.XZ and TAR.BZ2 using system libarchive. F3 views a member and F5 extracts marked files and folders.
+- Encrypted archives, including ZIP, now report an error on opening. Split RAR and numbered 7z volumes also report their limitation. Diagnostics are translated into all eight interface languages.
+
 ## v0.11.0 · 2026-12-10
 
 - Shift+F5 packs marked files and folders, or the cursor item, into ZIP, TGZ or RAR. F6 selects the format. ZIP and TGZ use built-in writers. RAR uses the installed `rar` command.

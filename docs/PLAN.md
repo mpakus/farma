@@ -1,6 +1,6 @@
 # Farma feature plan
 
-At v0.11.0, items 1 and 3–15 have shipped, item 2 is partial, and items 16 and 17 are planned. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including directory history, panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
+At v0.12.0, items 1 and 3–16 have shipped, item 2 is partial, and item 17 is planned. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including directory history, panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
 
 | Order | Feature | First complete workflow | Effort | Status in v0.7.0 |
 | --- | --- | --- | --- | --- |
@@ -39,14 +39,21 @@ The terminal regression covers viewing and converting encoded files through the 
 
 The terminal suite checks member names and bytes with Python’s ZIP and TAR readers and, when given `--rar-dir`, libarchive’s `bsdtar`. It also checks cancellation, destination collisions, missing or failed RAR helpers and the format selector in Japanese. [Archive tests](../tests/pty_pack.py) · [Writer decision](plugins.md#archive-creation)
 
+## Completed in v0.12.0
+
+| Order | Feature | Shipped behavior |
+| --- | --- | --- |
+| 16 | Browse and extract popular archive formats | Enter opens 7z, single-volume RAR4/5, TAR.XZ and TAR.BZ2 in a read-only panel. F3 reads a member and F5 extracts selections with the existing collision prompts and cancellation. The worker reports encryption and unsupported variants. |
+
+Terminal tests open real archives, check extracted bytes and filenames, and cancel an active extraction. Worker tests exercise path confinement, size limits, changed sources, encrypted headers and split RAR volumes. [Archive reader tests](../tests/pty_archive_formats.py) · [Format capabilities](../README.md#create-an-archive)
+
 ## Next tasks
 
 | Order | Feature | Current behavior and implementation | Acceptance check | Effort |
 | --- | --- | --- | --- | --- |
-| 16 | Browse and extract popular archive formats | ZIP, TAR and TAR.GZ already support browsing and F5 extraction. Add 7z, RAR, TAR.XZ and TAR.BZ2 to the archive worker. Report unsupported variants, including encryption, explicitly. | Browse and extract representative archives on both platforms. Verify file hashes, collision prompts, cancellation, path confinement and extraction limits. | Large |
 | 17 | Preview Git repositories, browse branches and search commits | Add a read-only repository view to Quick View with branch selection, paged history, commit details and search by message or hash. Compare an embedded Git backend against invoking the installed `git` executable. | Test branches, detached HEAD, an empty repository, search and a missing system Git. Measure stripped binary size and startup on both platforms. Prefer the embedded backend if its size is acceptable, otherwise detect and use system Git. | Large |
 
-Item 16 covers additional readers, including RAR for browsing and extraction. The current format table lists each operation separately. [Archive controls](../README.md#create-an-archive) Item 17 can use paged Git history and message filtering from the system executable while the size comparison is underway. [libarchive formats](https://www.libarchive.org/) · [Git history and filtering](https://git-scm.com/docs/git-log)
+Item 17 can use paged Git history and message filtering from the system executable while the size comparison is underway. [Git history and filtering](https://git-scm.com/docs/git-log)
 
 ## Verification
 

@@ -1,3 +1,6 @@
+mod native;
+mod rar5;
+
 use crate::i18n::tr;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
@@ -23,7 +26,7 @@ const MAX_PATH: usize = 1024;
 const MAX_DEPTH: usize = 32;
 const MAX_INPUT: u64 = 1024 * 1024 * 1024;
 const MAX_SCAN: u64 = 768 * 1024 * 1024;
-const MAX_ZIP_INDEX: u64 = 24 * 1024 * 1024;
+const MAX_INDEX_READ: u64 = 24 * 1024 * 1024;
 const MAX_STAGE: u64 = 512 * 1024 * 1024;
 const MAX_PREVIEW: u64 = 64 * 1024 * 1024;
 const WORKER_TIMEOUT: Duration = Duration::from_secs(60);
@@ -200,15 +203,35 @@ enum Format {
     Zip,
     Tar,
     TarGz,
+    SevenZip,
+    Rar,
+    TarXz,
+    TarBz2,
+    Volume,
 }
 
 impl Format {
     fn of(path: &Path) -> Option<Self> {
         let name = path.file_name()?.as_encoded_bytes().to_ascii_lowercase();
-        if name.ends_with(b".zip") {
+        let (stem, suffix) = name.split_at(name.len().saturating_sub(3));
+        let split_7z = stem.ends_with(b".7z.") && suffix.iter().all(u8::is_ascii_digit);
+        let rar_continuation = stem.ends_with(b".")
+            && matches!(suffix, [b'r', a, b] if a.is_ascii_digit() && b.is_ascii_digit());
+        if split_7z || rar_continuation {
+            Some(Self::Volume)
+        } else if name.ends_with(b".zip") {
             Some(Self::Zip)
         } else if name.ends_with(b".tar.gz") || name.ends_with(b".tgz") {
             Some(Self::TarGz)
+        } else if name.ends_with(b".7z") {
+            Some(Self::SevenZip)
+        } else if name.ends_with(b".rar") {
+            Some(Self::Rar)
+        } else if name.ends_with(b".tar.xz") || name.ends_with(b".txz") {
+            Some(Self::TarXz)
+        } else if name.ends_with(b".tar.bz2") || name.ends_with(b".tbz2") || name.ends_with(b".tbz")
+        {
+            Some(Self::TarBz2)
         } else if name.ends_with(b".tar") {
             Some(Self::Tar)
         } else {
@@ -333,7 +356,14 @@ fn exchange(
             }
             match receive.recv_timeout(Duration::from_millis(30)) {
                 Ok(reply) => return reply,
-                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    #[cfg(target_os = "macos")]
+                    crate::resident_memory::check(
+                        child.0.id(),
+                        MAX_STAGE,
+                        "Archive decoder exceeded its memory limit.",
+                    )?;
+                }
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
                     return Err(invalid("archive worker stopped unexpectedly"));
                 }
@@ -360,6 +390,7 @@ fn exchange(
 }
 
 pub(crate) fn worker() -> io::Result<()> {
+    native::prepare_worker();
     let mut input = BufReader::new(io::stdin().lock());
     let mut output = BufWriter::new(io::stdout().lock());
     let hello: Hello = read_frame(&mut input)?;
@@ -492,14 +523,18 @@ fn visit(
     mut member: impl FnMut(&Path, MemberInfo, &mut dyn Read) -> io::Result<()>,
 ) -> io::Result<()> {
     match format {
+        Format::Volume => Err(invalid("Multi-volume archives are not supported.")),
         Format::Zip => visit_zip(file, &mut member),
         Format::Tar => visit_tar(BufReader::new(file), &mut member),
         Format::TarGz => visit_tar(MultiGzDecoder::new(BufReader::new(file)), &mut member),
+        Format::SevenZip | Format::Rar | Format::TarXz | Format::TarBz2 => {
+            native::visit(file, format, &mut member)
+        }
     }
 }
 
 fn visit_zip(file: &File, member: &mut Visit<'_>) -> io::Result<()> {
-    let allowance = std::cell::Cell::new(MAX_ZIP_INDEX);
+    let allowance = std::cell::Cell::new(MAX_INDEX_READ);
     let input = Budget {
         input: BufReader::new(file),
         allowance: &allowance,
@@ -511,7 +546,10 @@ fn visit_zip(file: &File, member: &mut Visit<'_>) -> io::Result<()> {
         let info = zip.by_index_data(index).map_err(io::Error::other)?;
         let path = member_path(info.name_raw())?;
         let directory = info.is_dir();
-        if info.is_symlink() || info.encrypted() || !zip_file_mode(info.unix_mode(), directory) {
+        if info.encrypted() {
+            return Err(invalid("Encrypted archives are not supported."));
+        }
+        if info.is_symlink() || !zip_file_mode(info.unix_mode(), directory) {
             continue;
         }
         if path.as_os_str().is_empty() && directory {
@@ -849,6 +887,24 @@ mod tests {
     use super::*;
     use flate2::{Compression, write::GzEncoder};
     use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
+
+    #[test]
+    fn recognizes_compressed_tar_aliases_and_all_new_extensions_case_insensitively() {
+        for name in [
+            "a.TAR.XZ",
+            "a.TXZ",
+            "a.Tar.Bz2",
+            "a.tbz",
+            "a.TBZ2",
+            "a.RAR",
+            "a.7Z",
+        ] {
+            assert!(is_supported(Path::new(name)), "{name}");
+        }
+        for name in ["a.xz", "a.bz2", "a.7z.txt"] {
+            assert!(!is_supported(Path::new(name)), "{name}");
+        }
+    }
 
     fn append_tar(builder: &mut tar::Builder<impl Write>) -> io::Result<()> {
         let mut header = tar::Header::new_gnu();

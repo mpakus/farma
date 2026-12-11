@@ -15,6 +15,8 @@ mod plugin_menu;
 mod plugins;
 mod preview;
 mod quick_view;
+#[cfg(target_os = "macos")]
+mod resident_memory;
 mod search_ui;
 mod search_worker;
 mod settings;
