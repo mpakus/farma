@@ -164,13 +164,11 @@ impl App {
     }
 
     fn insert_folder_path(&mut self, loc: &Location) {
-        if loc.member.is_none()
-            && let Some(text) = loc
-                .path
-                .to_str()
-                .filter(|s| !s.chars().any(char::is_control))
-        {
-            self.console.paste(text);
+        if loc.member.is_none() {
+            let result = self
+                .console
+                .insert_paths(std::iter::once(loc.path.as_os_str()));
+            self.navigation_result(result);
         } else {
             self.status = i18n::tr("This location has no text path for the command line").into();
         }

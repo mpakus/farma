@@ -2,7 +2,7 @@
 
 Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
-In **v0.22.0**, use **Alt+F7** to find folders and archive members, limit where Farma searches, or match whole words, encoded text and hex bytes. [Search controls](#find-files-with-altf7)
+In **v0.23.0**, insert panel paths into shell commands, complete filenames, and configure how Enter, F3 and F4 handle particular files. F2 commands can prompt for input and use the current file or marked names. [Command customization](#command-customization)
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.22.0
+## Download prebuilt binaries · v0.23.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.22.0/farma-0.22.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.22.0/farma-0.22.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.22.0/farma-0.22.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.22.0/farma-0.22.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.22.0/farma-0.22.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.22.0/farma-0.22.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.22.0/farma-0.22.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.22.0/farma-0.22.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.23.0/farma-0.23.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.23.0/farma-0.23.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.23.0/farma-0.23.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.23.0/farma-0.23.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.23.0/farma-0.23.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.23.0/farma-0.23.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.23.0/farma-0.23.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.23.0/farma-0.23.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.22.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.22.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.23.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.23.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -59,7 +59,7 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | --- | --- |
 | F1 or Alt+H | Open help for the panels, editor or viewer. Select a command and press Enter to run it. In the panels, ? also opens help. |
 | Alt+F1 / Alt+F2 | Choose a mounted volume for the left / right panel. |
-| F2 | Open the user menu. Choose a shell command to run in the active panel’s directory. |
+| F2 | Open the user menu. Commands can prompt for input and use the cursor file or marked names. |
 | F9 | Open the top menu. Left and Right switch menus, Up and Down select an item, Enter runs it, and Esc closes the menu. |
 | Ctrl+O | Switch between the panels and command output. |
 | F3 | View the current file. Shift+F8 chooses the text encoding. F4 or X toggles text and hex. Arrow keys, Page Up/Down, Home and End navigate the view. Esc or F3 returns to the panels. |
@@ -198,6 +198,37 @@ In an F5 or F6 dialog, Shift+Tab from the default button to edit the destination
 ![Command history open over the panels](docs/screenshots/command-history.png)
 
 [Interface reference and port coverage](docs/classic-ui.md)
+
+### Command customization
+
+**Insert names and paths.** While building a command, use **Ctrl+Enter** for the active cursor name or **Ctrl+Shift+Enter** for the passive cursor name. **Ctrl+Alt+J** inserts all marked names, falling back to the cursor if nothing is marked. **Ctrl+Alt+P** inserts the active file’s full path. The insertion actions are also in **F9 → Commands**, including each panel’s folder. This menu works on terminals that intercept modified keys. **Ctrl+F** still opens panel fast find.
+
+**Complete a word.** Type part of a command or filename, then press **Tab** on the nonempty command line. A single match fills the word. When several match, use the arrows and **Enter** to choose, or **Esc** to keep what you typed. Directories end in `/` so you can continue into them. Press **Enter** on the command line to run the finished command. With an empty line, **Tab** switches panels.
+
+**Configure Enter, F3 and F4.** In your profile’s `config.toml`, add one `[[associations]]` table per rule. Each rule accepts `open`, `view` and `edit`, corresponding to those three keys. Masks use the same case-sensitive include/exclude syntax as the panels. When several rules match the requested action, Farma offers them in configuration order. When none match, the usual opener, viewer or editor takes over. Associated programs get the terminal for interactive use. F3 and F4 also honor associations on local Alt+F7 results, with the result’s containing directory as the working directory.
+
+```toml
+[[associations]]
+mask = "*.log;*.out|private*"
+description = "Read with less"
+view = 'less -- !.!'
+
+[user_menu]
+"Find text in marked files" = 'grep -nF -- !?Find text?! !&'
+```
+
+In this example, **F3** opens a matching file in `less`. The **F2** command asks what to find, then runs `grep` against the marked names. Put these tables at the top level of your configuration. Add menu entries to an existing `[user_menu]` table if you already have one.
+
+| Command template | Value |
+| --- | --- |
+| `!.!` | Name of the file under the cursor, including its extension |
+| `!&` | Marked names as separate arguments, or the cursor name when there are no marks |
+| `!\` and `!\!.!` | Panel directory with a trailing slash, and full cursor path |
+| `!#` / `!^` / `![` / `!]` | Use the passive, active, left or right panel for subsequent file substitutions |
+| <code>&#33;&#96;</code> / `!!` | Cursor file extension without its dot / literal exclamation mark |
+| `!?Title?default!` | Ask for a value. Leave the default empty to start with a blank field. **Enter** accepts each answer. **Esc** cancels the entire command. |
+
+In search results, `!&` uses the marked results. Entries outside the cursor file’s directory are passed by full path. Write substitutions as unquoted arguments, including when a filename or answer contains spaces. Use a TOML literal string (single quotes) for commands containing backslashes. Archive-panel members use Farma’s built-in viewer and extraction workflow. Extract a member before passing it to a local program. [Sample configuration](config/farma.toml) · [Terminal tests](tests/pty_commands.py)
 
 ### Folder history and shortcuts
 

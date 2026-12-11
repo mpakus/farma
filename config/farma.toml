@@ -9,6 +9,17 @@ quick_view = false
 # Uncomment to supply the commands shown in the F2 menu.
 # [user_menu]
 # "Disk space" = "df -h ."
+# "Find text in marked files" = "grep -nF -- !?Search text?! !&"
+
+# Local panel associations. Entries are offered in order for each matching action.
+# [[associations]]
+# mask = "*.toml;*.conf|*.bak"
+# description = "Open in vi"
+# edit = "vi -- !.!"
+#
+# [[associations]]
+# mask = "*.log"
+# view = "less -- !.!"
 
 [panels]
 # Each action accepts one key, a list of keys, or [] for no shortcut.
@@ -18,6 +29,10 @@ quick_view = false
 # left_volumes = "Alt+F1"
 # right_volumes = "Alt+F2"
 # fast_find = "Ctrl+F"
+# insert_name = ["Ctrl+Enter", "Ctrl+J"]
+# insert_marked = "Ctrl+Alt+J"
+# insert_path = "Ctrl+Alt+P"
+# complete_command = "Ctrl+Space"
 # mark_mask = ["Ctrl+Alt+M", "Plus"]
 # unmark_mask = ["Ctrl+Alt+U", "-"]
 # invert_selection = ["Ctrl+Alt+I", "*"]

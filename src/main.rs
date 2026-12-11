@@ -1,5 +1,7 @@
 mod archive;
+mod associations;
 mod classic;
+mod command_template;
 mod console;
 mod copy;
 mod desktop;
@@ -160,6 +162,11 @@ enum MaskAction {
 }
 
 enum Dialog {
+    CommandParameter {
+        pending: command_template::Prepared,
+        title: String,
+        input: String,
+    },
     Update(updates::Offer),
     Compare,
     Mask {
@@ -190,6 +197,7 @@ enum Dialog {
 }
 
 enum Opened {
+    CommandCompletions(usize, Vec<String>),
     TreeChildren(Vec<PathBuf>),
     Folder(usize, Option<Box<Panel>>),
     SearchPanel(usize, Box<Panel>),
@@ -569,11 +577,10 @@ impl App {
     }
 
     fn overlay_key(&mut self, key: KeyEvent) -> Option<bool> {
-        if self
-            .menu
-            .as_ref()
-            .is_some_and(classic::Menu::is_document_list)
-        {
+        if control_c(key) && self.opening.is_some() {
+            return Some(self.dispatch(KeyCode::Esc.into()));
+        }
+        if self.menu.as_ref().is_some_and(classic::Menu::is_modal_list) {
             if control_c(key) || key.code == KeyCode::F(12) {
                 self.menu = None;
                 return Some(true);
@@ -705,7 +712,8 @@ impl App {
     }
 
     fn dispatch_panel(&mut self, key: KeyEvent) {
-        if self.panel_mode_key(key)
+        if self.command_line_key(key)
+            || self.panel_mode_key(key)
             || self.tree_key(key)
             || self.history_key(key)
             || self.folder_keys(key)
@@ -941,6 +949,28 @@ impl App {
         true
     }
 
+    fn poll_console(&mut self) {
+        let Some((origin, new_dir)) = self.console.poll() else {
+            return;
+        };
+        if self.status == i18n::tr("A shell command is already running.") {
+            self.status.clear();
+        }
+        let pane = &mut self.panels[self.console_panel];
+        if pane.local_directory() == Some(origin.as_path())
+            && let Some(dir) = new_dir
+        {
+            match Panel::new(dir) {
+                Ok(panel) => *pane = panel,
+                Err(e) => self.navigation_result(Err(e)),
+            }
+        }
+        if let Some(error) = self.refresh_panels() {
+            self.navigation_result(Err(error));
+        }
+        self.quick_view.invalidate();
+    }
+
     fn console_key(&mut self, key: KeyEvent) -> bool {
         let running = self.console.running();
         let consumed = self
@@ -948,6 +978,9 @@ impl App {
             .key(key, self.panels[self.active].last_local_directory());
         if consumed {
             self.status.clear();
+            if running && self.console.editing() && key == KeyCode::Enter.into() {
+                self.status = i18n::tr("A shell command is already running.").into();
+            }
         }
         if !running && self.console.running() {
             self.console_panel = self.active;
@@ -1085,19 +1118,10 @@ impl App {
             }
             Some(Command::Screen(index)) => self.switch_screen(index),
             Some(Command::Document(entry)) => self.reopen_document(entry),
+            Some(Command::Association(path, command)) => self.execute_association(&path, &command),
+            Some(Command::Complete(start, word)) => self.apply_completion(start, &word),
             Some(Command::Recall(index)) => self.console.recall(index),
-            Some(Command::User(index)) => {
-                if !self.console.running()
-                    && let Some((_, command)) =
-                        self.profile.settings.user_menu().into_iter().nth(index)
-                {
-                    self.console_panel = self.active;
-                    self.console.submit(
-                        command.to_owned(),
-                        self.panels[self.active].last_local_directory(),
-                    );
-                }
-            }
+            Some(Command::User(index)) => self.run_user_command(index),
             None => {}
         }
         true
@@ -1151,11 +1175,16 @@ impl App {
             viewer.click_prompt(point);
             return true;
         }
-        if self.opening.is_some() || (self.context() == Context::Panels && self.find_visible()) {
+        if self.opening.is_some()
+            || (self.context() == Context::Panels && self.find_visible() && self.menu.is_none())
+        {
             return true;
         }
         let [top, body, _, prompt, keys] = panel_layout(screen, self.status_height());
-        if self.context() == Context::Panels && event.row == top.y {
+        if self.context() == Context::Panels
+            && event.row == top.y
+            && !self.menu.as_ref().is_some_and(classic::Menu::is_modal_list)
+        {
             if let Some(group) = classic::group_at(top, event.column) {
                 self.open_menu(group);
             }
@@ -1303,7 +1332,7 @@ impl App {
                         }
                         Ok(Opened::ArchiveView(Arc::new(archive), member))
                     });
-                } else {
+                } else if !self.match_association(path, associations::Action::View) {
                     self.view_path(path.to_owned(), None);
                 }
             }
@@ -1315,7 +1344,7 @@ impl App {
                 } else if member.is_some() {
                     find.ui
                         .set_error(i18n::tr("Use F5 to extract before editing.").into());
-                } else {
+                } else if !self.match_association(path, associations::Action::Edit) {
                     self.edit_path(path.to_owned());
                 }
             }
@@ -1371,6 +1400,9 @@ impl App {
     }
 
     fn open_viewer(&mut self) {
+        if self.panel_association(associations::Action::View) {
+            return;
+        }
         let panel = &self.panels[self.active];
         let Some(path) = panel.file_to_view() else {
             self.status = i18n::tr("Select a file to view.").into();
@@ -1403,6 +1435,9 @@ impl App {
     }
 
     fn open_editor(&mut self) {
+        if self.panel_association(associations::Action::Edit) {
+            return;
+        }
         let panel = &self.panels[self.active];
         if panel.local_directory().is_none() {
             self.status = i18n::tr("Use F5 to extract before editing.").into();
@@ -1498,6 +1533,7 @@ impl App {
             return;
         }
         match opened {
+            Ok(Opened::CommandCompletions(start, words)) => self.command_completions(start, words),
             Ok(Opened::TreeChildren(children)) => {
                 if let Some(tree) = &mut self.tree {
                     tree.insert(children);
@@ -1741,6 +1777,9 @@ impl App {
     }
 
     fn enter_panel(&mut self) -> io::Result<()> {
+        if self.panel_association(associations::Action::Open) {
+            return Ok(());
+        }
         if let Some(path) = self.panels[self.active].archive_candidate() {
             if self.job.is_none() {
                 self.status = i18n::format("Opening archive {0}", &[&display_path(&path)]);
@@ -1822,6 +1861,12 @@ impl App {
                     Mode::Metadata
                 };
                 self.start_comparison(mode);
+            }
+            Dialog::CommandParameter {
+                mut pending, input, ..
+            } if key.code == KeyCode::Enter => {
+                pending.answer(input);
+                self.continue_command(pending);
             }
             Dialog::Mask { action, input } if key.code == KeyCode::Enter => {
                 self.apply_mask(action, input);
@@ -2168,9 +2213,9 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
     loop {
         if let Some(launch) = app.console.foreground.take() {
             app.quick_view.clear_graphics()?;
-            drop(input);
+            // The event stream is idle while the child owns the terminal. Recreating it
+            // wakes the shared input poller and can swallow the first key after return.
             let result = launch.run(terminal).await;
-            input = EventStream::new();
             app.status = match result {
                 Err(error) => {
                     i18n::format("Terminal shell: {0}", &[&status_line(&error.to_string())])
@@ -2237,14 +2282,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
                 } else {
                     app.poll_job();
                 }
-                if let Some((origin, new_dir)) = app.console.poll() {
-                    let pane = &mut app.panels[app.console_panel];
-                    if pane.local_directory() == Some(origin.as_path()) && let Some(dir) = new_dir {
-                        match Panel::new(dir) {Ok(panel) => *pane = panel, Err(e) => app.navigation_result(Err(e))}
-                    }
-                    if let Some(error) = app.refresh_panels() {app.navigation_result(Err(error));}
-                    app.quick_view.invalidate();
-                }
+                app.poll_console();
                 next_progress = Instant::now() + JOB_REFRESH;
             },
             result = async { (&mut app.opening.as_mut().expect("opening task").task).await }, if app.opening.is_some() => {

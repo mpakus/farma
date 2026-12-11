@@ -34,6 +34,30 @@ const PANELS: &[Action] = &[
     ("parent", "Parent directory", &["Backspace"]),
     ("mark", "Mark", &["Space"]),
     ("mark_advance", "Mark and advance", &["Insert"]),
+    (
+        "insert_name",
+        "Insert active name",
+        &["Ctrl+Enter", "Ctrl+J"],
+    ),
+    (
+        "insert_passive_name",
+        "Insert passive name",
+        &["Ctrl+Shift+Enter"],
+    ),
+    ("insert_marked", "Insert marked names", &["Ctrl+Alt+J"]),
+    ("insert_path", "Insert active file path", &["Ctrl+Alt+P"]),
+    (
+        "insert_passive_path",
+        "Insert passive file path",
+        &["Ctrl+;"],
+    ),
+    ("insert_folder", "Insert active folder", &["Ctrl+Shift+["]),
+    (
+        "insert_passive_folder",
+        "Insert passive folder",
+        &["Ctrl+Shift+]"],
+    ),
+    ("complete_command", "Complete command line", &["Ctrl+Space"]),
     ("user_menu", "User menu", &["F2"]),
     ("menu", "Menu bar", &["F9"]),
     ("console", "Show or hide panels", &["Ctrl+O"]),
@@ -407,6 +431,7 @@ struct RawSettings {
     remember_documents: bool,
     quick_view: bool,
     user_menu: Option<BTreeMap<String, String>>,
+    associations: Vec<crate::associations::Association>,
     panels: Bindings,
     editor: Bindings,
     viewer: Bindings,
@@ -422,6 +447,7 @@ impl Default for RawSettings {
             remember_documents: true,
             quick_view: false,
             user_menu: None,
+            associations: Vec::new(),
             panels: Bindings::new(),
             editor: Bindings::new(),
             viewer: Bindings::new(),
@@ -441,6 +467,7 @@ pub(crate) struct Settings {
     pub(crate) remember_documents: bool,
     pub(crate) quick_view: bool,
     pub(crate) keymap: Keymap,
+    pub(crate) associations: Vec<crate::associations::Association>,
     user_menu: Option<BTreeMap<String, String>>,
 }
 
@@ -469,6 +496,7 @@ impl Settings {
             quick_view: raw.quick_view,
             keymap: Keymap::compile(raw)?,
             user_menu: raw.user_menu.clone(),
+            associations: raw.associations.clone(),
         })
     }
 

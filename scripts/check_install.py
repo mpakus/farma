@@ -123,6 +123,8 @@ def verify_install(args):
                 suites.append("pty_documents.py")
             if major_minor >= (0, 22):
                 suites.append("pty_advanced_search.py")
+            if major_minor >= (0, 23):
+                suites.append("pty_commands.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:

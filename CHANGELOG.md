@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.23.0 · 2026-12-11
+
+- Insert a cursor name, full path, panel folder or marked filenames into the command line. Complete local paths and executable names with Tab.
+- Configure Enter, F3 and F4 commands with ordered filename masks. Choose between matching actions and run interactive programs in the terminal.
+- F2 commands and file associations can use panel names, marked files and prompted values. Cancel any prompt to return without running the command.
+
 ## v0.22.0 · 2026-12-11
 
 - Alt+F7 can search the current folder, a folder tree or selected folders. Include folder names and archive members, then view, copy or reveal a match directly from the results.

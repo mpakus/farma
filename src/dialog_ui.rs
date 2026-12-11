@@ -382,7 +382,7 @@ impl crate::Dialog {
                 true,
                 0,
             ),
-            Dialog::Name { .. } | Dialog::Mask { .. } => {
+            Dialog::Name { .. } | Dialog::Mask { .. } | Dialog::CommandParameter { .. } => {
                 (&[("OK", KeyCode::Enter), CANCEL], true, 0)
             }
             Dialog::Trash(_) => (&[("Trash", KeyCode::Char('y')), CANCEL], false, 1),
@@ -411,7 +411,9 @@ impl crate::Dialog {
 
     pub(crate) fn field(&self) -> Option<&str> {
         match self {
-            Self::Name { input, .. } | Self::Mask { input, .. } => Some(input),
+            Self::Name { input, .. }
+            | Self::Mask { input, .. }
+            | Self::CommandParameter { input, .. } => Some(input),
             Self::Transfer {
                 destination, draft, ..
             } => draft.as_deref().or_else(|| destination.to_str()),
@@ -422,6 +424,7 @@ impl crate::Dialog {
     pub(crate) fn edit(&mut self, state: &mut State, key: KeyEvent) {
         match self {
             Self::Mask { input, .. }
+            | Self::CommandParameter { input, .. }
             | Self::Name {
                 action: crate::NamedAction::CopyCursor(_),
                 input,
@@ -429,7 +432,9 @@ impl crate::Dialog {
                 input.clear();
                 state.cursor = None;
             }
-            Self::Mask { input, .. } => state.edit(input, key, 4096),
+            Self::Mask { input, .. } | Self::CommandParameter { input, .. } => {
+                state.edit(input, key, 4096);
+            }
             Self::Name { input, .. } => state.edit(input, key, 1024),
             Self::Transfer {
                 destination, draft, ..
@@ -446,7 +451,9 @@ impl crate::Dialog {
         let controls = self.controls();
         if controls.field && state.focus(controls) == 0 {
             match self {
-                Self::Mask { input, .. } => state.insert(input, text, 4096),
+                Self::Mask { input, .. } | Self::CommandParameter { input, .. } => {
+                    state.insert(input, text, 4096);
+                }
                 Self::Name { input, .. } => state.insert(input, text, 1024),
                 Self::Transfer {
                     destination, draft, ..
@@ -464,6 +471,7 @@ impl crate::Dialog {
         use crate::zip_write::Change;
         use crate::{Dialog, NamedAction, Operation, display_path};
         let (title, body, field, warning) = match self {
+            Dialog::CommandParameter {title,input,..} => (i18n::tr("Command parameter"), title.clone(), Some(input.as_str()), false),
             Dialog::Update(offer) => (i18n::tr("Farma update"), offer.description(), None, false),
             Dialog::Compare => (
                 i18n::tr("Compare folders"),

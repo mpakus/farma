@@ -20,6 +20,8 @@ use tokio::signal::unix::{SignalKind, signal};
 pub(crate) struct Foreground {
     pub(super) directory: PathBuf,
     pub(super) command: Option<String>,
+    pub(super) arguments: Vec<std::ffi::OsString>,
+    pub(super) label: Option<String>,
 }
 
 impl Foreground {
@@ -53,7 +55,8 @@ impl Foreground {
             EnableMouseCapture,
             EnableBracketedPaste
         )?;
-        terminal.clear()?;
+        // Repaint at the current size without consuming input for a cursor-position query.
+        terminal.resize(terminal.size()?.into())?;
         result
     }
 
@@ -61,11 +64,12 @@ impl Foreground {
         let mut process = if let Some(line) = &self.command {
             writeln!(
                 io::stdout(),
-                "{}>{line}",
-                crate::panels::display_path(&self.directory)
+                "{}>{}",
+                crate::panels::display_path(&self.directory),
+                self.label.as_deref().unwrap_or(line)
             )?;
             let mut shell = Command::new("/bin/sh");
-            shell.args(["-c", line]);
+            shell.args(["-c", line, "/bin/sh"]).args(&self.arguments);
             shell
         } else {
             let executable = std::env::var_os("SHELL").filter(|name| Path::new(name).is_absolute());

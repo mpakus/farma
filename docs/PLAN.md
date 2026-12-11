@@ -1,6 +1,6 @@
 # Farma feature plan
 
-At v0.22.0, items 1 and 3–26 have shipped. Items 27–30 are planned. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including additional panel modes, command customization, macros and virtual panels. [Compatibility audit](far-parity.md)
+At v0.23.0, items 1 and 3–27 have shipped. Items 28–30 are planned. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including additional panel modes, command customization, macros and virtual panels. [Compatibility audit](far-parity.md)
 
 | Order | Feature | First complete workflow | Effort | Status in v0.7.0 |
 | --- | --- | --- | --- | --- |
@@ -89,7 +89,7 @@ The terminal suite uses a disposable profile, release feed and installation pref
 | 24 | Folder totals, Info and Tree panels | Ctrl+Q counts local and archive folders with cancellation. Ctrl+L shows filesystem space and Ctrl+T opens a lazy directory tree. [Terminal tests](../tests/pty_folder_panels.py) | Done in v0.20.0 |
 | 25 | Open documents and histories | F12 switches live editors, viewers and panels. Alt+F8 recalls commands across restarts. Alt+F11 reopens local documents and archive members. Shift+F2 and Ctrl+Shift+S open Save As. [Terminal tests](../tests/pty_documents.py) | Done in v0.21.0 |
 | 26 | Advanced Alt+F7 search | Search a folder tree, the current folder or selected folders. Include matching folders and archive members, choose a text encoding, match whole words or search for hex bytes. [Terminal tests](../tests/pty_advanced_search.py) | Done in v0.22.0 |
-| 27 | Command line, user menu and associations | Insert panel paths or marked names into a command, complete it, configure per-mask open/view/edit actions, and use prompts and substitutions in the F2 menu. | Planned |
+| 27 | Command line, user menu and associations | Insert panel paths or marked names, complete a shell word, and run per-mask open/view/edit commands. F2 and associations share file substitutions and cancellable prompts. [Terminal tests](../tests/pty_commands.py) | Done in v0.23.0 |
 | 28 | Advanced viewing and editing | Add F3 wrap, bookmarks, hex search and position-preserving handoff to F4. Add go-to-line, regex/replace-all, column blocks, Shift+F4 create and selectable save line endings. | Planned |
 | 29 | File operations and metadata | Copy only newer files from a filtered selection, support multiple destinations, create links, and edit permissions and timestamps. | Planned |
 | 30 | Plugin-provided panels | An independently installed provider lists entries, navigates and reads files, and advertises optional writes. Use a temporary search-results panel as the first provider. | Planned |

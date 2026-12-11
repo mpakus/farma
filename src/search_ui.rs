@@ -102,6 +102,21 @@ impl Search {
         }
     }
 
+    pub(crate) fn current_local_path(&self) -> Option<&std::path::Path> {
+        let (path, member) = self.paths.get(self.selected)?.location.parts();
+        member.is_none().then_some(path)
+    }
+
+    pub(crate) fn marked_local_paths(&self) -> Option<Vec<std::path::PathBuf>> {
+        self.marked
+            .iter()
+            .map(|&i| {
+                let (path, member) = self.paths[i].location.parts();
+                member.is_none().then(|| path.to_owned())
+            })
+            .collect()
+    }
+
     pub(crate) fn set_error(&mut self, message: String) {
         self.error = message;
     }

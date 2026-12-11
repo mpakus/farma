@@ -70,6 +70,8 @@ const LEFT_VOLUMES: usize = LANGUAGES + 1;
 const RIGHT_VOLUMES: usize = LEFT_VOLUMES + 1;
 const SCREENS: usize = RIGHT_VOLUMES + 1;
 const DOCUMENTS: usize = SCREENS + 1;
+const ASSOCIATIONS: usize = DOCUMENTS + 1;
+const COMPLETIONS: usize = ASSOCIATIONS + 1;
 
 fn initial_matches(label: &str, ch: char) -> bool {
     label
@@ -251,8 +253,10 @@ pub(crate) enum Command {
     Swap,
     User(usize),
     Recall(usize),
+    Complete(usize, String),
     Screen(usize),
     Document(crate::screens::DocumentEntry),
+    Association(std::path::PathBuf, String),
 }
 
 pub(crate) struct Menu {
@@ -260,6 +264,35 @@ pub(crate) struct Menu {
     pub row: usize,
     items: Vec<(String, String, Command)>,
 }
+
+const COMMANDS: &[(&str, Command)] = {
+    use Command::{Binding, Refresh, RunLine, Shell, Swap};
+    &[
+        ("User menu", Binding("user_menu")),
+        ("Swap panels", Swap),
+        ("Show or hide panels", Binding("console")),
+        ("Reread panels", Refresh),
+        ("Terminal shell", Shell),
+        ("Run line in terminal", RunLine),
+        ("Command history", Binding("history")),
+        ("Document history", Binding("document_history")),
+        ("Open screens", Binding("screens")),
+        ("Find files", Binding("find_files")),
+        ("Folder history", Binding("folder_history")),
+        ("Folder shortcuts", Binding("folder_shortcuts")),
+        ("Fast find", Binding("fast_find")),
+        ("Compare folders", Binding("compare")),
+        ("Plugins", Binding("plugins")),
+        ("Insert active name", Binding("insert_name")),
+        ("Insert passive name", Binding("insert_passive_name")),
+        ("Insert marked names", Binding("insert_marked")),
+        ("Insert active file path", Binding("insert_path")),
+        ("Insert passive file path", Binding("insert_passive_path")),
+        ("Insert active folder", Binding("insert_folder")),
+        ("Insert passive folder", Binding("insert_passive_folder")),
+        ("Complete command line", Binding("complete_command")),
+    ]
+};
 
 impl Menu {
     fn volume_command(group: usize) -> Command {
@@ -276,7 +309,7 @@ impl Menu {
         keys: &Keymap,
         users: impl Iterator<Item = String>,
     ) -> Self {
-        use Command::{Binding, Help, Panel, Refresh, RunLine, Shell, Swap, User};
+        use Command::{Binding, Help, Panel, Refresh, User};
         let entries: &[(&str, Command)] = match group {
             0 | 4 => &[
                 ("Full", Panel(true)),
@@ -311,23 +344,7 @@ impl Menu {
                 ("Create archive", Binding("create_zip")),
                 ("Quit", Binding("quit")),
             ],
-            2 => &[
-                ("User menu", Binding("user_menu")),
-                ("Swap panels", Swap),
-                ("Show or hide panels", Binding("console")),
-                ("Reread panels", Refresh),
-                ("Terminal shell", Shell),
-                ("Run line in terminal", RunLine),
-                ("Command history", Binding("history")),
-                ("Document history", Binding("document_history")),
-                ("Open screens", Binding("screens")),
-                ("Find files", Binding("find_files")),
-                ("Folder history", Binding("folder_history")),
-                ("Folder shortcuts", Binding("folder_shortcuts")),
-                ("Fast find", Binding("fast_find")),
-                ("Compare folders", Binding("compare")),
-                ("Plugins", Binding("plugins")),
-            ],
+            2 => COMMANDS,
             3 => &[
                 ("Language", Command::Language),
                 ("Check for updates", Command::CheckUpdates),
@@ -384,8 +401,19 @@ impl Menu {
         }
     }
 
-    pub(crate) fn is_document_list(&self) -> bool {
-        matches!(self.group, SCREENS | DOCUMENTS)
+    pub(crate) fn completions(start: usize, words: Vec<String>) -> Self {
+        Self {
+            group: COMPLETIONS,
+            row: 0,
+            items: words
+                .into_iter()
+                .map(|word| (word.clone(), String::new(), Command::Complete(start, word)))
+                .collect(),
+        }
+    }
+
+    pub(crate) fn is_modal_list(&self) -> bool {
+        matches!(self.group, SCREENS | DOCUMENTS | ASSOCIATIONS | COMPLETIONS)
     }
 
     pub(crate) fn screens(rows: Vec<String>, active: usize) -> Self {
@@ -396,6 +424,23 @@ impl Menu {
                 .into_iter()
                 .enumerate()
                 .map(|(i, s)| (s, String::new(), Command::Screen(i)))
+                .collect(),
+        }
+    }
+
+    pub(crate) fn associations(path: &std::path::Path, matches: Vec<(&str, &str)>) -> Self {
+        Self {
+            group: ASSOCIATIONS,
+            row: 0,
+            items: matches
+                .into_iter()
+                .map(|(label, command)| {
+                    (
+                        super::status_line(label),
+                        String::new(),
+                        Command::Association(path.to_owned(), command.to_owned()),
+                    )
+                })
                 .collect(),
         }
     }
@@ -464,8 +509,10 @@ impl Menu {
     }
     fn title(&self) -> &'static str {
         tr(match self.group {
+            COMPLETIONS => "Command completions",
             SCREENS => "Open screens",
             DOCUMENTS => "Document history",
+            ASSOCIATIONS => "File associations",
             USER => "User menu",
             LANGUAGES => "Language",
             LEFT_VOLUMES => "Left panel volumes",
@@ -598,7 +645,7 @@ impl Menu {
             frame.render_widget(Block::new().style(style), row);
             let label = if matches!(
                 self.group,
-                LEFT_VOLUMES | RIGHT_VOLUMES | SCREENS | DOCUMENTS
+                LEFT_VOLUMES | RIGHT_VOLUMES | SCREENS | DOCUMENTS | COMPLETIONS
             ) {
                 crate::panels::tail(label, usize::from(row.width.saturating_sub(width + 1)))
             } else {

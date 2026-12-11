@@ -1,4 +1,6 @@
 mod foreground;
+mod panel;
+mod paths;
 pub(crate) use foreground::Foreground;
 
 use std::collections::VecDeque;
@@ -31,15 +33,16 @@ struct Job {
 }
 
 impl Job {
-    fn start(text: &str, directory: &Path) -> io::Result<Self> {
+    fn start(text: &str, directory: &Path, args: &[OsString]) -> io::Result<Self> {
         let (output, writer) = UnixStream::pair()?;
         output.set_nonblocking(true)?;
         let final_directory = NamedTempFile::new()?;
         // A separate descriptor keeps the shell's final working directory out of its output.
-        let script = format!("exec 3>\"$1\" || exit 1\nset --\ntrap 'pwd -P >&3' 0\n{text}");
+        let script = format!("exec 3>\"$1\" || exit 1\nshift\ntrap 'pwd -P >&3' 0\n{text}");
         let child = Command::new("/bin/sh")
             .args(["-c", &script, "sh"])
             .arg(final_directory.path())
+            .args(args)
             .current_dir(directory)
             .process_group(0)
             .stdin(Stdio::null())
@@ -246,18 +249,44 @@ impl Console {
         if self.running() || command.is_empty() {
             return;
         }
+        self.start_captured(&command, cwd, &[], &command);
+        self.remember(command);
+    }
+
+    pub(crate) fn run_template(
+        &mut self,
+        script: String,
+        args: Vec<OsString>,
+        label: &str,
+        cwd: &Path,
+        foreground: bool,
+    ) {
+        if foreground {
+            self.foreground = Some(Foreground {
+                directory: cwd.into(),
+                command: Some(script),
+                arguments: args,
+                label: Some(label.to_owned()),
+            });
+        } else if args.is_empty() && script == label {
+            self.submit(script, cwd);
+        } else {
+            self.start_captured(&script, cwd, &args, label);
+        }
+    }
+
+    fn start_captured(&mut self, script: &str, cwd: &Path, args: &[OsString], label: &str) {
         self.reset_input();
         self.visible = true;
         self.transcript.scroll = 0;
         self.transcript
-            .line(format!("{}>{command}", display_path(cwd)));
-        match Job::start(&command, cwd) {
+            .line(format!("{}>{label}", display_path(cwd)));
+        match Job::start(script, cwd, args) {
             Ok(job) => self.job = Some(job),
             Err(error) => self
                 .transcript
                 .line(crate::i18n::format("Shell: {0}", &[&error])),
         }
-        self.remember(command);
     }
 
     fn remember(&mut self, command: String) {
@@ -282,6 +311,8 @@ impl Console {
         self.foreground = Some(Foreground {
             directory: cwd.into(),
             command: None,
+            arguments: Vec::new(),
+            label: None,
         });
     }
 
@@ -292,6 +323,8 @@ impl Console {
             self.foreground = Some(Foreground {
                 directory: cwd.into(),
                 command: Some(command),
+                arguments: Vec::new(),
+                label: None,
             });
             self.reset_input();
         }
