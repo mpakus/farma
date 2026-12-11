@@ -1,8 +1,8 @@
 # Farma
 
-Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
+Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-In **v0.26.0**, press **F6** in Find results to put matches in a temporary panel. View files from different folders and archives side by side with a destination panel, or mark several results for one copy. [Search controls](#find-files-with-altf7)
+**New in v0.26.0:** Press **Alt+F7** to search, then **F6** in the results. Matches from different folders and archives appear together in a temporary panel, where you can mark them for a single **F5** copy. **F11** also opens independently installed providers for browsing folders and reading files. [Search controls](#find-files-with-altf7) · [Plugin controls](#discover-plugins-with-f11)
 
 ## Install
 
@@ -45,6 +45,16 @@ The standalone updater verifies the archive’s SHA-256 against GitHub’s relea
 
 Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.26.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.26.0) · [Changelog](CHANGELOG.md)
 
+## Feature guide
+
+| What you want to do | Where to start |
+| --- | --- |
+| Find files across folders and archives | Search by name, text or hex bytes. Keep the matches in a panel, or jump to the original folder. [Find files](#find-files-with-altf7) |
+| Copy a selection or its differences | Compare folders, mark by mask, copy newer files to several destinations, create links or edit Unix permissions and timestamps. [Compare panels](#compare-two-folders) · [File operations](#file-operations-and-attributes) |
+| Inspect or edit a document | View text or hex, change encodings, edit rectangular selections and replace a regex across a file. Switch open documents with F12. [Viewer and editor](#advanced-viewing-and-editing) · [Document switching](#switch-documents-and-recall-history) |
+| Inspect a file before opening it | Use Quick View for images, PDFs, office documents, video frames and tables. Select a Git repository to browse branches, commits and messages. [Previews](#preview-files-and-update-zip-archives) · [Git history](#preview-a-git-repository) |
+| Customize your workspace | Assign keys, define commands by filename mask, or install a preview or panel provider. [Settings](#settings-and-keymaps) · [Command customization](#command-customization) · [Plugins](#discover-plugins-with-f11) |
+
 ## Run Farma
 
 Run the downloaded binary as `./bin/farma /path/to/left /path/to/right` from the extracted directory. To build and run from a source checkout, use stable Rust.
@@ -64,6 +74,8 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | Ctrl+O | Switch between the panels and command output. |
 | F3 | View the current file. Shift+F8 chooses the text encoding. F4 or X toggles text and hex. Arrow keys, Page Up/Down, Home and End navigate the view. Esc or F3 returns to the panels. |
 | F4 | Edit the current local text file. F2 saves. Shift+F2 or Ctrl+Shift+S opens Save As with a choice of encoding. Esc returns to the panels. |
+| F5 | Copy the marks or the cursor item. In the local copy dialog, F6 toggles newer-only copying, F7 edits the mask and F8 enables multiple destinations. |
+| Alt+F6 / Ctrl+A | Create hard or symbolic links / edit Unix permissions and timestamps for local entries. |
 | F6 | Move the marked entries or current item to the other panel. Shift+F6 renames a single selected item in place. |
 | F7 | Create a directory in the active panel. |
 | Ctrl+F3 / Ctrl+F4 / Ctrl+F5 / Ctrl+F6 | Sort the active panel by name / extension / modification time / size. Repeat to reverse. |
@@ -186,6 +198,8 @@ Archive search examines one archive level and uses the same format readers as ar
 
 **Working in the temporary panel.** Use **Tab** to switch to the opposite panel and choose a destination. Back in the results, **F3** views the cursor file, **F4** edits a local file and **F5** copies the marks or the cursor item. **Enter** reveals the selected entry in its original folder or archive. **Esc** closes the temporary panel and restores the original listing. The list is a snapshot taken when you press **F6**. [Terminal tests](tests/pty_temp_panel.py)
 
+![Temporary panel with stations/north.csv and a CSV inside winter.zip marked for copying to the Delivery panel](docs/screenshots/search-results-panel.png)
+
 ### Menus and command line
 
 Type a command at the path prompt and press Enter. Farma runs it with `/bin/sh` in the active local directory. A successful `cd` updates the active local panel. Ctrl+E and Ctrl+X recall earlier and later commands. Alt+F8 or the ↑ at the right of the prompt opens command history. Select an entry to edit it before execution. Ctrl+C interrupts a running command. For programs that read from the terminal, type the command and choose **Commands → Run line in terminal**, or use Shift+Enter if your terminal sends it. **Commands → Terminal shell** starts an interactive shell. Exit the shell to return to Farma.
@@ -193,8 +207,6 @@ Type a command at the path prompt and press Enter. Farma runs it with `/bin/sh` 
 ![Files menu open over the panels](docs/screenshots/files-menu.png)
 
 In an F5 or F6 dialog, Shift+Tab from the default button to edit the destination directory. Tab moves between the field and the buttons. Esc cancels. Clicking a button also activates it.
-
-![F5 Copy dialog with its destination field and confirmation buttons](docs/screenshots/copy-dialog.png)
 
 ![Command output in the active panel’s directory](docs/screenshots/console.png)
 
@@ -211,6 +223,10 @@ In an F5 or F6 dialog, Shift+Tab from the default button to edit the destination
 | Copy to several directories | Press **F8** in the copy dialog, then **Ctrl+U** to clear the field. Enter existing destinations separated by commas or semicolons, for example `../backup;"/Volumes/Work, East"`. Double a literal quote inside a quoted path. Relative paths start at the active panel. **Esc** cancels the dialog or stops a running job. Completed copies remain on disk. |
 | Create links | **Alt+F6** defaults to hard links for regular files and symbolic links when the selection includes a directory or symlink. **F6** switches the link type. Leave the destination blank to use the opposite local panel. For one entry you can supply a new link name relative to that folder. Multiple entries need an existing directory. Existing names are preserved. Hard links require the same filesystem. |
 | Edit attributes | **Ctrl+A** in the panels opens Unix attributes for the marks or the cursor entry. **F6** cycles through octal permissions, modification time and access time. Three octal digits preserve special mode bits. Four set the full mode. Enter times in UTC as `YYYY-MM-DD HH:MM:SS`. Blank fields retain their values. **Enter** applies the changes and **Esc** cancels. |
+
+![F5 set to copy only newer CSV files to the Delivery and Backup directories](docs/screenshots/copy-dialog.png)
+
+![Ctrl+A editing survey.toml permissions and its UTC modification time](docs/screenshots/unix-attributes.png)
 
 The link and attribute actions are also in **F9 → Files**. Permissions and times apply directly to the selected files and directories. Directory contents and symlink targets are left untouched. Archive F5 operations continue to use the archive extraction or ZIP update dialog. [Copy tests](tests/pty_advanced_copy.py) · [Link tests](tests/pty_links.py) · [Attribute tests](tests/pty_attributes.py)
 
@@ -309,11 +325,13 @@ Press **F11** in the panels and select a plugin to see its formats, status and m
 
 Select a panel provider in **F11** and press **Enter** to browse it. **Enter** opens a folder, **F3** reads a virtual file, **Backspace** returns to the parent and **Esc** closes the panel. Release packages include the search-results provider. Its entries keep their original local paths or archive member identities. [Panel protocol](docs/plugins.md#install-a-panel-provider)
 
-![F11 showing the CSV and TSV provider after a successful preview](docs/screenshots/plugins.png)
+![F11 lists Delimited table and Search results, with the panel provider selected and its list and read capabilities visible](docs/screenshots/plugins.png)
 
 To add another provider, install its directory under `plugins/` beside your `config.toml` and press **F5** inside F11 to reload. Plugins run with your account’s permissions. The plugin guide includes the user directories, manifest fields and a working example. [Plugin guide](docs/plugins.md#install-a-quick-view-plugin)
 
 ![A CSV file rendered by the Delimited table plugin in Quick View](docs/screenshots/table-preview.png)
+
+The plugin roadmap compares the Far Manager plugins with Farma’s shipped equivalents. Its first three proposals are a Docker container and log explorer, a Kubernetes pod and log explorer, and a local inbox for AI agent transcripts and patches. Interactive agent sessions and reviewed edits come later in the plan. [Plugin inventory and proposed delivery order](docs/PLAN-PLUGINS.md)
 
 ## Preview files and update ZIP archives
 
@@ -353,6 +371,8 @@ Select a repository folder and press **Ctrl+Q**. If you are already inside the r
 | **Esc**, **Ctrl+Q** | Esc returns from details or branches, cancels search input, or gives focus back to the file panel. Ctrl+Q closes Quick View. |
 
 Farma uses `git` from `PATH` and reads local objects. Browsing another branch works with uncommitted files. Moving the panel cursor to a different entry cancels a pending preview. [Git preview tests](tests/pty_git.py)
+
+![Git Quick View showing the main branch and four commits for the selected fieldwork repository](docs/screenshots/git-history.png)
 
 ### Create an archive
 
@@ -406,6 +426,8 @@ In the viewer, press **F7** or **Ctrl+F**, enter case-sensitive text and press *
 | Edit a rectangle | Hold **Alt+Shift** and use the arrows. **Ctrl+Insert** copies, **Shift+Delete** cuts and **Shift+Insert** pastes the block, including into another open editor. **Ctrl+U** clears the selection. |
 | Choose line endings | **Shift+F2** opens Save As. **F6** cycles through preserving the original endings, LF, CRLF and CR. **F8** chooses the output encoding. |
 
+![F4 Replace dialog with a regular expression matching numbered station keys in survey.toml](docs/screenshots/editor-regex.png)
+
 From a local panel, **Shift+F4** or **F9 → Files → Open or create file** prompts for a filename. An existing file opens for editing. A new file appears on disk at the first successful save. Cancelling or discarding the draft leaves the directory untouched.
 
 **F4** from the panels opens a local file for editing. Colors update while you type and when you undo an edit.
@@ -436,7 +458,9 @@ FARMA_LSP="$(rustup which rust-analyzer)" cargo run --locked -- /path/to/project
 
 Use `FARMA_LSP_ARGS` for an optional JSON array of arguments. `FARMA_HIGHLIGHTER` and `FARMA_HIGHLIGHTER_ARGS` configure an external colorizer. [Editor plugin protocol](docs/plugins.md#editor-plugins-in-farma)
 
-Run the unit tests and terminal smoke test from the project root.
+## Test Farma
+
+Run the unit and terminal tests from the project root.
 
 ```sh
 cargo test --locked
@@ -454,6 +478,10 @@ python3 tests/pty_panel_viewer.py
 python3 tests/pty_compare_plugins.py
 python3 tests/pty_classic.py
 python3 tests/pty_foreground.py target/debug/farma
+python3 tests/pty_advanced_documents.py target/debug/farma
+python3 tests/pty_advanced_copy.py target/debug/farma
+python3 tests/pty_attributes.py target/debug/farma
+python3 tests/pty_temp_panel.py target/debug/farma
 ```
 
 To include the real language-server check, pass `--rust-analyzer "$(rustup which rust-analyzer)"` to `tests/pty_editor.py`.
@@ -464,12 +492,14 @@ To check actual terminal colors in F3 and F4, install `benchmarks/requirements.t
 
 The local reference checkout, when present at `Far-Manager/`, contains excerpts from several file managers. Far Group’s upstream source and help define the Windows behavior. The Unix port far2l provides a runnable comparison on the two target platforms. [Source inventory and traced workflows](docs/source-map.md)
 
-| Read | What it decides |
+| Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature plan](docs/PLAN.md) | Numbered milestones, shipped workflows and remaining Far Manager gaps |
+| [Feature plan](docs/PLAN.md) | 29 of 30 numbered items shipped through v0.26.0. Preview diagnostics are partial. |
+| [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
+| [Plugin roadmap](docs/PLAN-PLUGINS.md) | Upstream plugin inventory and 12 proposed additions, with dependencies and acceptance checks |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
-| [Plugin contract and format support](docs/plugins.md) | How to implement a colorizer, completion provider, archive panel or previewer, including fallbacks and failure handling |
+| [Plugin contract and format support](docs/plugins.md) | Shipped panel and preview protocols, editor integrations, archive formats and proposed API extensions |
 | [Delivery and performance tests](docs/delivery.md) | Feature scope by milestone, the first implementation slice, platform tests and the comparison that would justify a speed or memory claim |
 | [Install and package Farma](docs/install.md) | Release archive contents, checksum verification and clean-install checks |
 | [far2l benchmarks](docs/benchmarks.md) | Measured startup and memory, platform details and gate results |
