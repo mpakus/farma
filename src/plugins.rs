@@ -101,6 +101,11 @@ impl Registry {
         }
         registry.builtin(crate::docker::ID, "Docker", "--docker-provider");
         registry.builtin(crate::kubernetes::ID, "Kubernetes", "--kubernetes-provider");
+        registry.builtin(
+            crate::agent_runs::ID,
+            i18n::tr("AI agent runs"),
+            crate::agent_runs::FLAG,
+        );
         registry.editor(
             "FARMA_HIGHLIGHTER",
             i18n::tr("External highlighter"),
@@ -167,6 +172,7 @@ impl Registry {
             .any(|role| role == "panel.list")
             .then_some(())?;
         Some(PanelProvider {
+            working_directory: entry.provider.as_ref()?.directory.clone(),
             program: entry.provider.clone()?,
             name: entry.info.name.clone(),
             id: entry.info.id.clone(),

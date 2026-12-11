@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "title": "Fix the greeting",
+  "task": "task.md",
+  "transcript": "transcript.md",
+  "changed_files": "files.txt",
+  "diff": "change.diff"
+}

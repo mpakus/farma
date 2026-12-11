@@ -182,7 +182,8 @@ def package(args):
             plugin.mkdir(parents=True)
             for name in ("plugin.toml", program):
                 shutil.copyfile(ROOT / "examples/plugins" / package / name, plugin / name)
-        documents = (*sorted(docs.glob("*.md")), *sorted((docs / "screenshots").glob("*.png")))
+        documents = (*sorted(docs.glob("*.md")), *sorted((docs / "screenshots").glob("*.png")),
+                     *sorted((docs / "agent-runs" / "example").glob("*")))
         for source in (ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "LICENSE", ROOT / "config/farma.toml", *documents):
             destination = package_dir / source.relative_to(ROOT)
             destination.parent.mkdir(parents=True, exist_ok=True)

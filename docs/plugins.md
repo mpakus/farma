@@ -1,6 +1,6 @@
 # Plugin API and format support
 
-Farma 0.28.0 discovers file-panel and Quick View providers by manifest. Editor highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
+Farma 0.29.0 discovers file-panel and Quick View providers by manifest. Editor highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
 
 ## Editor plugins in Farma
 
@@ -109,6 +109,27 @@ Each pod row carries its UID. F3 shows condition types, statuses and reasons. Th
 Kubernetes panel requests have a 12-second deadline within the 30-second operation budget, allowing for credential helper startup and the two identity checks. Its compound IDs allow up to 4,096 characters for qualified context and resource names. [Implementation](../src/kubernetes.rs) · [Terminal and snapshot tests](../tests/pty_kubernetes.py)
 
 To repeat the live check, use a ready test pod whose selected container has restarted once. Its previous logs must contain `farma-p02-previous` and its current logs must contain `farma-p02-current`. Run `python3 tests/pty_kubernetes.py target/debug/farma --live CONTEXT NAMESPACE POD CONTAINER` with a kubeconfig that can read that workload.
+
+### AI agent runs
+
+F11 → AI agent runs opens the active local directory as a read-only inbox. The built-in provider `org.farma.agent-runs` looks for `run.json` inside each immediate subdirectory. It reads only local files. A typical version 1 export looks like this.
+
+```json
+{
+  "version": 1,
+  "title": "Fix the greeting",
+  "task": "task.md",
+  "transcript": "transcript.md",
+  "changed_files": "files.txt",
+  "diff": "change.diff"
+}
+```
+
+Use UTF-8 JSON up to 64 KiB with a nonblank title of at most 160 characters. Each of the four file fields is optional. Omit fields for unfinished work. A partial manifest can expose just the task. An unreadable or malformed manifest leaves other runs accessible. If a referenced patch is missing, F3 reports the error and you can still open the transcript.
+
+Paths use slash-separated names relative to that run. Nested folders are allowed. Absolute paths, empty components, `.`, `..`, symlinks, multiply linked files and special files are rejected. Keep each artifact within 64 MiB. The worker snapshots each read, so paging through a transcript remains consistent. Reopen it to refresh. Run IDs include the folder name, device and inode and allow up to 512 characters. A folder replaced by a different inode requires reopening the list.
+
+Open `docs/agent-runs` to try the bundled sample. [Sample manifest](agent-runs/example/run.json) · [Implementation](../src/agent_runs.rs) · [Terminal and confinement tests](../tests/pty_agent_runs.py)
 
 ### Search results provider
 

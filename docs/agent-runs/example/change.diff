@@ -1,0 +1,5 @@
+--- a/src/greeting.rs
++++ b/src/greeting.rs
+@@ -2 +2 @@
+-    println!("Hello");
++    println!("Hello, {name}");

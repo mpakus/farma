@@ -1,0 +1,11 @@
+AI agent runs	Запуски ИИ-агентов	Запуски ШІ-агентів	AI エージェントの実行履歴	Ejecuciones de agentes de IA	KI-Agentenläufe	Esecuzioni di agenti IA	Körningar av AI-agenter
+Task	Задача	Завдання	タスク	Tarea	Aufgabe	Attività	Uppgift
+Transcript	Переписка	Листування	会話記録	Transcripción	Protokoll	Trascrizione	Konversation
+Changed files	Изменённые файлы	Змінені файли	変更ファイル	Archivos modificados	Geänderte Dateien	File modificati	Ändrade filer
+Proposed diff	Предлагаемые изменения	Запропоновані зміни	変更案	Cambios propuestos	Vorgeschlagene Änderungen	Modifiche proposte	Föreslagna ändringar
+Invalid or incomplete run.json.	Некорректный или неполный run.json.	Некоректний або неповний run.json.	run.json が無効または不完全です。	run.json no es válido o está incompleto.	run.json ist ungültig oder unvollständig.	run.json non valido o incompleto.	Ogiltig eller ofullständig run.json.
+Run artifact missing, unsafe or too large.	Файл запуска отсутствует, небезопасен или слишком велик.	Файл запуску відсутній, небезпечний або завеликий.	実行ファイルが見つからないか、安全でないか、大きすぎます。	Falta el archivo, no es seguro o es demasiado grande.	Die Datei fehlt, ist unsicher oder zu groß.	File mancante, non sicuro o troppo grande.	Filen saknas, är osäker eller är för stor.
+Open a local folder of exported runs first.	Сначала откройте локальную папку с экспортом запусков.	Спочатку відкрийте локальну теку з експортом запусків.	エクスポートした履歴のローカルフォルダーを開いてください。	Abre primero una carpeta local de ejecuciones exportadas.	Öffnen Sie zuerst einen lokalen Ordner mit exportierten Läufen.	Apri prima una cartella locale di esecuzioni esportate.	Öppna först en lokal mapp med exporterade körningar.
+No run folders with run.json found here.	Здесь нет папок запусков с run.json.	Тут немає тек запусків із run.json.	run.json を含むフォルダーがありません。	No hay carpetas de ejecución con run.json.	Keine Laufordner mit run.json gefunden.	Nessuna cartella di esecuzione con run.json.	Inga körningsmappar med run.json hittades.
+Too many exported runs.	Слишком много экспортированных запусков.	Забагато експортованих запусків.	エクスポートした履歴が多すぎます。	Demasiadas ejecuciones exportadas.	Zu viele exportierte Läufe.	Troppe esecuzioni esportate.	För många exporterade körningar.
+{0} · {1}	{0} · {1}	{0} · {1}	{0} · {1}	{0} · {1}	{0} · {1}	{0} · {1}	{0} · {1}

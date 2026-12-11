@@ -125,10 +125,14 @@ impl App {
     }
 
     pub(crate) fn open_plugin(&mut self, index: usize) {
-        let Some(provider) = self.quick_view.panel_provider(index) else {
+        let Some(mut provider) = self.quick_view.panel_provider(index) else {
             return;
         };
         self.plugins = None;
+        if let Err(error) = provider.bind_inbox(self.panels[self.active].local_directory()) {
+            self.status = error.to_string();
+            return;
+        }
         if provider.id == SEARCH_ID {
             self.open_search_results_panel();
         } else {

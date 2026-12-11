@@ -24,6 +24,7 @@ const MAX_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Clone)]
 pub(crate) struct PanelProvider {
+    pub(super) working_directory: std::path::PathBuf,
     pub(super) program: Provider,
     pub(crate) name: String,
     pub(crate) id: String,
@@ -52,6 +53,7 @@ struct Session<'a> {
     expires: Instant,
     sequence: usize,
     kubernetes: bool,
+    id_limit: usize,
 }
 
 impl<'a> Session<'a> {
@@ -60,7 +62,7 @@ impl<'a> Session<'a> {
         let mut process = Process::spawn_in(
             &program.program()?,
             Format::Plugin,
-            Some(&program.directory),
+            Some(&provider.working_directory),
         )?;
         let stopped = || cancel.load(Relaxed);
         let deadline = Instant::now() + Duration::from_secs(2);
@@ -74,6 +76,11 @@ impl<'a> Session<'a> {
             expires: Instant::now() + Duration::from_secs(30),
             sequence: 0,
             kubernetes: provider.id == crate::kubernetes::ID,
+            id_limit: match provider.id.as_str() {
+                crate::kubernetes::ID => 4096,
+                crate::agent_runs::ID => 512,
+                _ => 256,
+            },
         })
     }
 
@@ -110,7 +117,7 @@ impl<'a> Session<'a> {
             || (page.more && page.entries.is_empty())
             || page.entries.iter().any(|e| {
                 e.id.is_empty()
-                    || !clean_line(&e.id, if self.kubernetes { 4096 } else { 256 })
+                    || !clean_line(&e.id, self.id_limit)
                     || e.name.trim().is_empty()
                     || !clean_line(&e.name, 512)
             })
@@ -122,6 +129,18 @@ impl<'a> Session<'a> {
 }
 
 impl PanelProvider {
+    pub(crate) fn bind_inbox(&mut self, directory: Option<&std::path::Path>) -> io::Result<()> {
+        // External packages with the same ID keep their own working directory.
+        if self.program.args == [crate::agent_runs::FLAG] {
+            directory
+                .ok_or_else(|| {
+                    io::Error::other(i18n::tr("Open a local folder of exported runs first."))
+                })?
+                .clone_into(&mut self.working_directory);
+        }
+        Ok(())
+    }
+
     pub(crate) fn list(&self, dir: &str, cancel: &AtomicBool) -> io::Result<Vec<PanelItem>> {
         let mut session = Session::open(self, cancel)?;
         let mut listing = Vec::new();

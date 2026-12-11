@@ -138,6 +138,12 @@ def verify_install(args):
                 suites.append("pty_docker.py")
             if major_minor >= (0, 28):
                 suites.append("pty_kubernetes.py")
+            if major_minor >= (0, 29):
+                example = prefix / "docs/agent-runs/example"
+                for filename in ("run.json", "task.md", "transcript.md", "files.txt", "change.diff"):
+                    if not (example / filename).is_file():
+                        raise RuntimeError(f"Missing agent run example file {filename}")
+                suites.append("pty_agent_runs.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:

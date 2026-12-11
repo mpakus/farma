@@ -58,9 +58,9 @@ else:
 
 
 @contextmanager
-def session(binary, env, flag="--docker-provider"):
+def session(binary, env, flag="--docker-provider", *, cwd=None):
     proc = subprocess.Popen([binary, flag], stdin=subprocess.PIPE,
-                            stdout=subprocess.PIPE, env={**os.environ, **env})
+                            stdout=subprocess.PIPE, env={**os.environ, **env}, cwd=cwd)
     def request(message):
         data = json.dumps(message).encode()
         proc.stdin.write(struct.pack(">I", len(data)) + data)
@@ -120,14 +120,14 @@ def protocol(binary, env, root):
     (root / "gone").unlink()
 
 
-def choose(term, name="Docker"):
+def choose(term, name="Docker", plugin_id=None):
     term.send(F11)
     screen = term.wait_for(name + " · panel.list")
     # User providers and packaged providers precede the built-in worker.
     rows = [row for row in screen.splitlines() if " · panel.list" in row or " · preview.render" in row]
     index = next(i for i, row in enumerate(rows) if name + " ·" in row)
     term.send(HOME + DOWN * index)
-    term.wait_for("org.farma." + name.lower())
+    term.wait_for(plugin_id or "org.farma." + name.lower())
 
 
 def terminal(binary, env, root):

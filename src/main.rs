@@ -1,3 +1,4 @@
+mod agent_runs;
 mod archive;
 mod associations;
 mod attributes;
@@ -2534,6 +2535,7 @@ async fn main() -> io::Result<()> {
         Some("--") => {
             args.next();
         }
+        Some(agent_runs::FLAG) if env::args_os().len() == 2 => return agent_runs::worker(),
         Some("--kubernetes-provider") if env::args_os().len() == 2 => return kubernetes::worker(),
         Some("--docker-provider") if env::args_os().len() == 2 => return docker::worker(),
         Some("--search-results-provider") if env::args_os().len() == 2 => {

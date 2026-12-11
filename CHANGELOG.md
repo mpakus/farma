@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.29.0 · 2026-12-11
+
+- F11 now includes AI agent runs. Open a local folder of exported runs to read tasks, transcripts, changed-file lists and proposed diffs in F3. The read-only inbox works offline. The package includes a sample export under `docs/agent-runs`.
+
 ## v0.28.0 · 2026-12-11
 
 - F11 includes a read-only Kubernetes explorer by default. Select a context, namespace and pod to inspect conditions or view current and previous container logs. Reads use the selected namespace and pod UID and respect kubeconfig permissions.
