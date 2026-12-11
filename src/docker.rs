@@ -49,7 +49,17 @@ fn diagnostic(bytes: &[u8]) -> String {
 
 fn docker(context: Option<&str>, args: &[&str], logs: bool) -> io::Result<Vec<u8>> {
     let (reader, writer) = UnixStream::pair()?;
-    let mut cmd = Command::new("docker");
+    // Resolve the CLI explicitly. Some binary translation runtimes report a missing
+    // executable as a child's exit code 127 instead of an ENOENT spawn error.
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let executable = std::env::split_paths(&path)
+        .map(|dir| dir.join("docker"))
+        .find(|candidate| {
+            candidate.is_file()
+                && rustix::fs::access(candidate, rustix::fs::Access::EXEC_OK).is_ok()
+        })
+        .ok_or_else(|| io::Error::other(tr("Install the Docker CLI to use this panel.")))?;
+    let mut cmd = Command::new(executable);
     if let Some(context) = context {
         cmd.args(["--context", context]);
     }
