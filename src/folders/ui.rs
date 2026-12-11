@@ -175,10 +175,11 @@ impl App {
         }
     }
 
-    fn goto_folder(&mut self, side: usize, location: Location) {
+    pub(crate) fn goto_folder(&mut self, side: usize, location: Location) {
         self.console.visible = false;
         if side != self.active {
-            self.quick_view.enabled = false;
+            self.quick_view
+                .set_mode(crate::quick_view::ViewMode::Hidden);
         }
         if self.panels[side].folder_parts() == location.parts() {
             self.status.clear();

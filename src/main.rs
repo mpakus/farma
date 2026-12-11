@@ -24,6 +24,7 @@ mod search_worker;
 mod settings;
 mod syntax;
 mod trash;
+mod tree;
 mod updates;
 mod viewer;
 mod volumes;
@@ -58,7 +59,7 @@ use editor::Editor;
 use help::{Help, MenuAction};
 use panels::compare::{CompareJob, Mode};
 use panels::{Panel, TargetScope, display_path};
-use quick_view::QuickView;
+use quick_view::{QuickView, ViewMode};
 use settings::{Context, Keymap, Profile};
 use viewer::{Viewer, ViewerFile};
 use zip_write::Change;
@@ -186,6 +187,7 @@ enum Dialog {
 }
 
 enum Opened {
+    TreeChildren(Vec<PathBuf>),
     Folder(usize, Option<Box<Panel>>),
     VolumeMenu(usize, Vec<PathBuf>),
     ChooseEncoding {
@@ -241,6 +243,7 @@ struct App {
     opening: Option<Opening>,
     source_picker: Option<(PathBuf, encoding::Picker)>,
     quick_view: QuickView,
+    tree: Option<tree::Tree>,
     launchers: Vec<desktop::Launcher>,
     zip_index: Option<Receiver<io::Result<Archive>>>,
     status: String,
@@ -317,10 +320,18 @@ impl App {
                 && !self.find_visible();
             for (index, (panel, area)) in self.panels.iter_mut().zip(split_panels(body)).enumerate()
             {
-                if self.quick_view.enabled && index != self.active {
+                if index != self.active
+                    && let Some(tree) = &mut self.tree
+                {
+                    tree.draw(frame, area);
+                } else if self.quick_view.enabled() && index != self.active {
                     self.quick_view.draw(frame, area, media_visible);
                 } else {
-                    panel.draw(frame, area, index == self.active);
+                    panel.draw(
+                        frame,
+                        area,
+                        index == self.active && !self.tree.as_ref().is_some_and(|t| t.focused),
+                    );
                 }
             }
         }
@@ -435,7 +446,7 @@ impl App {
             self.extend_fast_find(text);
         } else if self.quick_view.git_focused() {
             self.quick_view.git_paste(text);
-        } else {
+        } else if !self.tree.as_ref().is_some_and(|tree| tree.focused) {
             self.console.paste(text);
         }
     }
@@ -526,6 +537,7 @@ impl App {
             return self.menu_key(key);
         }
         if context == Context::Panels
+            && !self.tree.as_ref().is_some_and(|tree| tree.focused)
             && (self.console.visible || self.console.editing())
             && self.console_key(key)
         {
@@ -581,7 +593,7 @@ impl App {
             && !self.console.visible
         {
             if key.code == KeyCode::Char('q') && key.modifiers == KeyModifiers::CONTROL {
-                self.quick_view.toggle();
+                self.quick_view.toggle(ViewMode::Preview);
             } else if key.code == KeyCode::F(10) {
                 return Some(false);
             } else {
@@ -639,8 +651,32 @@ impl App {
         true
     }
 
+    fn panel_mode_key(&mut self, key: KeyEvent) -> bool {
+        if key.modifiers != KeyModifiers::CONTROL {
+            return false;
+        }
+        match key.code {
+            KeyCode::Char('t') => self.toggle_tree(),
+            KeyCode::Char('l' | 'q') => {
+                self.tree = None;
+                self.console.visible = false;
+                self.quick_view.toggle(if key.code == KeyCode::Char('l') {
+                    ViewMode::Info
+                } else {
+                    ViewMode::Preview
+                });
+            }
+            _ => return false,
+        }
+        true
+    }
+
     fn dispatch_panel(&mut self, key: KeyEvent) {
-        if self.folder_keys(key) || self.panel_options(key) {
+        if self.panel_mode_key(key)
+            || self.tree_key(key)
+            || self.folder_keys(key)
+            || self.panel_options(key)
+        {
             return;
         }
         match (key.code, key.modifiers) {
@@ -745,6 +781,7 @@ impl App {
         }
         self.cancel_job();
         if self.job.is_none() {
+            self.quick_view.cancel_count();
             if let Some(find) = &mut self.find {
                 find.ui.stop();
             }
@@ -829,7 +866,9 @@ impl App {
             (KeyCode::Char('d'), mods) if mods == ctrl_alt => {
                 if self.job.is_none() {
                     self.console.visible = false;
-                    self.quick_view.enabled = false;
+                    self.quick_view
+                        .set_mode(crate::quick_view::ViewMode::Hidden);
+                    self.tree = None;
                     self.dialog = Some(Dialog::Compare);
                 }
                 return true;
@@ -918,6 +957,21 @@ impl App {
         true
     }
 
+    fn show_panel_view(&mut self, side: usize, id: &str) {
+        self.tree = None;
+        self.console.visible = false;
+        self.active = side ^ 1;
+        if id == "tree_panel" {
+            self.toggle_tree();
+        } else {
+            self.quick_view.set_mode(if id == "info_panel" {
+                ViewMode::Info
+            } else {
+                ViewMode::Preview
+            });
+        }
+    }
+
     fn choose_menu(&mut self) -> bool {
         use classic::Command;
         let Some(menu) = self.menu.take() else {
@@ -945,8 +999,12 @@ impl App {
                 }
             },
             Some(Command::Volume(side, path)) => self.choose_volume(side, path),
+            Some(Command::Binding(id @ ("tree_panel" | "info_panel" | "preview"))) => {
+                self.show_panel_view(side, id);
+            }
             Some(Command::Binding(id)) => {
                 if matches!(menu.group, 0 | 4) && !matches!(id, "left_volumes" | "right_volumes") {
+                    self.tree = None;
                     self.active = side;
                 }
                 let event = self
@@ -964,15 +1022,12 @@ impl App {
                 self.help = Some(Help::new(Context::Panels, &self.profile.settings.keymap));
             }
             Some(Command::Panel(full)) => {
+                self.tree = None;
                 self.console.visible = false;
-                self.quick_view.enabled = false;
+                self.quick_view
+                    .set_mode(crate::quick_view::ViewMode::Hidden);
                 self.active = side;
                 self.panels[side].set_full(full);
-            }
-            Some(Command::QuickView) => {
-                self.console.visible = false;
-                self.active = side ^ 1;
-                self.quick_view.enabled = true;
             }
             Some(Command::Refresh) => {
                 if menu.group == 0 || menu.group == 4 {
@@ -1098,7 +1153,14 @@ impl App {
         {
             let panels = split_panels(body);
             let side = usize::from(event.column >= panels[1].x);
-            if !self.quick_view.enabled || side == self.active {
+            if side != self.active
+                && let Some(tree) = &mut self.tree
+            {
+                tree.click(panels[side], event.row);
+            } else if !self.quick_view.enabled() || side == self.active {
+                if let Some(tree) = &mut self.tree {
+                    tree.focused = false;
+                }
                 self.active = side;
                 self.panels[side].select_at(panels[side], event.row);
             }
@@ -1108,11 +1170,7 @@ impl App {
 
     fn preview_key(&mut self, key: KeyEvent) -> bool {
         use preview::VideoSeek;
-        if key.code == KeyCode::Char('q') && key.modifiers == KeyModifiers::CONTROL {
-            self.quick_view.toggle();
-            return true;
-        }
-        if !self.quick_view.enabled {
+        if !self.quick_view.enabled() {
             return false;
         }
         match (key.code, key.modifiers) {
@@ -1309,6 +1367,12 @@ impl App {
             return;
         }
         match opened {
+            Ok(Opened::TreeChildren(children)) => {
+                if let Some(tree) = &mut self.tree {
+                    tree.insert(children);
+                }
+                self.status.clear();
+            }
             Ok(Opened::ChooseEncoding {
                 path,
                 selected,
@@ -1331,7 +1395,9 @@ impl App {
                 }
                 self.console.visible = false;
                 if side != self.active {
-                    self.quick_view.enabled = false;
+                    self.tree = None;
+                    self.quick_view
+                        .set_mode(crate::quick_view::ViewMode::Hidden);
                 }
                 self.status.clear();
             }
@@ -1981,7 +2047,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
             }
             app.quick_view.invalidate();
         }
-        if app.quick_view.enabled
+        if app.quick_view.enabled()
             && !app.console.visible
             && app.editor.is_none()
             && app.viewer.is_none()
@@ -2111,7 +2177,9 @@ async fn main() -> io::Result<()> {
         .map(status_line)
         .unwrap_or_default();
     let mut quick_view = QuickView::new();
-    quick_view.enabled = profile.settings.quick_view;
+    if profile.settings.quick_view {
+        quick_view.set_mode(ViewMode::Preview);
+    }
     let mut app = App {
         profile,
         footers,
@@ -2136,6 +2204,7 @@ async fn main() -> io::Result<()> {
         opening: None,
         source_picker: None,
         quick_view,
+        tree: None,
         launchers: Vec::new(),
         zip_index: None,
         status,

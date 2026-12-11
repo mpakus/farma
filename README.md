@@ -2,7 +2,7 @@
 
 Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
-In **v0.19.0**, press **+** to mark a group of files, `-` to unmark, or `*` to invert the selection. Use **Ctrl+Alt+R** to restore the previous group and **Ctrl+F4** to sort by extension. [Selection and mask examples](#sort-filter-and-mark-files-in-a-panel)
+In **v0.20.0**, highlight a folder and press **Ctrl+Q** to count its contents. **Ctrl+L** shows filesystem space, and **Ctrl+T** opens a directory tree beside the file list. [Folder panel controls](#inspect-and-navigate-folders)
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.19.0
+## Download prebuilt binaries · v0.20.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.19.0/farma-0.19.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.19.0/farma-0.19.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.19.0/farma-0.19.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.19.0/farma-0.19.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.19.0/farma-0.19.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.19.0/farma-0.19.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.19.0/farma-0.19.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.19.0/farma-0.19.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.20.0/farma-0.20.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.20.0/farma-0.20.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.20.0/farma-0.20.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.20.0/farma-0.20.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.20.0/farma-0.20.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.20.0/farma-0.20.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.20.0/farma-0.20.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.20.0/farma-0.20.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.19.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.19.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.20.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.20.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -85,6 +85,18 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | F10 | Exit from the panels. |
 
 File jobs run one at a time in the background. A staged overwrite keeps the original file in place until the replacement is complete. Cancellation preserves entries already copied, moved or deleted. Directory listings are synchronous.
+
+### Inspect and navigate folders
+
+| Key | What it opens in the opposite panel |
+| --- | --- |
+| **Ctrl+Q** on a folder | Recursive file count, subfolder count and logical bytes. Highlight `..` to count the current folder. **Esc** cancels a count. Moving the cursor starts a fresh preview. |
+| **Ctrl+L** | The active folder’s filesystem capacity, free space, space available to the current user and block size. Inside an archive, these figures describe the filesystem holding the archive. |
+| **Ctrl+T** | A tree rooted at the current folder. **↑/↓** select a row, **→** expands it, and **←** collapses it or moves to its parent. At a collapsed root, **←** moves the root up one level. **Enter** opens the selected folder in the file panel. **Tab** switches keyboard focus between the tree and file list. |
+
+Press the same shortcut again to return to the two file lists. Closing the tree before opening a folder preserves the file panel’s cursor and marks. The Left and Right menus under **F9** let you choose which side displays each view.
+
+Counts include hidden files and count each regular file entry at its logical length. Local scans skip symbolic links and special files, and report unreadable entries. Inside archives, both counts and tree browsing use the archive index. Only expanded branches are loaded into the tree.
 
 ### Choose a mounted volume
 

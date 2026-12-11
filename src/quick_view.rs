@@ -1,6 +1,7 @@
 use crate::i18n;
 pub(crate) mod images;
 mod repository;
+mod totals;
 use crate::preview::git;
 use crossterm::event::KeyEvent;
 use repository::Repository;
@@ -47,6 +48,7 @@ impl PartialEq for Source {
 
 enum Content {
     File(Preview),
+    Info(Vec<String>),
     Directory(Option<git::Page>),
 }
 
@@ -55,8 +57,16 @@ struct Request {
     task: JoinHandle<io::Result<Content>>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ViewMode {
+    Hidden,
+    Preview,
+    Info,
+}
+
 pub(crate) struct QuickView {
-    pub(crate) enabled: bool,
+    mode: ViewMode,
+    counter: totals::Counter,
     plugins: Arc<OnceLock<Registry>>,
     color: bool,
     graphics: Graphics,
@@ -74,7 +84,8 @@ pub(crate) struct QuickView {
 impl QuickView {
     pub(crate) fn new() -> Self {
         Self {
-            enabled: false,
+            mode: ViewMode::Hidden,
+            counter: totals::Counter::default(),
             repo: Repository::default(),
             plugins: Arc::default(),
             graphics: Graphics::new(),
@@ -100,10 +111,26 @@ impl QuickView {
         self.invalidate();
     }
 
-    pub(crate) fn toggle(&mut self) {
-        self.enabled = !self.enabled;
-        if !self.enabled {
-            self.suspend();
+    pub(crate) fn enabled(&self) -> bool {
+        self.mode != ViewMode::Hidden
+    }
+
+    pub(crate) fn set_mode(&mut self, mode: ViewMode) {
+        self.suspend();
+        self.mode = mode;
+    }
+
+    pub(crate) fn toggle(&mut self, mode: ViewMode) {
+        self.set_mode(if self.mode == mode {
+            ViewMode::Hidden
+        } else {
+            mode
+        });
+    }
+
+    pub(crate) fn cancel_count(&mut self) {
+        if self.mode == ViewMode::Preview && self.source.as_ref().is_some_and(|s| s.directory) {
+            self.counter.cancel();
         }
     }
 
@@ -116,6 +143,7 @@ impl QuickView {
     }
 
     pub(crate) fn invalidate(&mut self) {
+        self.counter.reset();
         self.result = None;
         self.schedule();
     }
@@ -129,20 +157,28 @@ impl QuickView {
     }
 
     pub(crate) fn update(&mut self, panel: &Panel) {
-        let source = panel
-            .file_to_view()
-            .map(|path| Source {
-                path,
-                archive: panel.archive(),
+        let source = if self.mode == ViewMode::Info {
+            Some(Source {
+                path: panel.folder_parts().0.to_owned(),
+                archive: None,
                 directory: false,
             })
-            .or_else(|| {
-                panel.directory_to_preview().map(|path| Source {
+        } else {
+            panel
+                .file_to_view()
+                .map(|path| Source {
                     path,
-                    directory: true,
-                    archive: None,
+                    archive: panel.archive(),
+                    directory: false,
                 })
-            });
+                .or_else(|| {
+                    panel.directory_to_preview().map(|path| Source {
+                        path,
+                        directory: true,
+                        archive: panel.archive(),
+                    })
+                })
+        };
         if self.source != source {
             self.repo = Repository::default();
             self.source = source;
@@ -179,7 +215,7 @@ impl QuickView {
     }
 
     pub(crate) fn pending(&self) -> bool {
-        self.request.is_some() || (self.source.is_some() && self.dirty)
+        self.counter.running() || self.request.is_some() || (self.source.is_some() && self.dirty)
     }
 
     pub(crate) fn seek(&mut self, seek: VideoSeek) {
@@ -200,7 +236,7 @@ impl QuickView {
     }
 
     pub(crate) fn git_focused(&self) -> bool {
-        self.enabled && self.repo.focused
+        self.enabled() && self.repo.focused
     }
 
     pub(crate) fn git_focus(&mut self) -> bool {
@@ -222,7 +258,8 @@ impl QuickView {
             _ => None,
         };
         if self.repo.key(key, page) {
-            self.invalidate();
+            self.result = None;
+            self.schedule();
         }
     }
     pub(crate) fn play(&self) -> io::Result<crate::desktop::Launcher> {
@@ -253,6 +290,11 @@ impl QuickView {
     }
 
     pub(crate) fn tick(&mut self) {
+        self.counter.tick(
+            self.source
+                .as_ref()
+                .filter(|s| s.directory && Instant::now() >= self.due),
+        );
         if let Some(request) = &mut self.request
             && let Some(result) = (&mut request.task).now_or_never()
         {
@@ -278,9 +320,17 @@ impl QuickView {
             let signal = Arc::clone(&cancel);
             let plugins = Arc::clone(&self.plugins);
             let query = self.repo.query.clone();
+            let info = self.mode == ViewMode::Info;
             let task = spawn_blocking(move || {
+                if info {
+                    return filesystem_info(&source.path).map(Content::Info);
+                }
                 if source.directory {
-                    return git::read(&source.path, &query, &signal).map(Content::Directory);
+                    return if source.archive.is_some() {
+                        Ok(Content::Directory(None))
+                    } else {
+                        git::read(&source.path, &query, &signal).map(Content::Directory)
+                    };
                 }
                 let file = if let Some(archive) = source.archive {
                     archive.read(&source.path, &signal)?
@@ -300,12 +350,23 @@ impl QuickView {
         }
     }
 
-    pub(crate) fn draw(&mut self, frame: &mut Frame, area: Rect, allow_native: bool) {
-        let block = Block::bordered()
+    fn block(&self) -> Block<'static> {
+        Block::bordered()
             .border_type(ratatui::widgets::BorderType::Double)
             .style(crate::classic::PANEL)
             .title_alignment(ratatui::layout::Alignment::Center)
-            .title(format!(" {} ", i18n::tr("Quick view")));
+            .title(format!(
+                " {} ",
+                i18n::tr(if self.mode == ViewMode::Info {
+                    "Filesystem info"
+                } else {
+                    "Quick view"
+                })
+            ))
+    }
+
+    pub(crate) fn draw(&mut self, frame: &mut Frame, area: Rect, allow_native: bool) {
+        let block = self.block();
         let mut inner = block.inner(area);
         frame.render_widget(block, area);
         let Some(source) = &self.source else {
@@ -319,11 +380,22 @@ impl QuickView {
         let mut lines = vec![Line::from(title)];
         match &self.result {
             Some(Ok(Content::Directory(Some(page)))) => {
+                if !self.repo.focused && inner.height > 4 {
+                    inner.height -= 1;
+                    frame.render_widget(
+                        Paragraph::new(self.counter.label()),
+                        Rect::new(inner.x, inner.bottom(), inner.width, 1),
+                    );
+                }
                 self.repo.draw(frame, inner, page);
                 return;
             }
             Some(Ok(Content::Directory(None))) => {
-                lines.push(Line::from(i18n::tr("Select a file to preview.")));
+                lines.push(Line::from(self.counter.label()));
+            }
+            Some(Ok(Content::Info(info))) => {
+                lines.clear();
+                lines.extend(info.iter().map(|s| Line::from(s.as_str())));
             }
             Some(Ok(Content::File(preview))) => {
                 let still = preview.is_still_image();
@@ -380,7 +452,12 @@ impl QuickView {
                     return;
                 }
             }
-            Some(Err(error)) => lines.push(Line::from(crate::status_line(&error.to_string()))),
+            Some(Err(error)) => {
+                lines.push(Line::from(crate::status_line(&error.to_string())));
+                if source.directory {
+                    lines.push(Line::from(self.counter.label()));
+                }
+            }
             None => lines.push(Line::from(i18n::tr("Loading preview…"))),
         }
         frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
@@ -393,4 +470,21 @@ impl Drop for QuickView {
             request.cancel.store(true, Relaxed);
         }
     }
+}
+
+fn filesystem_info(path: &std::path::Path) -> io::Result<Vec<String>> {
+    let fs = rustix::fs::statvfs(path)?;
+    let block = if fs.f_frsize == 0 {
+        fs.f_bsize
+    } else {
+        fs.f_frsize
+    };
+    let bytes = |blocks: u64| u128::from(block) * u128::from(blocks);
+    Ok(vec![
+        display_path(path),
+        i18n::format("Capacity: {0} bytes", &[&bytes(fs.f_blocks)]),
+        i18n::format("Free: {0} bytes", &[&bytes(fs.f_bfree)]),
+        i18n::format("Available: {0} bytes", &[&bytes(fs.f_bavail)]),
+        i18n::format("Block size: {0} bytes", &[&block]),
+    ])
 }

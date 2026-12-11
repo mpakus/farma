@@ -214,7 +214,7 @@ impl Panel {
     }
 
     pub(crate) fn directory_to_preview(&self) -> Option<PathBuf> {
-        let dir = self.local_directory()?;
+        let dir = &self.path;
         match self.entries.get(self.cursor)?.kind {
             EntryKind::Directory => Some(dir.join(&self.entries[self.cursor].name)),
             EntryKind::Parent => Some(dir.to_owned()),

@@ -137,6 +137,14 @@ impl Archive {
         }
     }
 
+    pub(crate) fn descendants<'a>(&'a self, dir: &'a Path) -> impl Iterator<Item = &'a MemberInfo> {
+        self.entries
+            .range(dir.to_owned()..)
+            .take_while(move |(path, _)| path.starts_with(dir))
+            .filter(move |(path, _)| path.as_path() != dir)
+            .map(|(_, member)| member)
+    }
+
     pub(crate) fn list(&self, dir: &Path) -> Vec<Member> {
         self.entries
             .range(dir.to_owned()..)

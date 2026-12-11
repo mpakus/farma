@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.20.0 · 2026-12-11
+
+- Ctrl+Q counts files, subfolders and logical bytes for local and archive folders. Esc cancels the count. Git browsing stays available while repository totals are calculated.
+- Ctrl+L shows filesystem capacity, free space, space available to the current user and block size. Ctrl+T opens a directory tree with on-demand expansion and Enter navigation. Both commands are available through F9 and in all eight interface languages.
+
 ## v0.19.0 · 2026-12-11
 
 - Mark or unmark visible files with include/exclude lists. Filter and Alt+F7 search use the same rules, including quoted separators.

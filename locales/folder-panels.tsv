@@ -1,0 +1,11 @@
+Filesystem info	Файловая система	Файлова система	ファイルシステム情報	Sistema de archivos	Dateisysteminfo	File system	Filsysteminfo
+Directory tree	Дерево папок	Дерево тек	フォルダーツリー	Árbol de carpetas	Verzeichnisbaum	Albero delle cartelle	Mappträd
+←/→ Collapse/expand  Enter Open  Tab Focus	←/→ Свернуть/развернуть  Enter Открыть  Tab Фокус	←/→ Згорнути/розгорнути  Enter Відкрити  Tab Фокус	←/→ 開閉  Enter 開く  Tab パネル切替	←/→ Contraer/expandir  Enter Abrir  Tab Cambiar foco	←/→ Ein-/ausklappen  Enter Öffnen  Tab Fokus	←/→ Comprimi/espandi  Enter Apri  Tab Cambia pannello	←/→ Fäll ihop/ut  Enter Öppna  Tab Byt fokus
+Files: {0} · Folders: {1} · Bytes: {2}	Файлов: {0} · папок: {1} · байт: {2}	Файлів: {0} · тек: {1} · байтів: {2}	ファイル {0} 件 · フォルダー {1} 件 · {2} バイト	Archivos: {0} · carpetas: {1} · bytes: {2}	Dateien: {0} · Ordner: {1} · Bytes: {2}	File: {0} · cartelle: {1} · byte: {2}	Filer: {0} · mappar: {1} · byte: {2}
+Skipped: {0}	Пропущено: {0}	Пропущено: {0}	スキップ: {0}	Omitidos: {0}	Übersprungen: {0}	Ignorati: {0}	Överhoppade: {0}
+Folder count cancelled	Подсчёт отменён	Підрахунок скасовано	集計をキャンセルしました	Recuento cancelado	Zählung abgebrochen	Conteggio annullato	Räkningen avbröts
+Counting folder…  Esc cancels	Идёт подсчёт…  Esc Отмена	Триває підрахунок…  Esc Скасувати	集計中…  Esc で中止	Contando…  Esc cancela	Ordner wird gezählt…  Esc Abbrechen	Conteggio in corso…  Esc annulla	Räknar mappinnehåll…  Esc avbryter
+Capacity: {0} bytes	Ёмкость: {0} байт	Місткість: {0} байтів	容量: {0} バイト	Capacidad: {0} bytes	Kapazität: {0} Bytes	Capacità: {0} byte	Kapacitet: {0} byte
+Free: {0} bytes	Свободно: {0} байт	Вільно: {0} байтів	空き容量: {0} バイト	Libres: {0} bytes	Frei: {0} Bytes	Liberi: {0} byte	Ledigt: {0} byte
+Available: {0} bytes	Доступно: {0} байт	Доступно: {0} байтів	利用可能: {0} バイト	Disponibles: {0} bytes	Verfügbar: {0} Bytes	Disponibili: {0} byte	Tillgängligt: {0} byte
+Block size: {0} bytes	Размер блока: {0} байт	Розмір блока: {0} байтів	ブロックサイズ: {0} バイト	Tamaño de bloque: {0} bytes	Blockgröße: {0} Bytes	Dimensione blocco: {0} byte	Blockstorlek: {0} byte
