@@ -1,6 +1,6 @@
 # Plugin API and format support
 
-Farma 0.26.1 discovers file-panel and Quick View providers by manifest. Editor highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
+Farma 0.27.0 discovers file-panel and Quick View providers by manifest. Editor highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
 
 ## Editor plugins in Farma
 
@@ -95,6 +95,10 @@ The preview protocol's framing and major-version handshake also apply to panel p
 | `panel.read` | `{"id":"item-1","offset":0,"limit":65536}`. Offset and limit count bytes. | `{"data":"SGVsbG8=","eof":true}`. Return base64-encoded bytes. The host advances by the decoded length. Return an empty chunk only at EOF. |
 
 The host accepts up to 10,000 entries per directory and 64 MiB per file. Entry names and IDs must be nonempty and free of terminal controls. The limit per request is two seconds, with a 30-second total limit per operation. A provider may add `panel.write` to its roles to advertise write capability in F11. This version opens external providers for browsing and reading only.
+
+### Docker explorer
+
+The built-in `org.farma.docker` worker uses the same panel protocol. F11 discovery starts no Docker processes. Opening Docker lists configured contexts. All subsequent CLI calls specify the selected context and identify containers by full ID. The panel exposes status and a snapshot of the last 200 log lines (up to 1 MiB including stderr). Each listing or read stays fixed while the host requests pages. Reopening a file obtains a new snapshot. Missing Docker, expired containers and daemon errors appear in the status line. The panel was exercised on macOS and Linux with the Docker CLI and a disposable Docker Desktop container. To repeat the live terminal check, use a container whose logs include `farma-docker-live` and run `python3 tests/pty_docker.py target/debug/farma --live CONTEXT CONTAINER`. Esc cancels the provider and its CLI process. [Implementation](../src/docker.rs) · [Tests](../tests/pty_docker.py)
 
 ### Search results provider
 

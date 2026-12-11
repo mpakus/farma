@@ -51,6 +51,7 @@ struct Entry {
 struct Provider {
     directory: PathBuf,
     executable: PathBuf,
+    args: Vec<String>,
     extensions: Vec<String>,
 }
 
@@ -96,6 +97,31 @@ impl Registry {
             registry.scan(
                 &prefix.join("share/farma/plugins"),
                 i18n::tr("Installed plugins"),
+            );
+        }
+        // The compiled-in Docker worker is available even in a binary-only installation.
+        if !registry
+            .entries
+            .iter()
+            .any(|e| e.info.id == crate::docker::ID && e.provider.is_some())
+            && let Ok(executable) = env::current_exe()
+            && let Some(directory) = executable.parent()
+        {
+            registry.push(
+                PluginInfo {
+                    id: crate::docker::ID.into(),
+                    name: "Docker".into(),
+                    role: "panel.list, panel.read".into(),
+                    formats: String::new(),
+                    source: display_path(&executable),
+                    status: i18n::tr("Ready").into(),
+                },
+                Some(Provider {
+                    directory: directory.to_owned(),
+                    executable,
+                    args: vec!["--docker-provider".into()],
+                    extensions: Vec::new(),
+                }),
             );
         }
         registry.editor(
@@ -336,6 +362,14 @@ fn read_manifest(path: &Path) -> io::Result<Manifest> {
     })
 }
 
+fn extension_labels(extensions: &[String]) -> String {
+    extensions
+        .iter()
+        .map(|ext| format!(".{ext}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 fn load_package(dir: &Path) -> io::Result<(PluginInfo, Option<Provider>)> {
     if !dir.symlink_metadata()?.is_dir() {
         return Err(io::Error::other(i18n::tr(
@@ -357,6 +391,7 @@ fn load_package(dir: &Path) -> io::Result<(PluginInfo, Option<Provider>)> {
             "invalid plugin ID or display name",
         )));
     }
+
     let panel = manifest.roles.iter().any(|r| r == "panel.list");
     if (!panel && manifest.extensions.is_empty())
         || (panel && !manifest.extensions.is_empty())
@@ -384,18 +419,14 @@ fn load_package(dir: &Path) -> io::Result<(PluginInfo, Option<Provider>)> {
         },
         id: manifest.id,
         role: manifest.roles.join(", "),
-        formats: manifest
-            .extensions
-            .iter()
-            .map(|ext| format!(".{ext}"))
-            .collect::<Vec<_>>()
-            .join(", "),
+        formats: extension_labels(&manifest.extensions),
         source: display_path(&path),
         status: i18n::tr("Ready").into(),
     };
     let provider = Provider {
         directory: dir.to_owned(),
         executable: dir.join(&manifest.executable),
+        args: Vec::new(),
         extensions: manifest.extensions,
     };
     let validation = if manifest.protocol_major != 1 || manifest.protocol_minor != 0 {
@@ -463,7 +494,7 @@ impl Provider {
         check_executable(&executable)?;
         Ok(Program {
             executable,
-            args: Vec::new(),
+            args: self.args.clone(),
         })
     }
 
@@ -536,7 +567,7 @@ impl Provider {
 #[path = "panel_provider.rs"]
 mod panel_provider;
 pub(crate) use panel_provider::{
-    PanelItem, PanelProvider, SEARCH_ID, search_order, search_provider_worker,
+    PanelItem, PanelProvider, SEARCH_ID, provider_loop, search_order, search_provider_worker,
 };
 
 #[cfg(test)]

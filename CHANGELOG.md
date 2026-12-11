@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.27.0 · 2026-12-11
+
+- F11 includes a read-only Docker explorer by default. Choose a context and container to view its status, published ports and a bounded snapshot of recent logs. The Docker CLI runs on demand.
+
 ## v0.26.1 · 2026-12-11
 
 - Backspace (the Mac Delete key) and forward Delete erase one character to the left when editing a console command. In a file panel with an empty command line, both keys open the F8 confirmation for the marked entries or the item under the cursor. Cancel is selected by default.

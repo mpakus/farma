@@ -203,6 +203,22 @@ pub(crate) fn search_order(
 
 /// First-party provider invoked by the installed shell launcher using the same framed protocol.
 pub(crate) fn search_provider_worker() -> io::Result<()> {
+    provider_loop(|request| {
+        let entries = request
+            .get_mut("params")
+            .and_then(|params| params.get_mut("sources"))
+            .ok_or_else(invalid)?
+            .take();
+        if request["method"] != "panel.list" || entries.as_array().is_none_or(|e| e.len() > PAGE) {
+            return Err(invalid());
+        }
+        Ok(json!({"entries":entries,"more":false}))
+    })
+}
+
+pub(crate) fn provider_loop(
+    mut handle: impl FnMut(&mut Value) -> io::Result<Value>,
+) -> io::Result<()> {
     use std::io::BufReader;
     let mut input = BufReader::new(io::stdin().lock());
     let mut output = io::stdout().lock();
@@ -221,14 +237,10 @@ pub(crate) fn search_provider_worker() -> io::Result<()> {
             Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
             other => other?,
         };
-        let entries = request
-            .get_mut("params")
-            .and_then(|params| params.get_mut("sources"))
-            .ok_or_else(invalid)?
-            .take();
-        if request["method"] != "panel.list" || entries.as_array().is_none_or(|e| e.len() > PAGE) {
-            return Err(invalid());
-        }
-        send(json!({"id":request["id"],"result":{"entries":entries,"more":false}}))?;
+        let reply = match handle(&mut request) {
+            Ok(result) => json!({"id":request["id"],"result":result}),
+            Err(error) => json!({"id":request["id"],"error":{"message":error.to_string()}}),
+        };
+        send(reply)?;
     }
 }

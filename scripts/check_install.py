@@ -134,6 +134,8 @@ def verify_install(args):
                 if not (plugin / "plugin.toml").is_file() or not os.access(plugin / "panel.sh", os.X_OK):
                     raise RuntimeError("Packaged search results panel provider is missing or not executable")
                 suites.append("pty_temp_panel.py")
+            if major_minor >= (0, 27):
+                suites.append("pty_docker.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:

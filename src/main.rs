@@ -8,6 +8,7 @@ mod copy;
 mod copy_dialog;
 mod desktop;
 mod dialog_ui;
+mod docker;
 mod document;
 mod editor;
 mod editor_plugins;
@@ -2531,6 +2532,7 @@ async fn main() -> io::Result<()> {
         Some("--") => {
             args.next();
         }
+        Some("--docker-provider") if env::args_os().len() == 2 => return docker::worker(),
         Some("--search-results-provider") if env::args_os().len() == 2 => {
             return plugins::search_provider_worker();
         }
