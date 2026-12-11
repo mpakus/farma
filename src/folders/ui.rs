@@ -1,3 +1,4 @@
+use crate::profile_data::ProfileData;
 use std::io;
 use std::path::Path;
 

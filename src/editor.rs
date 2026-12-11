@@ -165,7 +165,11 @@ impl Editor {
         })
     }
 
-    fn dirty(&self) -> bool {
+    pub(crate) fn path(&self) -> &std::path::Path {
+        self.document.path()
+    }
+
+    pub(crate) fn dirty(&self) -> bool {
         self.state != self.saved
     }
 
@@ -237,6 +241,7 @@ impl Editor {
         }
         self.typing = false;
         match key.code {
+            KeyCode::F(2) if shift => self.ask(Prompt::SaveAs),
             KeyCode::F(2) => {
                 self.save();
             }
@@ -266,7 +271,6 @@ impl Editor {
             }
             KeyCode::Char('n' | 'N' | ' ') if control => self.complete(),
             KeyCode::Char('a' | 'A') if control => self.move_to(self.buffer.len_bytes(), Some(0)),
-            KeyCode::F(12) => self.ask(Prompt::SaveAs),
             code => self.navigate(code, control, shift),
         }
         true

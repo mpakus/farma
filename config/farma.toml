@@ -2,6 +2,8 @@
 remember_panels = true
 use_trash = true
 remember_folders = true
+remember_commands = true
+remember_documents = true
 quick_view = false
 
 # Uncomment to supply the commands shown in the F2 menu.
@@ -27,7 +29,7 @@ quick_view = false
 
 [editor]
 # encoding = "Shift+F8"
-# save_as = ["Shift+F2", "F12", "Ctrl+Shift+S"]
+# save_as = ["Shift+F2", "Ctrl+Shift+S"]
 # save = ["F2", "Ctrl+S"]
 # complete = "Ctrl+N"
 

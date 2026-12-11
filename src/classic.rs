@@ -68,6 +68,8 @@ const HISTORY: usize = USER + 1;
 const LANGUAGES: usize = HISTORY + 1;
 const LEFT_VOLUMES: usize = LANGUAGES + 1;
 const RIGHT_VOLUMES: usize = LEFT_VOLUMES + 1;
+const SCREENS: usize = RIGHT_VOLUMES + 1;
+const DOCUMENTS: usize = SCREENS + 1;
 
 fn initial_matches(label: &str, ch: char) -> bool {
     label
@@ -249,6 +251,8 @@ pub(crate) enum Command {
     Swap,
     User(usize),
     Recall(usize),
+    Screen(usize),
+    Document(crate::screens::DocumentEntry),
 }
 
 pub(crate) struct Menu {
@@ -258,6 +262,14 @@ pub(crate) struct Menu {
 }
 
 impl Menu {
+    fn volume_command(group: usize) -> Command {
+        Command::Binding(if group == 0 {
+            "left_volumes"
+        } else {
+            "right_volumes"
+        })
+    }
+
     pub(crate) fn new(
         group: usize,
         update_checks: bool,
@@ -283,14 +295,7 @@ impl Menu {
                 ("Sort by extension", Binding("sort_extension")),
                 ("Filesystem info", Binding("info_panel")),
                 ("Directory tree", Binding("tree_panel")),
-                (
-                    "Mounted volumes",
-                    Binding(if group == 0 {
-                        "left_volumes"
-                    } else {
-                        "right_volumes"
-                    }),
-                ),
+                ("Mounted volumes", Self::volume_command(group)),
             ],
             1 => &[
                 ("View", Binding("view")),
@@ -314,6 +319,8 @@ impl Menu {
                 ("Terminal shell", Shell),
                 ("Run line in terminal", RunLine),
                 ("Command history", Binding("history")),
+                ("Document history", Binding("document_history")),
+                ("Open screens", Binding("screens")),
                 ("Find files", Binding("find_files")),
                 ("Folder history", Binding("folder_history")),
                 ("Folder shortcuts", Binding("folder_shortcuts")),
@@ -377,6 +384,34 @@ impl Menu {
         }
     }
 
+    pub(crate) fn is_document_list(&self) -> bool {
+        matches!(self.group, SCREENS | DOCUMENTS)
+    }
+
+    pub(crate) fn screens(rows: Vec<String>, active: usize) -> Self {
+        Self {
+            group: SCREENS,
+            row: active,
+            items: rows
+                .into_iter()
+                .enumerate()
+                .map(|(i, s)| (s, String::new(), Command::Screen(i)))
+                .collect(),
+        }
+    }
+
+    pub(crate) fn document_history(
+        rows: impl Iterator<Item = (String, crate::screens::DocumentEntry)>,
+    ) -> Self {
+        Self {
+            group: DOCUMENTS,
+            row: 0,
+            items: rows
+                .map(|(s, e)| (s, String::new(), Command::Document(e)))
+                .collect(),
+        }
+    }
+
     pub(crate) fn languages(active: Language) -> Self {
         Self {
             group: LANGUAGES,
@@ -429,6 +464,8 @@ impl Menu {
     }
     fn title(&self) -> &'static str {
         tr(match self.group {
+            SCREENS => "Open screens",
+            DOCUMENTS => "Document history",
             USER => "User menu",
             LANGUAGES => "Language",
             LEFT_VOLUMES => "Left panel volumes",
@@ -559,7 +596,10 @@ impl Menu {
                 .saturating_add(1))
             .min(row.width);
             frame.render_widget(Block::new().style(style), row);
-            let label = if matches!(self.group, LEFT_VOLUMES | RIGHT_VOLUMES) {
+            let label = if matches!(
+                self.group,
+                LEFT_VOLUMES | RIGHT_VOLUMES | SCREENS | DOCUMENTS
+            ) {
                 crate::panels::tail(label, usize::from(row.width.saturating_sub(width + 1)))
             } else {
                 std::borrow::Cow::Borrowed(label.as_str())

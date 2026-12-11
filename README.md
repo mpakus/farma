@@ -2,7 +2,7 @@
 
 Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
-In **v0.20.0**, highlight a folder and press **Ctrl+Q** to count its contents. **Ctrl+L** shows filesystem space, and **Ctrl+T** opens a directory tree beside the file list. [Folder panel controls](#inspect-and-navigate-folders)
+In **v0.21.0**, press **F12** to switch between the panels and open documents without losing unsaved edits. **Alt+F8** recalls commands and **Alt+F11** reopens recently viewed or edited documents across sessions. [Document and history controls](#switch-documents-and-recall-history)
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.20.0
+## Download prebuilt binaries · v0.21.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.20.0/farma-0.20.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.20.0/farma-0.20.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.20.0/farma-0.20.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.20.0/farma-0.20.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.20.0/farma-0.20.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.20.0/farma-0.20.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.20.0/farma-0.20.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.20.0/farma-0.20.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.21.0/farma-0.21.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.21.0/farma-0.21.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.21.0/farma-0.21.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.21.0/farma-0.21.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.21.0/farma-0.21.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.21.0/farma-0.21.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.21.0/farma-0.21.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.21.0/farma-0.21.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.20.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.20.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.21.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.21.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -63,7 +63,7 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | F9 | Open the top menu. Left and Right switch menus, Up and Down select an item, Enter runs it, and Esc closes the menu. |
 | Ctrl+O | Switch between the panels and command output. |
 | F3 | View the current file. Shift+F8 chooses the text encoding. F4 or X toggles text and hex. Arrow keys, Page Up/Down, Home and End navigate the view. Esc or F3 returns to the panels. |
-| F4 | Edit the current local text file. F2 saves. Shift+F2 or F12 opens Save As with a choice of encoding. Esc returns to the panels. |
+| F4 | Edit the current local text file. F2 saves. Shift+F2 or Ctrl+Shift+S opens Save As with a choice of encoding. Esc returns to the panels. |
 | F6 | Move the marked entries or current item to the other panel. Shift+F6 renames a single selected item in place. |
 | F7 | Create a directory in the active panel. |
 | Ctrl+F3 / Ctrl+F4 / Ctrl+F5 / Ctrl+F6 | Sort the active panel by name / extension / modification time / size. Repeat to reverse. |
@@ -85,6 +85,18 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | F10 | Exit from the panels. |
 
 File jobs run one at a time in the background. A staged overwrite keeps the original file in place until the replacement is complete. Cancellation preserves entries already copied, moved or deleted. Directory listings are synchronous.
+
+### Switch documents and recall history
+
+| Key | Action |
+| --- | --- |
+| **F12** | From the panels, viewer or editor, choose **Panels** or an open document. Select with the arrows and Enter. An asterisk marks an unsaved editor. Esc cancels the switch. |
+| **Alt+F8** | From the panels, recall a submitted command into the prompt. Edit it or press Enter again to run it in the active panel’s local directory. |
+| **Alt+F11** | From the panels, reopen a recent document in its original mode. Archive entries open in the viewer. A document already open resumes where you left it. |
+
+F12 keeps editor selection, cursor, undo history and viewer position in memory for the current process. To open another file, switch to **Panels**, then use **F3** or **F4**. Quitting with a parked, unsaved editor brings it forward for the usual save, discard or cancel decision. **Shift+F2** and **Ctrl+Shift+S** open Save As. If your profile explicitly binds `save_as` to F12, remove that binding to get the new default.
+
+Both histories hold up to 64 entries each in the private profile file `histories.json`. Document history stores paths and open modes. Command history stores the submitted command text. Use `remember_commands = false` for session-only command recall, or `remember_documents = false` to stop recording document visits. The Commands menu under **F9** also exposes all three lists.
 
 ### Inspect and navigate folders
 
@@ -326,7 +338,7 @@ In the editor, use Ctrl+Z and Ctrl+Y for undo and redo. Ctrl+F searches for lite
 
 When opening legacy text in F4, choose the source encoding if prompted. If the text looks wrong, **Shift+F8** reopens a saved file with the encoding you choose. **F2** keeps the current encoding and existing line endings. The editable file limit is 8 MiB.
 
-To convert, press **Shift+F2** (or **F12**), then **F8** to choose the output encoding. Enter a new filename to create a copy, or leave the path empty to convert the current file. UTF-8 and both UTF-16 byte orders are available with or without a BOM. If Windows-1251 or CP866 cannot represent a character, the editor reports the error and keeps the files and edits intact.
+To convert, press **Shift+F2** (or **Ctrl+Shift+S**), then **F8** to choose the output encoding. Enter a new filename to create a copy, or leave the path empty to convert the current file. UTF-8 and both UTF-16 byte orders are available with or without a BOM. If Windows-1251 or CP866 cannot represent a character, the editor reports the error and keeps the files and edits intact.
 
 The example below converts the Windows-1251 station register into a separate UTF-16LE file.
 

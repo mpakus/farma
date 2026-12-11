@@ -107,3 +107,9 @@ No previous group selection	Нет предыдущего группового �
 Unmarked: {0}	Снято выделение: {0}	Знято позначень: {0}	{0} 件の選択を解除	Se han desmarcado {0} elementos	Auswahl für {0} Einträge aufgehoben	{0} elementi deselezionati	{0} objekt avmarkerade
 Use only one | in a mask list.	В списке масок допустим только один знак |.	У списку масок дозволено лише один знак |.	マスクリストで使える | は1つだけです。	Use un solo | en la lista de máscaras.	In einer Maskenliste ist nur ein | zulässig.	Usa un solo | nella lista di maschere.	Använd bara ett | i en masklista.
 Missing closing quote in file mask.	В маске файла пропущена закрывающая кавычка.	У масці файлу бракує закривальних лапок.	ファイルマスクの引用符が閉じていません。	Faltan las comillas de cierre en la máscara.	Schließendes Anführungszeichen in der Dateimaske fehlt.	Mancano le virgolette di chiusura nella maschera.	Avslutande citattecken saknas i filmasken.
+Open screens	Открытые экраны	Відкриті екрани	開いている画面	Pantallas abiertas	Offene Ansichten	Schermate aperte	Öppna skärmar
+Document history	История документов	Історія документів	ドキュメント履歴	Historial de documentos	Dokumentverlauf	Cronologia documenti	Dokumenthistorik
+Editor · {0}	Редактор · {0}	Редактор · {0}	エディター · {0}	Editor · {0}	Editor · {0}	Editor · {0}	Redigerare · {0}
+Viewer · {0}	Просмотр · {0}	Перегляд · {0}	ビューアー · {0}	Visor · {0}	Betrachter · {0}	Visualizzatore · {0}	Visare · {0}
+History data is too large	Данные истории слишком велики	Дані історії завеликі	履歴データが大きすぎます	El historial es demasiado grande	Die Verlaufsdaten sind zu groß	La cronologia è troppo grande	Historiken är för stor
+History: {0}	История: {0}	Історія: {0}	履歴: {0}	Historial: {0}	Verlauf: {0}	Cronologia: {0}	Historik: {0}

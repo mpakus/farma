@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.21.0 · 2026-12-11
+
+- F12 switches between panels, live editors and viewers, preserving unsaved text, selection, undo and viewer position. Shift+F2 and Ctrl+Shift+S open Save As.
+- Alt+F8 recalls commands across sessions. Alt+F11 reopens recent documents, including archive members, in their original mode. Recording can be disabled independently for either history.
+
 ## v0.20.0 · 2026-12-11
 
 - Ctrl+Q counts files, subfolders and logical bytes for local and archive folders. Esc cancels the count. Git browsing stays available while repository totals are calculated.

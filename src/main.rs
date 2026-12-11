@@ -16,9 +16,11 @@ mod panels;
 mod plugin_menu;
 mod plugins;
 mod preview;
+mod profile_data;
 mod quick_view;
 #[cfg(target_os = "macos")]
 mod resident_memory;
+mod screens;
 mod search_ui;
 mod search_worker;
 mod settings;
@@ -220,6 +222,8 @@ impl Drop for BracketedPaste {
 }
 
 struct App {
+    parked: Vec<screens::Screen>,
+    recorded_editor: Option<PathBuf>,
     profile: Profile,
     footers: Footers,
     menu: Option<classic::Menu>,
@@ -282,6 +286,7 @@ fn split_panels(body: Rect) -> [Rect; 2] {
 
 impl App {
     fn tick_background(&mut self) {
+        self.observe_editor_path();
         self.quick_view.tick();
         self.poll_updates();
     }
@@ -293,6 +298,11 @@ impl App {
             viewer.draw(frame, &self.footers.viewer);
         } else {
             self.draw_panels(frame);
+        }
+        if self.context() != Context::Panels
+            && let Some(menu) = &self.menu
+        {
+            menu.draw(frame);
         }
         if let Some(menu) = &mut self.folder_menu {
             menu.draw(frame);
@@ -555,6 +565,17 @@ impl App {
     }
 
     fn overlay_key(&mut self, key: KeyEvent) -> Option<bool> {
+        if self
+            .menu
+            .as_ref()
+            .is_some_and(classic::Menu::is_document_list)
+        {
+            if control_c(key) || key.code == KeyCode::F(12) {
+                self.menu = None;
+                return Some(true);
+            }
+            return Some(self.menu_key(key));
+        }
         if self.dialog.is_some() {
             self.folder_menu = None;
         }
@@ -615,6 +636,14 @@ impl App {
     }
 
     fn dispatch(&mut self, key: KeyEvent) -> bool {
+        if key == KeyEvent::from(KeyCode::F(12))
+            && self.dialog.is_none()
+            && self.opening.is_none()
+            && !self.editor.as_ref().is_some_and(|e| e.has_prompt())
+        {
+            self.show_screens();
+            return true;
+        }
         let quit = key.code == KeyCode::F(10) || control_c(key);
         if let Some(editor) = &mut self.editor {
             let close = if quit {
@@ -674,6 +703,7 @@ impl App {
     fn dispatch_panel(&mut self, key: KeyEvent) {
         if self.panel_mode_key(key)
             || self.tree_key(key)
+            || self.history_key(key)
             || self.folder_keys(key)
             || self.panel_options(key)
         {
@@ -686,10 +716,6 @@ impl App {
             }
             (KeyCode::F(9), _) => {
                 self.open_menu(if self.active == 0 { 0 } else { 4 });
-                return;
-            }
-            (KeyCode::F(8), KeyModifiers::ALT) => {
-                self.menu = Some(classic::Menu::history(self.console.commands()));
                 return;
             }
             (KeyCode::F(2), _) => {
@@ -1053,6 +1079,8 @@ impl App {
                     find.panel ^= 1;
                 }
             }
+            Some(Command::Screen(index)) => self.switch_screen(index),
+            Some(Command::Document(entry)) => self.reopen_document(entry),
             Some(Command::Recall(index)) => self.console.recall(index),
             Some(Command::User(index)) => {
                 if !self.console.running()
@@ -1136,7 +1164,7 @@ impl App {
             && event.row == prompt.y
             && event.column + 1 == prompt.right()
         {
-            self.menu = Some(classic::Menu::history(self.console.commands()));
+            self.show_command_history();
         } else if event.row == keys.y {
             if let Some(i) = classic::key_cells(keys)
                 .position(|r| event.column >= r.x && event.column < r.right())
@@ -1263,11 +1291,17 @@ impl App {
     }
 
     fn view_path(&mut self, path: PathBuf, archive: Option<Arc<Archive>>) {
+        let location = archive.as_ref().map_or_else(
+            || folders::Location::new(&path, None),
+            |a| folders::Location::new(a.path(), Some(&path)),
+        );
+        if self.resume_document(&screens::DocumentEntry::View(location.clone())) {
+            return;
+        }
         self.status = i18n::format("Opening {0}", &[&display_path(&path)]);
         self.open(move |cancel| {
             if let Some(archive) = archive {
-                let title = format!("{}!/{}", display_path(archive.path()), display_path(&path));
-                ViewerFile::from_file(archive.read(&path, cancel)?, title)
+                ViewerFile::from_file(archive.read(&path, cancel)?, location)
             } else {
                 ViewerFile::open(path)
             }
@@ -1289,6 +1323,9 @@ impl App {
     }
 
     fn edit_path(&mut self, path: PathBuf) {
+        if self.resume_document(&screens::DocumentEntry::editor(&path)) {
+            return;
+        }
         self.status = i18n::format("Opening editor for {0}", &[&display_path(&path)]);
         self.open(move |_| match Editor::open(path.clone()) {
             Err(error) if error.kind() == io::ErrorKind::Unsupported => {
@@ -1333,6 +1370,7 @@ impl App {
 
     fn close_editor(&mut self) {
         self.editor = None;
+        self.recorded_editor = None;
         self.status.clear();
         if let Some(error) = self.refresh_panels() {
             self.navigation_result(Err(error));
@@ -1410,8 +1448,9 @@ impl App {
                 self.panels[self.active].mount(archive);
             }
             Ok(Opened::Viewer(viewer)) => {
-                self.viewer = Some(Viewer::new(viewer));
-                self.status.clear();
+                let viewer = Viewer::new(viewer);
+                self.record_document(&screens::DocumentEntry::View(viewer.location().clone()));
+                self.viewer = Some(viewer);
             }
             Ok(Opened::Editor(editor)) => {
                 self.editor = Some(editor);
@@ -2076,12 +2115,12 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
             () = tokio::time::sleep(clock_wait) => {},
             event = input.next() => match event.transpose()? {
                 Some(Event::Key(key)) => {
-                    if !app.key(key) {
+                    if !app.key(key) && !app.guard_unsaved() {
                         return Ok(());
                     }
                 },
                 Some(Event::Mouse(mouse)) => {
-                    if !app.mouse(mouse, terminal.get_frame().area()) {return Ok(());}
+                    if !app.mouse(mouse, terminal.get_frame().area()) && !app.guard_unsaved() {return Ok(());}
                 }
                 Some(Event::Paste(text)) => app.paste(&text),
                 Some(_) => {},
@@ -2116,7 +2155,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
             },
             _ = terminate.recv() => return Ok(()),
             _ = interrupt.recv() => {
-                if !app.interrupt() {
+                if !app.interrupt() && !app.guard_unsaved() {
                     return Ok(());
                 }
             },
@@ -2164,6 +2203,13 @@ async fn main() -> io::Result<()> {
             i18n::tr("A terminal is required."),
         ));
     }
+    run_ui(left, right).await
+}
+
+async fn run_ui(
+    left: Option<std::ffi::OsString>,
+    right: Option<std::ffi::OsString>,
+) -> io::Result<()> {
     let profile = Profile::load()?;
     let [remembered_left, remembered_right] = &profile.state.panels;
     let panels = [
@@ -2180,7 +2226,12 @@ async fn main() -> io::Result<()> {
     if profile.settings.quick_view {
         quick_view.set_mode(ViewMode::Preview);
     }
+    let mut console = console::Console::default();
+    console.persist_history(profile.settings.remember_commands);
     let mut app = App {
+        parked: Vec::new(),
+        recorded_editor: None,
+        console,
         profile,
         footers,
         menu: None,
@@ -2189,7 +2240,7 @@ async fn main() -> io::Result<()> {
         folder_menu: None,
         last_folders: [None, None],
         updates: updates::Updates::new(),
-        console: console::Console::default(),
+
         console_panel: 0,
         dialog_state: dialog_ui::State::default(),
         help: None,

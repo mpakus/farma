@@ -18,7 +18,7 @@ use ratatui::layout::{Constraint, Layout};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Paragraph};
 
-use crate::panels::display_path;
+use crate::folders::Location;
 use crate::syntax::{Highlight, LineState, MAX_LINE_BYTES, Syntax};
 
 const HEX_ROW: u64 = 16;
@@ -36,6 +36,7 @@ enum Mode {
 }
 
 pub(crate) struct ViewerFile {
+    location: Location,
     file: File,
     title: String,
     length: u64,
@@ -60,15 +61,16 @@ pub(crate) struct Viewer {
 impl ViewerFile {
     pub(crate) fn open(path: PathBuf) -> io::Result<Self> {
         require_file(&fs::metadata(&path)?)?;
-        let title = display_path(&path);
+        let location = Location::new(&path, None);
         let file = OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NONBLOCK)
             .open(path)?;
-        Self::from_file(file, title)
+        Self::from_file(file, location)
     }
 
-    pub(crate) fn from_file(file: File, title: String) -> io::Result<Self> {
+    pub(crate) fn from_file(file: File, location: Location) -> io::Result<Self> {
+        let title = location.label();
         let metadata = file.metadata()?;
         require_file(&metadata)?;
         let (encoding, mode, syntax) = detect_format(&file, &title, metadata.len(), None)?;
@@ -82,6 +84,7 @@ impl ViewerFile {
         };
         Ok(Self {
             file,
+            location,
             title,
             length: metadata.len(),
             mode,
@@ -93,6 +96,9 @@ impl ViewerFile {
 }
 
 impl Viewer {
+    pub(crate) fn location(&self) -> &Location {
+        &self.source.location
+    }
     pub(crate) fn new(source: ViewerFile) -> Self {
         Self {
             source,
@@ -922,7 +928,10 @@ mod tests {
         let at = (1u64 << 32) + 999;
         file.write_all_at(&vec![b'a'; TEXT_WINDOW], 0)?;
         file.write_all_at("🦀marker end".as_bytes(), at)?;
-        let mut viewer = Viewer::new(ViewerFile::from_file(file, "big.log".into())?);
+        let mut viewer = Viewer::new(ViewerFile::from_file(
+            file,
+            Location::new(Path::new("big.log"), None),
+        )?);
         let goto = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
         viewer.key(goto);
         viewer.paste("0xFFFFffffFFFFffff");
@@ -956,7 +965,7 @@ mod tests {
     fn named_fixture(title: &str, bytes: &[u8]) -> io::Result<Viewer> {
         let file = tempfile::tempfile()?;
         file.write_all_at(bytes, 0)?;
-        ViewerFile::from_file(file, title.into()).map(Viewer::new)
+        ViewerFile::from_file(file, Location::new(Path::new(title), None)).map(Viewer::new)
     }
 
     #[test]
@@ -1009,7 +1018,10 @@ mod tests {
         let file = tempfile::tempfile()?;
         file.set_len(length)?;
         file.write_all_at(b"END", length - 3)?;
-        let mut viewer = Viewer::new(ViewerFile::from_file(file, "sparse".into())?);
+        let mut viewer = Viewer::new(ViewerFile::from_file(
+            file,
+            Location::new(Path::new("sparse"), None),
+        )?);
         viewer.key(KeyCode::End);
         assert_eq!(viewer.offset, length - HEX_ROW);
         assert!(viewer.page()?.to_string().contains("|.............END|"));
@@ -1062,7 +1074,10 @@ mod tests {
         file.write_all_at(&vec![b' '; TEXT_WINDOW], 0)?;
         let tail = format!("{}return 5;\n", "\n".repeat(CONTEXT_ROWS + 1));
         file.write_all_at(tail.as_bytes(), length - tail.len() as u64)?;
-        let mut viewer = Viewer::new(ViewerFile::from_file(file, "source.js".into())?);
+        let mut viewer = Viewer::new(ViewerFile::from_file(
+            file,
+            Location::new(Path::new("source.js"), None),
+        )?);
         viewer.key(KeyCode::End);
         let text = viewer.page()?;
         assert_eq!(text.to_string(), "return 5;");

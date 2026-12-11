@@ -137,6 +137,7 @@ pub(crate) struct Console {
     pub(crate) foreground: Option<Foreground>,
     input: String,
     cursor: usize,
+    persistent: bool,
     history: VecDeque<String>,
     history_pos: Option<usize>,
     draft: String,
@@ -180,6 +181,25 @@ impl Console {
         }
     }
 
+    pub(crate) fn persist_history(&mut self, enabled: bool) {
+        self.persistent = enabled;
+    }
+
+    pub(crate) fn reload_history(&mut self) -> io::Result<()> {
+        if self.persistent {
+            self.history = crate::screens::Histories::commands()?;
+            self.history_pos = None;
+        }
+        Ok(())
+    }
+
+    fn history_error(&mut self, e: &io::Error) {
+        self.transcript.line(crate::i18n::format(
+            "History: {0}",
+            &[&crate::status_line(&e.to_string())],
+        ));
+    }
+
     pub(crate) fn commands(&self) -> impl Iterator<Item = &String> {
         self.history.iter().rev()
     }
@@ -193,6 +213,13 @@ impl Console {
     }
 
     fn history(&mut self, older: bool) {
+        if self.persistent
+            && older
+            && self.history_pos.is_none()
+            && let Err(e) = self.reload_history()
+        {
+            self.history_error(&e);
+        }
         if self.history.is_empty() {
             return;
         }
@@ -234,6 +261,15 @@ impl Console {
     }
 
     fn remember(&mut self, command: String) {
+        if self.persistent {
+            match crate::screens::Histories::submit(&command) {
+                Ok(commands) => {
+                    self.history = commands;
+                    return;
+                }
+                Err(e) => self.history_error(&e),
+            }
+        }
         if self.history.back() != Some(&command) {
             if self.history.len() == HISTORY {
                 self.history.pop_front();
