@@ -1,6 +1,6 @@
 # Farma feature plan
 
-At v0.15.0, items 1 and 3–19 have shipped. Item 20 is planned. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including additional panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
+At v0.16.0, items 1 and 3–20 have shipped. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including additional panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
 
 | Order | Feature | First complete workflow | Effort | Status in v0.7.0 |
 | --- | --- | --- | --- | --- |
@@ -71,13 +71,13 @@ The parity audit prioritizes daily navigation. Fast find uses the existing listi
 
 [Controls](../README.md#folder-history-and-shortcuts) · [Profile storage](../src/folders.rs) · [Restart and concurrency tests](../tests/pty_folders.py)
 
-## Planned
+## Completed in v0.16.0
 
-| Order | Feature | First complete workflow | Status |
-| --- | --- | --- | --- |
-| 20 | Optional automatic updates | Check for a newer stable release in the background. Show the installed and available versions and release notes. Offer **Update now**, **Later**, and **Skip this version**. Persist a skipped version across restarts and offer a setting to disable automatic checks. | Planned |
+| Order | Feature | Shipped behavior |
+| --- | --- | --- |
+| 20 | Optional automatic updates | Options offers a manual check and an opt-in daily background check. The prompt shows both versions, release notes and a link. Update now starts installation, Later postpones the offer, and Skip this version persists across restarts. Homebrew owns its upgrades. Standalone packages use a verified archive and an atomic switch. |
 
-Item 20 requires explicit acceptance before downloading or installing a binary. Dismissing the prompt or choosing Later leaves the running version installed. A skipped version stays quiet, while a newer release can prompt again. Keep a manual check available when automatic checks are off. Route Homebrew installs through Homebrew. For standalone installs, verify the download for the OS and architecture, replace it atomically, and keep the working installation on cancellation or failure. Cover postponing, skipping across restarts, disabled checks and a failed download on both macOS and Linux.
+The terminal suite uses a disposable profile, release feed and installation prefixes. It checks all three decisions, a new release after a skip, disabled checks, cancellation, download and integrity failures, and package-manager routing on macOS and Linux. [Terminal tests](../tests/pty_updates.py) · [Installation guide](install.md#updates-from-inside-farma)
 
 ## Verification
 

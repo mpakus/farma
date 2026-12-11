@@ -23,6 +23,19 @@ The installer selects the archive for your OS and CPU, checks the minimum OS or 
 
 To uninstall the script installation, remove the `~/.local/bin/farma` link and the installed release directories under `~/.local/share/farma/`. Both installation methods keep settings and saved panel locations in your profile.
 
+## Updates from inside Farma
+
+Choose **F9 → Options → Check for updates**. The optional daily check uses curl to request release metadata over HTTPS. Enabling checks, disabling them and skipping a version are saved in your Farma profile. Automatic checks start off. The prompt shows the installed and available versions, an excerpt from the release notes and the full release URL. [Prompt choices](../README.md#optional-update-checks)
+
+| Running installation | What Update now does |
+| --- | --- |
+| `brew install mpakus/tap/farma` | Runs `brew update`, checks the tap offers the selected version, and runs `brew upgrade mpakus/tap/farma`. Homebrew manages the transaction once the upgrade begins. |
+| Public per-user installer | Verifies SHA-256, the target in `build.json` and the new executable’s version. Publishes the complete package under `~/.local/share/farma/` and atomically switches the `~/.local/bin/farma` link. The previous release directory remains available. |
+| Extracted release archive | Stages and verifies the complete new package on the same filesystem, then swaps it with the running package directory. The previous tree, including any added files, is retained beside it under `.farma-update-*/package/`. The parent directory must be writable and the filesystem must support atomic directory exchange. |
+| Source checkout or copied executable without its package manifest | Use your existing build or installation method. Release downloads are linked in the update prompt. |
+
+If the download, checksum, version check or atomic switch fails, the standalone launcher continues to point to the working installation. Restart after a successful update.
+
 ## Optional PDF and video previews
 
 Install the helpers with the package manager you already use.

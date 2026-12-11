@@ -23,6 +23,7 @@ mod search_worker;
 mod settings;
 mod syntax;
 mod trash;
+mod updates;
 mod viewer;
 mod zip_write;
 
@@ -145,6 +146,7 @@ enum NamedAction {
 }
 
 enum Dialog {
+    Update(updates::Offer),
     Compare,
     Mask {
         mark: bool,
@@ -218,6 +220,7 @@ struct App {
     fast_find: Option<String>,
     folder_menu: Option<folders::FolderMenu>,
     last_folders: [Option<folders::Location>; 2],
+    updates: updates::Updates,
     panels: [Panel; 2],
     active: usize,
     dialog: Option<Dialog>,
@@ -264,6 +267,11 @@ fn split_panels(body: Rect) -> [Rect; 2] {
 }
 
 impl App {
+    fn tick_background(&mut self) {
+        self.quick_view.tick();
+        self.poll_updates();
+    }
+
     fn draw(&mut self, frame: &mut Frame) {
         if let Some(editor) = &mut self.editor {
             editor.draw(frame, &self.footers.editor);
@@ -703,6 +711,9 @@ impl App {
                 self.delete(key.modifiers == KeyModifiers::SHIFT);
             }
             KeyCode::Esc => {
+                if self.updates.cancel_install() {
+                    return;
+                }
                 self.cancel_job();
                 if self.job.is_none() {
                     if let Some(find) = &mut self.find {
@@ -844,6 +855,7 @@ impl App {
     fn open_menu(&mut self, group: usize) {
         self.menu = Some(classic::Menu::new(
             group,
+            self.updates.enabled,
             &self.profile.settings.keymap,
             self.profile
                 .settings
@@ -879,6 +891,8 @@ impl App {
         };
         let side = usize::from(menu.group == 4);
         match menu.command() {
+            Some(Command::CheckUpdates) => self.check_updates(),
+            Some(Command::ToggleUpdates) => self.toggle_updates(),
             Some(Command::Language) => {
                 self.menu = Some(classic::Menu::languages(i18n::Language::active()));
             }
@@ -1513,6 +1527,9 @@ impl App {
 
     fn apply_dialog(&mut self, dialog: Dialog, state: dialog_ui::State, key: KeyEvent) {
         match dialog {
+            Dialog::Update(_) if key.code == KeyCode::Esc => self.defer_update(),
+            Dialog::Update(offer) if key.code == KeyCode::Enter => self.accept_update(offer),
+            Dialog::Update(offer) if key.code == KeyCode::F(12) => self.skip_update(&offer),
             Dialog::Compare
                 if matches!(
                     key.code,
@@ -1882,7 +1899,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
         } else {
             app.quick_view.suspend();
         }
-        app.quick_view.tick();
+        app.tick_background();
         app.quick_view.begin_frame();
         terminal.draw(|frame| app.draw(frame))?;
         app.quick_view.finish_frame()?;
@@ -1911,7 +1928,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
                 None => return Ok(()),
             },
             () = sleep_until(next_progress),
-                if app.console.running() || app.job.is_some() || app.comparing.is_some() || app.quick_view.pending() || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) || app.find.as_ref().is_some_and(|f| f.ui.running()) || app.viewer.as_ref().is_some_and(Viewer::has_pending) =>
+                if app.updates.busy() || app.console.running() || app.job.is_some() || app.comparing.is_some() || app.quick_view.pending() || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) || app.find.as_ref().is_some_and(|f| f.ui.running()) || app.viewer.as_ref().is_some_and(Viewer::has_pending) =>
             {
                 if let Some(viewer) = &mut app.viewer {
                     viewer.poll();
@@ -2009,6 +2026,7 @@ async fn main() -> io::Result<()> {
         fast_find: None,
         folder_menu: None,
         last_folders: [None, None],
+        updates: updates::Updates::new(),
         console: console::Console::default(),
         console_panel: 0,
         dialog_state: dialog_ui::State::default(),

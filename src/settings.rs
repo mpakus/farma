@@ -596,13 +596,36 @@ pub(crate) fn preferred_language() -> Language {
 
 pub(crate) fn save_language(language: Language) -> io::Result<()> {
     let path = language_path().ok_or_else(|| invalid(i18n::tr("Profile directory unavailable")))?;
-    let parent = path.parent().expect("language file has a parent");
+    save_text(&path, language.code())
+}
+
+pub(crate) fn preference(name: &str) -> Option<String> {
+    let path = profile_paths().1?.with_file_name(name);
+    load_at(&path, |bytes| {
+        std::str::from_utf8(bytes)
+            .map(|s| s.trim().to_owned())
+            .map_err(invalid)
+    })
+    .ok()
+    .flatten()
+}
+
+pub(crate) fn save_preference(name: &str, value: &str) -> io::Result<()> {
+    let path = profile_paths()
+        .1
+        .ok_or_else(|| invalid(i18n::tr("Profile directory unavailable")))?
+        .with_file_name(name);
+    save_text(&path, value)
+}
+
+fn save_text(path: &Path, value: &str) -> io::Result<()> {
+    let parent = path.parent().expect("profile file has a parent");
     DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(parent)?;
     let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
-    writeln!(temporary, "{}", language.code())?;
+    writeln!(temporary, "{value}")?;
     temporary.as_file().sync_all()?;
     temporary.persist(path).map_err(|e| e.error)?;
     Ok(())

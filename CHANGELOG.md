@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.16.0 · 2026-12-11
+
+- Added manual and optional daily stable-release checks in Options. Choose Update now, Later or Skip this version. Homebrew upgrades use the tap. Standalone upgrades verify and atomically publish the complete package, retaining the previous copy.
+
 ## v0.15.0 · 2026-12-10
 
 - Alt+F12 recalls recently visited local and archive folders across sessions. Ten numbered shortcuts save frequently used folders. The Commands menu provides alternatives for terminals that intercept modified keys. A separate setting controls history recording.

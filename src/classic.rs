@@ -237,6 +237,8 @@ pub(crate) enum Command {
     Help,
     Language,
     SetLanguage(Language),
+    CheckUpdates,
+    ToggleUpdates,
     Panel(bool), // Full details or names only.
     QuickView,
     Refresh,
@@ -254,7 +256,12 @@ pub(crate) struct Menu {
 }
 
 impl Menu {
-    pub(crate) fn new(group: usize, keys: &Keymap, users: impl Iterator<Item = String>) -> Self {
+    pub(crate) fn new(
+        group: usize,
+        update_checks: bool,
+        keys: &Keymap,
+        users: impl Iterator<Item = String>,
+    ) -> Self {
         use Command::{Binding, Help, Panel, QuickView, Refresh, RunLine, Shell, Swap, User};
         let entries: &[(&str, Command)] = match group {
             0 | 4 => &[
@@ -298,6 +305,15 @@ impl Menu {
             ],
             3 => &[
                 ("Language", Command::Language),
+                ("Check for updates", Command::CheckUpdates),
+                (
+                    if update_checks {
+                        "Disable automatic checks"
+                    } else {
+                        "Enable automatic checks"
+                    },
+                    Command::ToggleUpdates,
+                ),
                 ("Panel key bindings", Help),
                 ("User menu", Binding("user_menu")),
             ],

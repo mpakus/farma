@@ -109,6 +109,8 @@ def verify_install(args):
                 suites.append("pty_fast_find.py")
             if major_minor >= (0, 15):
                 suites.append("pty_folders.py")
+            if major_minor >= (0, 16):
+                suites.append("pty_updates.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:

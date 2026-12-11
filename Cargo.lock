@@ -280,7 +280,7 @@ dependencies = [
 
 [[package]]
 name = "farma"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "base64",
  "crossterm",
@@ -297,6 +297,7 @@ dependencies = [
  "ratatui",
  "ropey",
  "rustix",
+ "semver",
  "serde",
  "serde_json",
  "tar",

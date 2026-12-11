@@ -338,6 +338,15 @@ impl crate::Dialog {
         use crate::zip_write::Change;
         use crate::{Dialog, Operation};
         let (buttons, field, initial): (&'static [Button], _, _) = match self {
+            Dialog::Update(_) => (
+                &[
+                    ("Update now", KeyCode::Enter),
+                    ("Later", KeyCode::Esc),
+                    ("Skip this version", KeyCode::F(12)),
+                ],
+                false,
+                1,
+            ),
             Dialog::Compare => (
                 &[
                     ("Size and time", KeyCode::Enter),
@@ -453,6 +462,7 @@ impl crate::Dialog {
         use crate::zip_write::Change;
         use crate::{Dialog, NamedAction, Operation, display_path};
         let (title, body, field, warning) = match self {
+            Dialog::Update(offer) => (i18n::tr("Farma update"), offer.description(), None, false),
             Dialog::Compare => (
                 i18n::tr("Compare folders"),
                 i18n::tr("Compare visible entries by name and mark differences in both panels.\nChoose Contents to compare file bytes. Matching folders are skipped.").into(),

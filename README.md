@@ -2,7 +2,7 @@
 
 Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
-In **v0.15.0**, press **Alt+F12** to revisit a folder from either panel or an earlier session. Save frequently used local or archive folders in ten numbered slots. [Folder history and shortcuts](#folder-history-and-shortcuts)
+In **v0.16.0**, use **F9 → Options → Check for updates** to see the latest stable release and its notes. You decide whether and when to install it. [Update controls](#optional-update-checks)
 
 ## Install
 
@@ -22,16 +22,28 @@ Run `farma` to open the panels. The script installs in `~/.local/bin` and prints
 
 ![Farma’s two file panels with two marked files](docs/screenshots/panels.png)
 
-## Download prebuilt binaries · v0.15.0
+### Optional update checks
+
+Automatic checks start **off**. For background checks, choose **F9 → Options → Enable automatic checks**. Farma checks GitHub up to once a day while it is running. Choose **Disable automatic checks** in the same menu to turn them off. **Check for updates** works at any time.
+
+| When a newer release is available | What happens |
+| --- | --- |
+| **Update now** | Downloads and installs the release for your OS and CPU. Restart Farma to use it. Homebrew installations update through Homebrew. |
+| **Later** or **Esc** | Keeps the current installation. Automatic checks can offer the release again after a day. **Later** is selected by default. |
+| **Skip this version** | Remembers your choice across restarts. A later stable version can prompt again. You can still request the skipped version with a manual check. |
+
+The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
+
+## Download prebuilt binaries · v0.16.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.15.0/farma-0.15.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.15.0/farma-0.15.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.15.0/farma-0.15.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.15.0/farma-0.15.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.15.0/farma-0.15.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.15.0/farma-0.15.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.15.0/farma-0.15.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.15.0/farma-0.15.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.16.0/farma-0.16.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.16.0/farma-0.16.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.16.0/farma-0.16.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.16.0/farma-0.16.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.16.0/farma-0.16.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.16.0/farma-0.16.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.16.0/farma-0.16.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.16.0/farma-0.16.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.15.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.15.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.16.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.16.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
