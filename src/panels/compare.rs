@@ -400,16 +400,7 @@ impl Time {
 }
 
 fn local_dos(seconds: i128) -> Option<(u16, u16)> {
-    let date = crate::classic::local_calendar(seconds.try_into().ok()?)?;
-    let dt = zip::DateTime::from_date_and_time(
-        (date.tm_year + 1900).try_into().ok()?,
-        (date.tm_mon + 1).try_into().ok()?,
-        date.tm_mday.try_into().ok()?,
-        date.tm_hour.try_into().ok()?,
-        date.tm_min.try_into().ok()?,
-        date.tm_sec.try_into().ok()?,
-    )
-    .ok()?;
+    let dt = crate::archive::zip_time(seconds.try_into().ok()?)?;
     Some((dt.datepart(), dt.timepart()))
 }
 

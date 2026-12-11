@@ -2,12 +2,14 @@
 
 import argparse
 import io
+import os
 from pathlib import Path
 import shutil
 import struct
 import subprocess
 import tarfile
 import tempfile
+import time
 import zipfile
 import zlib
 
@@ -248,6 +250,10 @@ def zip_writes(binary, root):
     (folder / "inside.png").write_bytes(picture)
     (left / "alpha.txt").write_bytes(b"original")
     (left / "beta.txt").write_bytes(b"added")
+    file_time = 1_700_000_001
+    folder_time = file_time - 3600
+    os.utime(left / "alpha.txt", (file_time, file_time))
+    os.utime(folder, (folder_time, folder_time))
     archive = right / "snapshot.zip"
     built = {"folder/inside.png": picture, "alpha.txt": b"original"}
 
@@ -258,6 +264,10 @@ def zip_writes(binary, root):
         term.send(b"snapshot.zip" + ENTER)
         term.wait_for("ZIP finished", absent=NAME_FIELD)
         assert contents(archive) == built
+        for member, seconds in (("alpha.txt", file_time), ("folder/", folder_time)):
+            expected = time.localtime(seconds - seconds % 2)[:6]
+            actual = entry_metadata(archive, member)[0]
+            assert actual == expected, (member, actual, expected)
         original = archive.read_bytes()
         term.send(b"\x1b[15;2~")
         term.wait_for(NAME_FIELD)
@@ -279,6 +289,8 @@ def zip_writes(binary, root):
         assert contents(archive) == built
 
         (left / "alpha.txt").write_bytes(b"replaced")
+        replacement_time = file_time + 7200
+        os.utime(left / "alpha.txt", (replacement_time, replacement_time))
         term.send(HOME + DOWN * 2 + F5)
         term.wait_for("Update ZIP")
         term.send(ESC)
@@ -289,6 +301,7 @@ def zip_writes(binary, root):
         term.send(ENTER)
         term.wait_for("ZIP finished", absent="Update ZIP")
         built["alpha.txt"] = b"replaced"
+        assert entry_metadata(archive, "alpha.txt")[0] == time.localtime(replacement_time - 1)[:6]
         assert contents(archive) == built
         assert entry_metadata(archive, "folder/inside.png") == original_metadata
 

@@ -46,6 +46,19 @@ pub(crate) enum MemberTime {
     Unix(u64),
 }
 
+pub(crate) fn zip_time(seconds: i64) -> Option<zip::DateTime> {
+    let date = crate::classic::local_calendar(seconds)?;
+    zip::DateTime::from_date_and_time(
+        date.tm_year.checked_add(1900)?.try_into().ok()?,
+        (date.tm_mon + 1).try_into().ok()?,
+        date.tm_mday.try_into().ok()?,
+        date.tm_hour.try_into().ok()?,
+        date.tm_min.try_into().ok()?,
+        date.tm_sec.try_into().ok()?,
+    )
+    .ok()
+}
+
 impl MemberTime {
     pub(crate) fn sort_key(self) -> u64 {
         match self {

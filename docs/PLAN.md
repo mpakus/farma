@@ -43,6 +43,8 @@ Items 15 and 16 need separate read and write capability lists. For example, liba
 
 ## Verification
 
+The post-v0.10.0 maintenance audit records fixes and tests for stale deletion confirmations, ZIP timestamps and FFmpeg last-frame previews. [Maintenance checks](far-parity.md#maintenance-checks-after-v0100)
+
 The comparison and plugin terminal tests copy marked differences in both directions, compare an archive with a folder, cancel a large comparison, and install a separate preview provider into a fresh profile. They exercise F11 reload, invalid manifests, failed launches and the built-in fallback. [Comparison and plugin tests](../tests/pty_compare_plugins.py)
 
 Alt+F7 met the 50 ms navigation target during a 10,000-file search on macOS and Linux. The terminal tests exercise panel sorting and masking through F5, and viewer search and byte jumps on a multi-gigabyte sparse file. [Search measurements](benchmark-gates.md#navigation-during-search) · [Panel and viewer tests](../tests/pty_panel_viewer.py)

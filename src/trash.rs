@@ -1,27 +1,29 @@
 //! Recoverable local deletion. A failure to use the Trash leaves the source in place.
+use crate::copy::RemovalTarget;
 use std::io;
-use std::path::Path;
 
-pub(crate) fn move_to_trash(path: &Path) -> io::Result<()> {
-    platform::move_item(path)
+pub(crate) fn move_to_trash(target: &RemovalTarget) -> io::Result<()> {
+    platform::move_item(target)
 }
 
 #[cfg(target_os = "macos")]
 mod platform {
-    use std::{
-        fs, io,
-        path::{Path, PathBuf},
-    };
+    use super::RemovalTarget;
+    use std::{io, path::PathBuf};
 
     use objc2::rc::autoreleasepool;
     use objc2_foundation::{NSFileManager, NSURL};
 
-    pub(super) fn move_item(path: &Path) -> io::Result<()> {
-        trash_url(path).map(drop)
+    pub(super) fn move_item(target: &RemovalTarget) -> io::Result<()> {
+        trash_url(target).map(drop)
     }
 
-    fn trash_url(path: &Path) -> io::Result<Option<PathBuf>> {
-        let is_dir = fs::symlink_metadata(path)?.is_dir();
+    fn trash_url(target: &RemovalTarget) -> io::Result<Option<PathBuf>> {
+        let path = &target.path;
+        let current = rustix::fs::lstat(path)?;
+        target.check(&current)?;
+        let is_dir =
+            rustix::fs::FileType::from_raw_mode(current.st_mode) == rustix::fs::FileType::Directory;
         autoreleasepool(|_| {
             let url = NSURL::from_path(path, is_dir, None).ok_or_else(|| {
                 io::Error::new(
@@ -40,11 +42,18 @@ mod platform {
     #[cfg(test)]
     mod tests {
         use super::*;
+        use std::{fs, path::Path};
 
         #[test]
         fn missing_item_reports_failure() {
             let fixture = tempfile::tempdir().unwrap();
-            let err = super::super::move_to_trash(&fixture.path().join("missing")).unwrap_err();
+            let path = fixture.path().join("file");
+            fs::write(&path, "selected").unwrap();
+            let target =
+                RemovalTarget::capture(path.clone(), rustix::fs::lstat(&path).unwrap().st_ino)
+                    .unwrap();
+            fs::remove_file(path).unwrap();
+            let err = super::super::move_to_trash(&target).unwrap_err();
             assert_eq!(err.kind(), io::ErrorKind::NotFound);
         }
 
@@ -56,8 +65,11 @@ mod platform {
             fs::create_dir(&src)?;
             fs::write(src.join("marker"), b"recover me")?;
             std::os::unix::fs::symlink("missing", src.join("link"))?;
-            let trashed =
-                trash_url(&src)?.ok_or_else(|| io::Error::other("no resulting Trash URL"))?;
+            let trashed = trash_url(&RemovalTarget::capture(
+                src.clone(),
+                rustix::fs::lstat(&src)?.st_ino,
+            )?)?
+            .ok_or_else(|| io::Error::other("no resulting Trash URL"))?;
             assert!(!src.exists());
             fs::rename(trashed, &src)?;
             assert_eq!(fs::read(src.join("marker"))?, b"recover me");
@@ -69,6 +81,7 @@ mod platform {
 
 #[cfg(target_os = "linux")]
 mod platform {
+    use super::RemovalTarget;
     use std::{
         env,
         ffi::{OsStr, OsString},
@@ -88,7 +101,7 @@ mod platform {
     use rustix::io::Errno;
     use rustix::process::geteuid;
 
-    pub(super) fn move_item(path: &Path) -> io::Result<()> {
+    pub(super) fn move_item(target: &RemovalTarget) -> io::Result<()> {
         let data_home = env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
@@ -102,7 +115,7 @@ mod platform {
                 io::Error::other(crate::i18n::tr("home Trash location is unavailable"))
             })?;
         let mounts = mount_points(&fs::read("/proc/self/mountinfo")?);
-        move_with(path, &data_home, &mounts)
+        move_with(target, &data_home, &mounts)
     }
 
     fn mount_points(table: &[u8]) -> Vec<PathBuf> {
@@ -225,7 +238,8 @@ mod platform {
         private_dir(&mount, private_name.as_ref())
     }
 
-    fn move_with(path: &Path, data_home: &Path, mounts: &[PathBuf]) -> io::Result<()> {
+    fn move_with(target: &RemovalTarget, data_home: &Path, mounts: &[PathBuf]) -> io::Result<()> {
+        let path = &target.path;
         let invalid = || {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -245,6 +259,8 @@ mod platform {
             OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::empty(),
         )?;
+        let selected_stat = fstat(&selected)?;
+        target.check(&selected_stat)?;
         let root = volume(&source, mounts)?;
         if mounts.iter().any(|mount| mount.starts_with(&source)) {
             return Err(io::Error::other(crate::i18n::tr(
@@ -278,7 +294,7 @@ mod platform {
         store(
             &source_dir,
             leaf,
-            &fstat(&selected)?,
+            &selected_stat,
             &files,
             &info,
             metadata.as_bytes(),
@@ -388,6 +404,11 @@ mod platform {
     mod tests {
         use super::*;
         use std::os::unix::fs::{PermissionsExt, symlink};
+
+        fn move_with(path: &Path, data_home: &Path, mounts: &[PathBuf]) -> io::Result<()> {
+            let target = RemovalTarget::capture(path.to_owned(), rustix::fs::lstat(path)?.st_ino)?;
+            super::move_with(&target, data_home, mounts)
+        }
 
         #[test]
         fn home_trash_recovers_names_links_and_conflicts() -> io::Result<()> {

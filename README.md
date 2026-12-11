@@ -204,6 +204,10 @@ Press **Shift+F8** in the viewer to read a file as UTF-8, UTF-16LE, UTF-16BE, Wi
 
 In the viewer, press **F7** or **Ctrl+F**, enter case-sensitive text and press **Enter**. **Shift+F7** finds the next match and **Alt+F7** finds the previous one. Both wrap at the end of the file. **Esc** cancels a running search and leaves the viewer open. **Ctrl+G** jumps to a byte offset, such as `1048576` or `0x100000`, in text or hex mode. These actions are also available through **F1** help.
 
+| Choose the source encoding with Shift+F8 | Find Cyrillic text at its original byte offset |
+| --- | --- |
+| ![F3 code-page menu with Windows-1251 selected for stations.ini](docs/screenshots/viewer-code-pages.png) | ![F3 highlighting the matching station register text and showing its byte offset](docs/screenshots/viewer-encoded-search.png) |
+
 **F4** from the panels opens a local file for editing. Colors update while you type and when you undo an edit.
 
 ![F4 editor showing a Python script with highlighted keywords, functions and strings](docs/screenshots/editor.png)
@@ -213,6 +217,16 @@ In the editor, use Ctrl+Z and Ctrl+Y for undo and redo. Ctrl+F searches for lite
 When opening legacy text in F4, choose the source encoding if prompted. If the text looks wrong, **Shift+F8** reopens a saved file with the encoding you choose. **F2** keeps the current encoding and existing line endings. The editable file limit is 8 MiB.
 
 To convert, press **Shift+F2** (or **F12**), then **F8** to choose the output encoding. Enter a new filename to create a copy, or leave the path empty to convert the current file. UTF-8 and both UTF-16 byte orders are available with or without a BOM. If Windows-1251 or CP866 cannot represent a character, the editor reports the error and keeps the files and edits intact.
+
+The example below converts the Windows-1251 station register into a separate UTF-16LE file.
+
+| Choose UTF-16LE with a BOM | Enter the new filename in Save As |
+| --- | --- |
+| ![F4 output encoding menu with UTF-16LE + BOM selected](docs/screenshots/editor-output-encoding.png) | ![F4 Save As showing stations-unicode.ini and UTF-16LE + BOM](docs/screenshots/editor-save-converted.png) |
+
+Open the saved copy with **F3**, then press **F4** for hex view. The first two bytes, `FF FE`, are the UTF-16LE byte-order mark.
+
+![F3 hex view of stations-unicode.ini beginning with FF FE](docs/screenshots/viewer-converted-hex.png)
 
 External editor services are opt-in. Set `FARMA_LSP` to an absolute language-server executable path. If you installed rust-analyzer with rustup, use the toolchain’s executable.
 

@@ -17,7 +17,7 @@ use crate::panels::display_path;
 #[path = "file_ops.rs"]
 mod file_ops;
 
-pub(crate) use file_ops::{mkdir, start_delete, start_move};
+pub(crate) use file_ops::{RemovalTarget, mkdir, start_delete, start_move};
 
 const CHUNK_SIZE: usize = 128 * 1024;
 
@@ -57,7 +57,7 @@ pub(crate) fn start(sources: Vec<PathBuf>, destination: PathBuf) -> io::Result<J
     })
 }
 
-pub(crate) fn start_trash(sources: Vec<PathBuf>) -> io::Result<Job> {
+pub(crate) fn start_trash(sources: Vec<RemovalTarget>) -> io::Result<Job> {
     start_job("farma-trash", move |worker| {
         for source in sources {
             worker.check_cancel()?;
@@ -65,7 +65,7 @@ pub(crate) fn start_trash(sources: Vec<PathBuf>) -> io::Result<Job> {
                 Ok(()) => worker.report.copied += 1,
                 Err(error) => worker.report.errors.push(crate::i18n::format(
                     "Trash unavailable for {0}: {1}",
-                    &[&display_path(&source), &error],
+                    &[&display_path(&source.path), &error],
                 )),
             }
         }

@@ -284,7 +284,7 @@ fn poster(
                 "-pix_fmt", "rgb24", "-threads", "1",
             ]);
             if last {
-                cmd.args(["-vsync", "0", "-f", "image2", "-update", "1"])
+                cmd.args(["-fps_mode", "passthrough", "-f", "image2", "-update", "1"])
                     .arg(&end_png)
             } else {
                 cmd.args(["-frames:v", "1", "-f", "image2pipe", "pipe:1"])

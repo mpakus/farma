@@ -150,8 +150,8 @@ enum Dialog {
         action: NamedAction,
         input: String,
     },
-    Trash(Vec<PathBuf>),
-    Delete(Vec<PathBuf>),
+    Trash(Vec<copy::RemovalTarget>),
+    Delete(Vec<copy::RemovalTarget>),
     Zip {
         archive: Arc<Archive>,
         change: Change,
@@ -1249,22 +1249,36 @@ impl App {
             self.status = i18n::tr("The archive is read-only.").into();
             return;
         }
-        let sources = panel.sources();
-        if sources.is_empty() {
-            self.status = i18n::tr("Select a file or directory to delete.").into();
-        } else if let Some((archive, _)) = zip {
-            self.dialog = Some(Dialog::Zip {
-                archive: Arc::clone(archive),
-                change: Change::Delete {
-                    path: archive.path().to_path_buf(),
-                    members: sources,
-                },
-            });
-        } else if permanently {
-            self.dialog = Some(Dialog::Delete(sources));
+        if let Some((archive, _)) = zip {
+            let members = panel.sources();
+            if !members.is_empty() {
+                self.dialog = Some(Dialog::Zip {
+                    archive: Arc::clone(archive),
+                    change: Change::Delete {
+                        path: archive.path().to_path_buf(),
+                        members,
+                    },
+                });
+                return;
+            }
         } else {
-            self.dialog = Some(Dialog::Trash(sources));
+            match panel.removal_targets() {
+                Ok(targets) if !targets.is_empty() => {
+                    self.dialog = Some(if permanently {
+                        Dialog::Delete(targets)
+                    } else {
+                        Dialog::Trash(targets)
+                    });
+                    return;
+                }
+                Err(error) => {
+                    self.status = status_line(&error.to_string());
+                    return;
+                }
+                Ok(_) => {}
+            }
         }
+        self.status = i18n::tr("Select a file or directory to delete.").into();
     }
 
     fn create_zip(&mut self) {

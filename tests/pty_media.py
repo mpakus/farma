@@ -34,9 +34,9 @@ def raw_until(term, start, predicate, timeout=15):
     raise AssertionError("Expected preview output was not received")
 
 
-def fixtures(root):
+def fixtures(root, encoder=None):
     left, right = panes(root)
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = encoder or shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("ffmpeg is required for the media preview fixtures")
     base = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error"]
@@ -231,10 +231,12 @@ def native_image(binary, left, right):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", nargs="?", type=Path, default=Path("target/debug/farma"))
-    binary = parser.parse_args().binary.resolve(strict=True)
+    parser.add_argument("--fixture-ffmpeg", type=Path, help="encoder for generating fixtures; previews use ffmpeg on PATH")
+    args = parser.parse_args()
+    binary = args.binary.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="farma-media-") as temp:
         root = Path(temp).resolve()
-        left, right, movie = fixtures(root)
+        left, right, movie = fixtures(root, args.fixture_ffmpeg)
         cell_previews(binary, root, left, right, movie)
         native_image(binary, left, right)
     print("GIF/WebP, zoom/fit, Kitty pixel transfer, archive previews, video seeking and player handoff passed.")

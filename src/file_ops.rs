@@ -44,17 +44,51 @@ pub(crate) fn start_move(
     })
 }
 
-pub(crate) fn start_delete(sources: Vec<PathBuf>) -> io::Result<Job> {
+/// Identifies the local directory entry shown in a removal confirmation.
+pub(crate) struct RemovalTarget {
+    pub path: PathBuf,
+    stamp: Stat,
+}
+
+impl RemovalTarget {
+    pub(crate) fn capture(path: PathBuf, listed_inode: u64) -> io::Result<Self> {
+        let stamp = rustix::fs::lstat(&path)?;
+        if stamp.st_ino != listed_inode {
+            return Err(io::Error::other(tr("entry changed before delete")));
+        }
+        Ok(Self { path, stamp })
+    }
+
+    pub(crate) fn check(&self, current: &Stat) -> io::Result<()> {
+        let before = &self.stamp;
+        // Removing another selected hard link can update ctime without changing the file.
+        if same_entry(before, current)
+            && before.st_mode == current.st_mode
+            && before.st_size == current.st_size
+            && (before.st_mtime, before.st_mtime_nsec) == (current.st_mtime, current.st_mtime_nsec)
+            && (before.st_nlink > 1
+                || (before.st_ctime, before.st_ctime_nsec)
+                    == (current.st_ctime, current.st_ctime_nsec))
+        {
+            Ok(())
+        } else {
+            Err(io::Error::other(tr("entry changed before delete")))
+        }
+    }
+}
+
+pub(crate) fn start_delete(sources: Vec<RemovalTarget>) -> io::Result<Job> {
     start_job("farma-delete", move |worker| {
         for source in &sources {
             worker.check_cancel()?;
             let result = (|| {
-                let (parent, name) = open_parent(source)?;
+                let (parent, name) = open_parent(&source.path)?;
                 let entry = stat_entry(&parent, name)?;
+                source.check(&entry)?;
                 let parent_stat = fstat(&parent)?;
                 worker.delete_entry(&parent, name, &entry, &parent_stat, 0)
             })();
-            worker.record_operation_error(source, result);
+            worker.record_operation_error(&source.path, result);
         }
         Ok(())
     })
@@ -573,6 +607,29 @@ mod tests {
     }
 
     #[test]
+    fn delete_skips_a_replaced_item_and_removes_both_selected_hard_links() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let paths = ["replacement", "first", "second"].map(|name| dir.path().join(name));
+        fs::write(&paths[0], b"selected")?;
+        fs::write(&paths[1], b"linked")?;
+        fs::hard_link(&paths[1], &paths[2])?;
+        let selection = paths
+            .iter()
+            .map(|path| RemovalTarget::capture(path.clone(), fs::symlink_metadata(path)?.ino()))
+            .collect::<io::Result<Vec<_>>>()?;
+
+        let replacement = dir.path().join("tmp");
+        fs::write(&replacement, b"new")?;
+        fs::rename(replacement, &paths[0])?;
+        let report = finish(start_delete(selection)?);
+        assert_eq!(report.copied, 2);
+        assert_eq!(report.errors.len(), 1);
+        assert_eq!(fs::read(&paths[0])?, b"new");
+        assert!(!paths[1].exists() && !paths[2].exists());
+        Ok(())
+    }
+
+    #[test]
     fn delete_unlinks_symlinks_and_accounts_for_removed_entries() -> io::Result<()> {
         let directory = tempfile::tempdir()?;
         let source = directory.path().join("tree");
@@ -582,7 +639,10 @@ mod tests {
         fs::write(outside.join("keep"), b"original")?;
         fs::write(source.join("nested/file"), b"delete")?;
         symlink(&outside, source.join("link"))?;
-        let report = finish(start_delete(vec![source.clone()])?);
+        let report = finish(start_delete(vec![RemovalTarget::capture(
+            source.clone(),
+            fs::symlink_metadata(&source)?.ino(),
+        )?])?);
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         assert_eq!(report.copied, 4);
         assert!(!source.exists());

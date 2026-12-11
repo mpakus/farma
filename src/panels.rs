@@ -358,19 +358,30 @@ impl Panel {
         self.marks.get(&entry.name) == Some(&entry.inode)
     }
 
+    fn selected_entries(&self) -> impl Iterator<Item = &Entry> {
+        let entries = if self.marks.is_empty() {
+            self.entries
+                .get(self.cursor..=self.cursor)
+                .unwrap_or_default()
+        } else {
+            &self.entries
+        };
+        entries.iter().filter(|entry| {
+            entry.kind != EntryKind::Parent && (self.marks.is_empty() || self.is_marked(entry))
+        })
+    }
+
     pub(crate) fn sources(&self) -> Vec<PathBuf> {
-        if self.marks.is_empty() {
-            return self
-                .entries
-                .get(self.cursor)
-                .filter(|entry| entry.kind != EntryKind::Parent)
-                .map(|entry| vec![self.path.join(&entry.name)])
-                .unwrap_or_default();
-        }
-        self.entries
-            .iter()
-            .filter(|entry| self.is_marked(entry))
+        self.selected_entries()
             .map(|entry| self.path.join(&entry.name))
+            .collect()
+    }
+
+    pub(crate) fn removal_targets(&self) -> io::Result<Vec<crate::copy::RemovalTarget>> {
+        self.selected_entries()
+            .map(|entry| {
+                crate::copy::RemovalTarget::capture(self.path.join(&entry.name), entry.inode)
+            })
             .collect()
     }
 

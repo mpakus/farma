@@ -389,8 +389,9 @@ fn write_zip(
                 if !same_version(metadata, &fs::symlink_metadata(&addition.path)?) {
                     return Err(invalid("ZIP source changed before writing"));
                 }
-                let options =
-                    SimpleFileOptions::default().unix_permissions(metadata.mode() & 0o777);
+                let options = SimpleFileOptions::default()
+                    .unix_permissions(metadata.mode() & 0o777)
+                    .last_modified_time(archive::zip_time(metadata.mtime()).unwrap_or_default());
                 if metadata.is_dir() {
                     writer.add_directory(name, options)?;
                 } else {

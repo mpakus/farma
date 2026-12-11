@@ -39,6 +39,29 @@ def second_volume(root, requested):
         yield Path("/dev/shm")
 
 
+def replaced_during_confirmation(binary, root):
+    left = root / "confirmation"
+    left.mkdir()
+    path = left / "station.txt"
+    for key, title, summary in [
+        (SHIFT_F8, "Permanently delete", "Delete finished · 0 deleted"),
+        (F8, "Move to Trash", "Trash finished · 0 trashed"),
+    ]:
+        path.write_bytes(b"selected")
+        with launch(binary, left, root) as term:
+            term.wait_for(path.name)
+            term.send(HOME + DOWN + key)
+            term.wait_for(title)
+            replacement = left / "new.tmp"
+            replacement.write_bytes(b"replacement")
+            replacement.replace(path)
+            term.send(b"y")
+            term.wait_for(summary)
+            term.wait_for("1 errors")
+            assert path.read_bytes() == b"replacement"
+            term.send(F10)
+
+
 def trash_and_delete(binary, root, other):
     on_mac = sys.platform == "darwin"
     left = (other if on_mac else root) / "trash-source"
@@ -232,6 +255,7 @@ if __name__ == "__main__":
     binary = args.binary.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="farma-ops-") as fixture:
         root = Path(fixture).resolve()
+        replaced_during_confirmation(binary, root)
         with second_volume(root, args.cross_device_dir) as mount:
             assert mount.stat().st_dev != root.stat().st_dev, "a distinct second filesystem is required"
             with tempfile.TemporaryDirectory(prefix="farma-ops-", dir=mount) as destination:

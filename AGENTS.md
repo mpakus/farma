@@ -8,6 +8,13 @@ For a parity change, trace the user action in the pinned Far Group help and C++ 
 
 When behavior changes, update the relevant audit row and any affected plan item. Link the Rust implementation and a focused test. For keyboard changes, exercise the real terminal dispatch in its active context. For operations on files, check what happens when the cursor and marks disagree, when the target is an archive member, and when the user cancels. Document deliberate differences in destructive shortcuts before changing a default.
 
+## Regression checks
+
+- For a destructive confirmation, test a replacement at the same pathname between opening the dialog and pressing Yes. Check the replacement’s contents and the worker’s reported result. Use an isolated fixture for Trash and permanent deletion. [File-operation PTY](tests/pty_file_ops.py)
+- For ZIP metadata changes, check the local source against the written member with an independent reader. Include the format’s timestamp precision. [ZIP PTY](tests/pty_rich.py)
+- For video seeking, check the displayed frame as well as the position label. If the installed FFmpeg lacks fixture encoders, pass `--fixture-ffmpeg /path/to/encoder` to the media test. The preview still uses the FFmpeg on `PATH`. [Media PTY](tests/pty_media.py)
+- Capture README screenshots from the running TUI with disposable files and an isolated profile. Keep the screenshots next to the keys that produce them. Identify working-tree fixes separately from the latest tagged release in the compatibility audit.
+
 ## Interface translations
 
 Every new module and every change to user-facing text must ship in English, Russian, Ukrainian, Japanese, Spanish, German, Italian and Swedish in the same commit. This applies to menus, buttons, prompts, help, CLI usage, status messages and application-generated errors.

@@ -319,9 +319,9 @@ pub(crate) fn draw(
     }
 }
 
-fn trash_prompt(sources: &[std::path::PathBuf]) -> String {
+fn trash_prompt(sources: &[crate::copy::RemovalTarget]) -> String {
     let selection = if sources.len() == 1 {
-        crate::panels::display_path(&sources[0])
+        crate::panels::display_path(&sources[0].path)
     } else {
         i18n::format("{0} selected items", &[&sources.len()])
     };
@@ -498,7 +498,7 @@ impl crate::Dialog {
             Dialog::Trash(sources) => (i18n::tr("Move to Trash"), trash_prompt(sources), None, false),
             Dialog::Delete(sources) => (
                 i18n::tr("Permanently delete"),
-                i18n::format("Delete {0} item(s), including directory contents?\n{1}", &[&sources.len(), &display_path(&sources[0])]),
+                i18n::format("Delete {0} item(s), including directory contents?\n{1}", &[&sources.len(), &display_path(&sources[0].path)]),
                 None,
                 true,
             ),
