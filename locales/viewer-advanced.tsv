@@ -1,0 +1,6 @@
+Bookmark number (0–9)	Номер закладки (0–9)	Номер закладки (0–9)	ブックマーク番号（0～9）	Número de marcador (0–9)	Lesezeichennummer (0–9)	Numero del segnalibro (0–9)	Bokmärkesnummer (0–9)
+Bookmark {0} set at byte {1}	Закладка {0} установлена на байте {1}	Закладку {0} встановлено на байті {1}	バイト {1} にブックマーク {0} を設定しました	Marcador {0} guardado en el byte {1}	Lesezeichen {0} bei Byte {1} gesetzt	Segnalibro {0} impostato al byte {1}	Bokmärke {0} sparat vid byte {1}
+Bookmark {0} is empty	Закладка {0} пуста	Закладка {0} порожня	ブックマーク {0} は未設定です	El marcador {0} está vacío	Lesezeichen {0} ist leer	Il segnalibro {0} è vuoto	Bokmärke {0} är tomt
+Find bytes	Найти байты	Знайти байти	バイト列を検索	Buscar bytes	Bytes suchen	Cerca byte	Sök byte
+Text / hex	Текст / hex	Текст / hex	文字 / 16進	Texto / hex	Text / Hex	Testo / hex	Text / hex
+Bytes not found	Байты не найдены	Байти не знайдено	バイト列が見つかりません	No se encontraron los bytes	Bytefolge nicht gefunden	Sequenza di byte non trovata	Byteföljden hittades inte

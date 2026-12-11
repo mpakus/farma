@@ -514,6 +514,7 @@ impl crate::Dialog {
             }
             Dialog::Name { action, input } => (
                 match action {
+                    NamedAction::EditFile(_) => i18n::tr("Open or create file"),
                     NamedAction::CopyCursor(_) => i18n::tr("Copy current item"),
                     NamedAction::Rename { .. } => i18n::tr("Rename selection"),
                     NamedAction::Shortcut(_) => i18n::tr("Edit folder shortcut"),

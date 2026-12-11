@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.24.0 · 2026-12-11
+
+- Wrap long lines, set numbered viewer bookmarks and find exact hex bytes. Press F6 to edit a local file at the current position.
+- Jump to a line and column, search with regular expressions, replace all matches or edit a rectangular block. Shift+F4 opens or creates a named file.
+- Save As can preserve mixed line endings or convert them to LF, CRLF or CR.
+
 ## v0.23.0 · 2026-12-11
 
 - Insert a cursor name, full path, panel folder or marked filenames into the command line. Complete local paths and executable names with Tab.

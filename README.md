@@ -2,7 +2,7 @@
 
 Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
-In **v0.23.0**, insert panel paths into shell commands, complete filenames, and configure how Enter, F3 and F4 handle particular files. F2 commands can prompt for input and use the current file or marked names. [Command customization](#command-customization)
+In **v0.24.0**, wrap long lines, bookmark positions and search for hex bytes in F3. Press **F6** to edit a local file at the same position. F4 adds regular-expression search, replace-all, rectangular blocks and line-ending conversion. [Viewer and editor controls](#advanced-viewing-and-editing)
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.23.0
+## Download prebuilt binaries · v0.24.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.23.0/farma-0.23.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.23.0/farma-0.23.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.23.0/farma-0.23.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.23.0/farma-0.23.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.23.0/farma-0.23.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.23.0/farma-0.23.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.23.0/farma-0.23.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.23.0/farma-0.23.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.24.0/farma-0.24.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.24.0/farma-0.24.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.24.0/farma-0.24.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.24.0/farma-0.24.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.24.0/farma-0.24.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.24.0/farma-0.24.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.24.0/farma-0.24.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.24.0/farma-0.24.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.23.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.23.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.24.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.24.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -372,6 +372,24 @@ In the viewer, press **F7** or **Ctrl+F**, enter case-sensitive text and press *
 | Choose the source encoding with Shift+F8 | Find Cyrillic text at its original byte offset |
 | --- | --- |
 | ![F3 code-page menu with Windows-1251 selected for stations.ini](docs/screenshots/viewer-code-pages.png) | ![F3 highlighting the matching station register text and showing its byte offset](docs/screenshots/viewer-encoded-search.png) |
+
+### Advanced viewing and editing
+
+| In the F3 viewer | Keys |
+| --- | --- |
+| Wrap text to the terminal width | **F2** toggles wrapping. **Shift+F2** selects character or word wrapping. |
+| Set or recall one of ten positions in the open viewer | **Ctrl+Shift+digit** sets a bookmark. **Ctrl+digit** recalls it. When the terminal intercepts these keys, use **Alt+B** to set or **Alt+J** to recall, then enter the digit. |
+| Find exact bytes | **F7** opens search. Use **F4** in the prompt to switch between text and hex. Enter pairs such as `DE AD BE EF`. Repeat forward with **Shift+F7** or backward with **Alt+F7**. |
+| Edit at this position | **F6** opens a local file in the built-in editor using the viewer’s encoding. **F12** switches back to the viewer. If the file already has an editor with unsaved changes, Farma resumes that buffer and its cursor. Archive members can be extracted with **F5** from the panels. |
+
+| In the F4 editor | Keys |
+| --- | --- |
+| Go to a line | **Alt+F8** or **Ctrl+G**, then a one-based line or `line:column`. |
+| Find or replace a pattern | **Ctrl+F** finds and **Ctrl+R** replaces. **F6** in the search prompt toggles regex. Patterns match within each line. Use numbered or named captures in the replacement, such as `$1` or `${name}`. In the replacement prompt, **Enter** replaces one match and **F6** replaces all. **Ctrl+Z** undoes a replace-all. |
+| Edit a rectangle | Hold **Alt+Shift** and use the arrows. **Ctrl+Insert** copies, **Shift+Delete** cuts and **Shift+Insert** pastes the block, including into another open editor. **Ctrl+U** clears the selection. |
+| Choose line endings | **Shift+F2** opens Save As. **F6** cycles through preserving the original endings, LF, CRLF and CR. **F8** chooses the output encoding. |
+
+From a local panel, **Shift+F4** or **F9 → Files → Open or create file** prompts for a filename. An existing file opens for editing. A new file appears on disk at the first successful save. Cancelling or discarding the draft leaves the directory untouched.
 
 **F4** from the panels opens a local file for editing. Colors update while you type and when you undo an edit.
 

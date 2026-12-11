@@ -19,7 +19,7 @@ const MAX_METADATA_BYTES: usize = 1024 * 1024;
 pub(crate) struct Document {
     path: PathBuf,
     target: PathBuf,
-    base: Metadata,
+    base: Option<Metadata>,
     pub(crate) encoding: Encoding,
     newline: &'static str,
     text: String,
@@ -86,11 +86,43 @@ impl Document {
         Ok(Self {
             path,
             target,
-            base,
+            base: Some(base),
             encoding,
-            newline: preferred_newline(&text),
+            newline: preferred_newline(&text, "\n"),
             text,
         })
+    }
+
+    pub(crate) fn new_file(path: PathBuf) -> io::Result<Self> {
+        let path = std::path::absolute(path)?;
+        let name = path
+            .file_name()
+            .ok_or_else(|| invalid(i18n::tr("enter a file name")))?;
+        let target = fs::canonicalize(path.parent().expect("named file has a parent"))?.join(name);
+        match fs::symlink_metadata(&target) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+            Ok(_) => return Err(conflict(i18n::tr("file changed on disk"))),
+        }
+        Ok(Self {
+            path,
+            target,
+            base: None,
+            encoding: Encoding::Utf8,
+            newline: "\n",
+            text: String::new(),
+        })
+    }
+
+    pub(crate) fn matches_source(&self, encoding: Encoding) -> bool {
+        self.encoding == encoding
+            && self.base.as_ref().is_some_and(|base| {
+                fs::metadata(&self.path).is_ok_and(|current| same_version(base, &current))
+            })
+    }
+
+    pub(crate) fn is_new(&self) -> bool {
+        self.base.is_none()
     }
 
     pub(crate) fn path(&self) -> &Path {
@@ -99,6 +131,10 @@ impl Document {
 
     pub(crate) fn take_text(&mut self) -> String {
         std::mem::take(&mut self.text)
+    }
+
+    pub(crate) fn set_newline(&mut self, newline: &'static str) {
+        self.newline = newline;
     }
 
     pub(crate) fn newline(&self) -> &'static str {
@@ -110,13 +146,19 @@ impl Document {
     }
 
     fn save_in_place(&mut self, text: &str, encoding: Encoding) -> io::Result<()> {
-        if self.base.nlink() > 1 {
+        let Some(base) = self.base.clone() else {
+            return self.publish_new(self.path.clone(), text, encoding);
+        };
+        if base.nlink() > 1 {
             return Err(conflict(i18n::tr("save would detach this hard link")));
         }
-        self.replace(text, &self.base.clone(), encoding)
+        self.replace(text, &base, encoding)
     }
 
     pub(crate) fn prepare_overwrite(&self) -> io::Result<Overwrite> {
+        if self.is_new() {
+            return Err(conflict(i18n::tr("file changed on disk")));
+        }
         let file = self.current_target()?;
         Ok(Overwrite {
             target: self.target.clone(),
@@ -173,9 +215,9 @@ impl Document {
             return Err(conflict(i18n::tr("file changed while saving")));
         }
         let published = staged.persist(&self.target).map_err(|error| error.error)?;
-        self.base = published.metadata()?;
+        self.base = Some(published.metadata()?);
         self.encoding = encoding;
-        self.newline = preferred_newline(text);
+        self.newline = preferred_newline(text, self.newline);
         // Rename has committed even if this filesystem cannot sync directories.
         let _ = directory.sync_all();
         Ok(())
@@ -209,6 +251,10 @@ impl Document {
         if path == self.path {
             return self.save_in_place(text, encoding);
         }
+        self.publish_new(path, text, encoding)
+    }
+
+    fn publish_new(&mut self, path: PathBuf, text: &str, encoding: Encoding) -> io::Result<()> {
         let parent = path.parent().ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidInput, i18n::tr("invalid save path"))
         })?;
@@ -217,6 +263,11 @@ impl Document {
         })?;
         let actual_parent = fs::canonicalize(parent)?;
         let target = actual_parent.join(name);
+        if path == self.path && target != self.target {
+            return Err(conflict(i18n::tr(
+                "destination directory link changed while saving",
+            )));
+        }
         let bytes = encoded_text(encoding, text)?;
         let (mut staged, directory) = start_stage(&actual_parent)?;
         staged.write_all(encoding.bom())?;
@@ -231,11 +282,11 @@ impl Document {
         let published = staged
             .persist_noclobber(&target)
             .map_err(|error| error.error)?;
-        self.base = published.metadata()?;
+        self.base = Some(published.metadata()?);
         self.path = path;
         self.target = target;
         self.encoding = encoding;
-        self.newline = preferred_newline(text);
+        self.newline = preferred_newline(text, self.newline);
         let _ = directory.sync_all();
         Ok(())
     }
@@ -366,12 +417,13 @@ fn check_text(text: &str) -> io::Result<()> {
     Ok(())
 }
 
-fn preferred_newline(text: &str) -> &'static str {
+fn preferred_newline(text: &str, fallback: &'static str) -> &'static str {
     let bytes = text.as_bytes();
     match bytes.iter().position(|byte| matches!(byte, b'\r' | b'\n')) {
         Some(index) if bytes[index..].starts_with(b"\r\n") => "\r\n",
         Some(index) if bytes[index] == b'\r' => "\r",
-        _ => "\n",
+        Some(_) => "\n",
+        None => fallback,
     }
 }
 

@@ -1,4 +1,6 @@
+mod advanced;
 use crate::i18n;
+use advanced::{LineEnding, Query};
 use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::io;
@@ -23,6 +25,8 @@ use crate::encoding::{Encoding, Picker};
 use crate::panels::display_path;
 use crate::syntax::Highlight;
 
+mod columns;
+
 const HISTORY_BYTES: usize = 8 * 1024 * 1024;
 const HISTORY_EDITS: usize = 512;
 const PLUGIN_BYTES: usize = 2 * 1024 * 1024;
@@ -35,6 +39,7 @@ struct Edit {
     inserted: String,
     before: u64,
     after: u64,
+    block_cursors: Option<(usize, usize)>,
 }
 
 impl Edit {
@@ -44,8 +49,9 @@ impl Edit {
 }
 
 enum Prompt {
-    Search { replace: bool },
-    Replace { query: String },
+    Search { replace: bool, regex: bool },
+    Replace(Query),
+    GoTo,
     SaveAs,
     Overwrite(Overwrite),
     Unsaved,
@@ -54,12 +60,26 @@ enum Prompt {
 impl Prompt {
     fn controls(&self) -> Controls {
         let (buttons, field, initial): (&'static [Button], _, _) = match self {
-            Self::Search { .. } => (&[("Find", KeyCode::Enter), CANCEL], true, 0),
-            Self::Replace { .. } => (&[("Replace", KeyCode::Enter), CANCEL], true, 0),
+            Self::Search { .. } => (
+                &[("Find", KeyCode::Enter), ("Regex", KeyCode::F(6)), CANCEL],
+                true,
+                0,
+            ),
+            Self::GoTo => (&[("Go to", KeyCode::Enter), CANCEL], true, 0),
+            Self::Replace(_) => (
+                &[
+                    ("Replace", KeyCode::Enter),
+                    ("Replace all", KeyCode::F(6)),
+                    CANCEL,
+                ],
+                true,
+                0,
+            ),
             Self::SaveAs => (
                 &[
                     ("Save", KeyCode::Enter),
                     ("Encoding", KeyCode::F(8)),
+                    ("Line endings", KeyCode::F(6)),
                     CANCEL,
                 ],
                 true,
@@ -98,6 +118,7 @@ pub(crate) struct Editor {
     buffer: Rope,
     cursor: usize,
     anchor: Option<usize>,
+    block: Option<columns::Block>,
     top: usize,
     left: usize,
     rows: usize,
@@ -114,7 +135,8 @@ pub(crate) struct Editor {
     save_encoding: Encoding,
     prompt_state: dialog_ui::State,
     input: String,
-    search: String,
+    search: Option<Query>,
+    save_ending: LineEnding,
     status: String,
     plugins: EditorPlugins,
     plugin_text: Option<String>,
@@ -130,16 +152,24 @@ impl Editor {
     }
 
     pub(crate) fn open_as(path: PathBuf, selected: Option<Encoding>) -> io::Result<Self> {
-        let mut document = Document::open_as(path, selected)?;
+        Ok(Self::from_document(Document::open_as(path, selected)?))
+    }
+
+    pub(crate) fn new_file(path: PathBuf) -> io::Result<Self> {
+        Ok(Self::from_document(Document::new_file(path)?))
+    }
+
+    fn from_document(mut document: Document) -> Self {
         let buffer = Rope::from_str(&document.take_text());
         let plugins = EditorPlugins::new(document.path(), &buffer);
-        Ok(Self {
+        Self {
             save_encoding: document.encoding,
             picker: None,
             document,
             buffer,
             cursor: 0,
             anchor: None,
+            block: None,
             top: 0,
             left: 0,
             rows: 1,
@@ -154,7 +184,8 @@ impl Editor {
             prompt: None,
             prompt_state: dialog_ui::State::default(),
             input: String::new(),
-            search: String::new(),
+            search: None,
+            save_ending: LineEnding::Preserve,
             status: String::new(),
             plugins,
             plugin_text: None,
@@ -162,7 +193,40 @@ impl Editor {
             completions: Vec::new(),
             choice: 0,
             completion_area: Rect::default(),
-        })
+        }
+    }
+
+    pub(crate) fn matches_source(&self, encoding: Encoding) -> bool {
+        self.document.matches_source(encoding)
+    }
+
+    pub(crate) fn on_disk(&self) -> bool {
+        !self.document.is_new()
+    }
+
+    pub(crate) fn seek_source_byte(&mut self, offset: u64) {
+        let encoding = self.document.encoding;
+        let mut remaining = offset.saturating_sub(encoding.bom().len() as u64);
+        let mut byte = 0;
+        for ch in self.buffer.chars() {
+            let width = match encoding {
+                Encoding::Utf8 | Encoding::Utf8Bom => ch.len_utf8(),
+                Encoding::Windows1251 | Encoding::Cp866 => 1,
+                _ => ch.len_utf16() * 2,
+            } as u64;
+            if remaining < width {
+                break;
+            }
+            remaining -= width;
+            byte += ch.len_utf8();
+        }
+        if byte > 0 && byte < self.buffer.len_bytes() {
+            let previous = grapheme_boundary(&self.buffer, byte, false);
+            if grapheme_boundary(&self.buffer, previous, true) > byte {
+                byte = previous;
+            }
+        }
+        self.move_to(byte, None);
     }
 
     pub(crate) fn path(&self) -> &std::path::Path {
@@ -227,6 +291,9 @@ impl Editor {
         if self.completion_key(key.code) {
             return true;
         }
+        if self.block_key(key) {
+            return true;
+        }
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         if let KeyCode::Char(ch) = key.code
@@ -245,6 +312,8 @@ impl Editor {
             KeyCode::F(2) => {
                 self.save();
             }
+            KeyCode::F(8) if key.modifiers.contains(KeyModifiers::ALT) => self.ask(Prompt::GoTo),
+            KeyCode::Char('g' | 'G') if control => self.ask(Prompt::GoTo),
             KeyCode::F(8) if shift => {
                 if self.dirty() {
                     self.status =
@@ -253,17 +322,17 @@ impl Editor {
                     self.picker = Some(Picker::new(self.document.encoding));
                 }
             }
-            KeyCode::F(7) => self.ask(Prompt::Search { replace: false }),
-            KeyCode::F(3) => self.find_next(),
+            KeyCode::F(7) => self.ask_search(false),
+            KeyCode::F(3) => self.find_next(true),
             KeyCode::Esc => return !self.request_close(),
             KeyCode::Enter => self.edit(self.range(), self.document.newline(), false),
             KeyCode::Tab if !control => self.edit(self.range(), "\t", false),
             KeyCode::Backspace | KeyCode::Delete => self.remove(key.code),
             KeyCode::Char('z' | 'Z') if control && !shift => self.undo(),
             KeyCode::Char('y' | 'Y' | 'z' | 'Z') if control => self.redo(),
-            KeyCode::Char('f' | 'F') if control => self.ask(Prompt::Search { replace: false }),
+            KeyCode::Char('f' | 'F') if control => self.ask_search(false),
             KeyCode::Char('r' | 'R' | 'h' | 'H') if control => {
-                self.ask(Prompt::Search { replace: true });
+                self.ask_search(true);
             }
             KeyCode::Char('s' | 'S') if control && shift => self.ask(Prompt::SaveAs),
             KeyCode::Char('s' | 'S') if control => {
@@ -286,7 +355,11 @@ impl Editor {
                 self.prompt_state.insert(&mut self.input, text, INPUT_BYTES);
             }
         } else if self.prompt.is_none() {
-            self.edit(self.range(), text, false);
+            if let Some(block) = self.block {
+                self.replace_block(block, text);
+            } else {
+                self.edit(self.range(), text, false);
+            }
         }
     }
 
@@ -364,6 +437,7 @@ impl Editor {
 
     fn move_to(&mut self, cursor: usize, anchor: Option<usize>) {
         self.cancel_completion();
+        self.block = None;
         self.cursor = cursor;
         self.anchor = anchor;
         self.column = None;
@@ -408,11 +482,14 @@ impl Editor {
                 inserted: insert.into(),
                 before,
                 after: self.state,
+                block_cursors: None,
             };
             self.history_bytes += edit.bytes();
             self.undo.push_back(edit);
         }
-        while self.history_bytes > HISTORY_BYTES || self.undo.len() > HISTORY_EDITS {
+        while (self.history_bytes > HISTORY_BYTES && self.undo.len() > 1)
+            || self.undo.len() > HISTORY_EDITS
+        {
             if let Some(edit) = self.undo.pop_front() {
                 self.history_bytes -= edit.bytes();
             }
@@ -436,6 +513,9 @@ impl Editor {
     fn undo(&mut self) {
         if let Some(edit) = self.undo.pop_back() {
             self.apply(edit.start..edit.start + edit.inserted.len(), &edit.removed);
+            if let Some((before, _)) = edit.block_cursors {
+                self.move_to(before, None);
+            }
             self.state = edit.before;
             self.redo.push(edit);
             self.status = i18n::tr("Undone").into();
@@ -447,6 +527,9 @@ impl Editor {
     fn redo(&mut self) {
         if let Some(edit) = self.redo.pop() {
             self.apply(edit.start..edit.start + edit.removed.len(), &edit.inserted);
+            if let Some((_, after)) = edit.block_cursors {
+                self.move_to(after, None);
+            }
             self.state = edit.after;
             self.undo.push_back(edit);
             self.status = i18n::tr("Redone").into();
@@ -458,6 +541,7 @@ impl Editor {
     fn ask(&mut self, prompt: Prompt) {
         if matches!(prompt, Prompt::SaveAs) {
             self.save_encoding = self.document.encoding;
+            self.save_ending = LineEnding::Preserve;
         }
         self.cancel_completion();
         self.input.clear();
@@ -487,6 +571,20 @@ impl Editor {
                 self.picker = Some(Picker::new(self.save_encoding));
                 self.prompt = Some(Prompt::SaveAs);
             }
+            Prompt::SaveAs if key.code == KeyCode::F(6) => {
+                self.save_ending = self.save_ending.next();
+                self.prompt = Some(Prompt::SaveAs);
+            }
+            Prompt::Search { replace, regex } if key.code == KeyCode::F(6) => {
+                self.prompt = Some(Prompt::Search {
+                    replace,
+                    regex: !regex,
+                });
+            }
+            Prompt::Replace(query) if key.code == KeyCode::F(6) => {
+                let replacement = std::mem::take(&mut self.input);
+                self.replace_matches(query, &replacement, true);
+            }
             Prompt::Overwrite(approval) => self.overwrite_key(approval, key.code),
             prompt if key.code == KeyCode::Enter => self.submit(prompt),
             prompt => {
@@ -505,70 +603,26 @@ impl Editor {
             Prompt::Search { .. } if value.is_empty() => {
                 self.status = i18n::tr("Enter text to find.").into();
             }
-            Prompt::Search { replace: false } => {
-                self.search = value;
-                self.find_next();
-            }
-            Prompt::Search { replace: true } => self.ask(Prompt::Replace { query: value }),
-            Prompt::Replace { query } => {
-                let selected = self.range();
-                let at = if !selected.is_empty()
-                    && self.buffer.byte_slice(selected.clone()) == query.as_str()
-                {
-                    Some(selected)
-                } else {
-                    self.find(&query)
-                };
-                self.search = query;
-                if let Some(at) = at {
-                    self.edit(at, &value, false);
-                } else {
-                    self.status = i18n::tr("No match").into();
+            Prompt::Search { replace, regex } => match Query::new(&value, regex) {
+                Ok(query) if replace => self.ask(Prompt::Replace(query)),
+                Ok(query) => {
+                    self.search = Some(query);
+                    self.find_next(false);
                 }
-            }
-            Prompt::SaveAs => {
-                let text = self.buffer.to_string();
-                match self
-                    .document
-                    .save_as(PathBuf::from(value), &text, self.save_encoding)
-                {
-                    Ok(()) => {
-                        self.plugins = EditorPlugins::new(self.document.path(), &self.buffer);
-                        self.saved();
-                    }
-                    Err(error) => self.status = i18n::format("Save As failed: {0}", &[&error]),
+                Err(error) => {
+                    self.status = i18n::format("Invalid regular expression: {0}", &[&error]);
                 }
-            }
+            },
+            Prompt::Replace(query) => self.replace_matches(query, &value, false),
+            Prompt::GoTo => self.go_to_line(&value),
+            Prompt::SaveAs => self.save_as(PathBuf::from(value)),
             Prompt::Overwrite(_) | Prompt::Unsaved => {}
-        }
-    }
-
-    fn find(&self, query: &str) -> Option<Range<usize>> {
-        if query.is_empty() {
-            return None;
-        }
-        let text = self.buffer.to_string();
-        let start = text[self.cursor..]
-            .find(query)
-            .map(|at| self.cursor + at)
-            .or_else(|| text.find(query))?;
-        Some(start..start + query.len())
-    }
-
-    fn find_next(&mut self) {
-        if self.search.is_empty() {
-            self.ask(Prompt::Search { replace: false });
-        } else if let Some(range) = self.find(&self.search) {
-            self.move_to(range.end, Some(range.start));
-            self.status = i18n::tr("Match found").into();
-        } else {
-            self.status = i18n::tr("No match").into();
         }
     }
 
     fn save(&mut self) -> bool {
         self.typing = false;
-        if !self.dirty() {
+        if !self.dirty() && !self.document.is_new() {
             self.saved();
             return true;
         }
@@ -758,6 +812,9 @@ impl Editor {
             })
             .collect();
         frame.render_widget(Paragraph::new(lines).style(PANEL), inside);
+        if let Some(block) = self.block {
+            block.highlight(frame, &self.buffer, inside, self.top, self.left);
+        }
         let col = self.buffer.byte_to_char(self.cursor) - self.buffer.line_to_char(line);
         let location = format!(
             " {} ",
@@ -819,8 +876,14 @@ impl Editor {
         let start = self.buffer.line_to_char(line) + self.left;
         let end = self.buffer.byte_to_char(self.cursor);
         let text = self.buffer.slice(start..end).to_string();
-        text.graphemes(true)
-            .fold(0, |width, grapheme| width + piece(grapheme, width).width())
+        let origin = if text.contains('\t') {
+            columns::row_origin(&self.buffer, line, self.left)
+        } else {
+            0
+        };
+        text.graphemes(true).fold(0, |width, grapheme| {
+            width + piece(grapheme, origin + width).width()
+        })
     }
 
     fn render_row(
@@ -837,6 +900,11 @@ impl Editor {
         let text = buffer
             .slice(first..(first + 4 * limit).min(end))
             .to_string();
+        let origin = if text.contains('\t') {
+            columns::row_origin(buffer, line, left)
+        } else {
+            0
+        };
         let mut column = 0;
         let mut spans: Vec<Span<'static>> = Vec::new();
         let mut highlight = highlights.partition_point(|span| span.range.end <= pos);
@@ -848,7 +916,7 @@ impl Editor {
             {
                 highlight += 1;
             }
-            let terminal = piece(grapheme, column);
+            let terminal = piece(grapheme, origin + column);
             column += terminal.width();
             if column > limit {
                 break;
@@ -912,20 +980,32 @@ impl Editor {
         }
         if let Some(prompt) = &self.prompt {
             let (title, body) = match prompt {
-                Prompt::Search { replace: false } => {
-                    (i18n::tr("Find text"), i18n::tr("Search for").to_owned())
-                }
-                Prompt::Search { replace: true } => {
-                    (i18n::tr("Replace text"), i18n::tr("Search for").to_owned())
-                }
-                Prompt::Replace { .. } => {
-                    (i18n::tr("Replacement"), i18n::tr("Replace with").to_owned())
-                }
+                Prompt::GoTo => (
+                    i18n::tr("Go to line"),
+                    i18n::tr("Line or line:column (starting at 1)").into(),
+                ),
+                Prompt::Search { replace, regex } => (
+                    if *replace {
+                        i18n::tr("Replace text")
+                    } else {
+                        i18n::tr("Find text")
+                    },
+                    if *regex {
+                        i18n::tr("Search for · F6: regular expression")
+                    } else {
+                        i18n::tr("Search for · F6: literal text")
+                    }
+                    .into(),
+                ),
+                Prompt::Replace(_) => (
+                    i18n::tr("Replacement"),
+                    i18n::tr("Replace with · Enter: one · F6: all").into(),
+                ),
                 Prompt::SaveAs => (
                     i18n::tr("Save As"),
                     i18n::format(
-                        "New path (empty for current file) · F8 Encoding: {0}",
-                        &[&self.save_encoding.name()],
+                        "New path (empty for current file) · F8 Encoding: {0} · F6 Line endings: {1}",
+                        &[&self.save_encoding.name(), &self.save_ending.label()],
                     ),
                 ),
                 Prompt::Overwrite(_) => (
@@ -1009,7 +1089,7 @@ fn safe_text(text: &str) -> String {
 fn prompt_takes_text(prompt: &Prompt) -> bool {
     matches!(
         prompt,
-        Prompt::Search { .. } | Prompt::Replace { .. } | Prompt::SaveAs
+        Prompt::Search { .. } | Prompt::Replace(_) | Prompt::GoTo | Prompt::SaveAs
     )
 }
 

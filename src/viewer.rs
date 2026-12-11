@@ -1,13 +1,14 @@
 use crate::i18n;
 mod find;
 mod search;
+mod wrap;
 
 use crate::encoding::{Encoding, Picker};
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
 use std::io;
-use std::os::unix::fs::{FileExt, OpenOptionsExt};
+use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::SystemTime;
@@ -51,6 +52,9 @@ pub(crate) struct Viewer {
     source: ViewerFile,
     offset: u64,
     columns: u16,
+    wrap: bool,
+    word_wrap: bool,
+    bookmarks: [Option<u64>; 10],
     view_width: u16,
     rows: usize,
     checkpoints: VecDeque<(u64, ViewerSyntax)>,
@@ -113,6 +117,38 @@ impl Viewer {
         self.source.archive_stamp
     }
 
+    /// An editor's atomic save replaces the directory entry while our read handle
+    /// still refers to the old inode. Keep archive members pinned to their snapshot.
+    pub(crate) fn resume_file(&mut self) {
+        let result = (|| -> io::Result<()> {
+            let (path, member) = self.location().parts();
+            if member.is_some() {
+                return Ok(());
+            }
+            let metadata = fs::metadata(path)?;
+            let old = self.source.file.metadata()?;
+            if (old.dev(), old.ino()) == (metadata.dev(), metadata.ino()) {
+                return Ok(());
+            }
+            let (byte, encoding) = self.edit_position();
+            let mut source = ViewerFile::open(path.into())?;
+            if source.mode == Mode::Hex
+                && self.source.mode == Mode::Text
+                && encoding != Encoding::Utf8
+            {
+                (source.encoding, source.mode, source.syntax) =
+                    detect_format(&source.file, &source.title, source.length, Some(encoding))?;
+            } else if self.source.mode == Mode::Hex {
+                source.mode = Mode::Hex;
+            }
+            self.source = source;
+            self.checkpoints.clear();
+            self.find.clear_location();
+            self.restore_byte(byte.min(self.source.length.saturating_sub(1)))
+        })();
+        self.error = result.err().map(|e| e.to_string());
+    }
+
     pub(crate) fn location(&self) -> &Location {
         &self.source.location
     }
@@ -121,6 +157,9 @@ impl Viewer {
             source,
             offset: 0,
             columns: 0,
+            wrap: false,
+            word_wrap: false,
+            bookmarks: [None; 10],
             view_width: 80,
             rows: 1,
             checkpoints: VecDeque::new(),
@@ -156,7 +195,7 @@ impl Viewer {
             self.picker = Some(Picker::new(self.source.encoding));
             return true;
         }
-        if self.find_key(key) {
+        if self.find_key(key) || self.wrap_key(key) || self.bookmark_key(key) {
             return true;
         }
         let code = key.code;
@@ -172,6 +211,7 @@ impl Viewer {
                 Ok(())
             }
             KeyCode::End => self.go_to_end(),
+            KeyCode::Left | KeyCode::Right if self.wrapping() => return true,
             KeyCode::Left => {
                 self.columns = self.columns.saturating_sub(HORIZONTAL_STEP);
                 Ok(())
@@ -215,7 +255,11 @@ impl Viewer {
             ));
         let inner = block.inner(body);
         self.rows = usize::from(inner.height).clamp(1, MAX_ROWS);
+        let resized = self.view_width != inner.width;
         self.view_width = inner.width;
+        if resized && self.wrapping() {
+            self.reflow();
+        }
 
         let page = self.page();
         let text = match page {
@@ -229,10 +273,18 @@ impl Viewer {
             Paragraph::new(text).scroll((0, self.columns)).block(block),
             body,
         );
-        let status_text = self.error.as_ref().map_or_else(
+        let mut status_text = self.error.as_ref().map_or_else(
             || self.find.status(self.offset, self.source.length),
             |error| i18n::format("Read failed: {0}", &[&safe_text(error)]),
         );
+        if self.wrapping() {
+            status_text.push_str("  ");
+            status_text.push_str(i18n::tr(if self.word_wrap {
+                "Word wrap"
+            } else {
+                "Wrap text"
+            }));
+        }
         frame.render_widget(
             Paragraph::new(status_text).style(crate::classic::SELECT),
             status,
@@ -414,9 +466,14 @@ impl Viewer {
         let length = read_at(&self.source.file, window, offset)?;
         let bytes = &window[..length];
         let encoding = self.source.encoding;
-        Ok(encoding
+        let size = encoding
             .newline_end(bytes, false)
-            .unwrap_or_else(|| encoding.boundary_after(bytes, length.min(TEXT_ROW))))
+            .unwrap_or_else(|| encoding.boundary_after(bytes, length.min(TEXT_ROW)));
+        if self.wrapping() {
+            self.wrapped_row(offset, &bytes[..size])
+        } else {
+            Ok(size)
+        }
     }
 
     fn at_line_start(&self, offset: u64) -> io::Result<bool> {
@@ -434,6 +491,9 @@ impl Viewer {
     }
 
     fn previous_text_offset(&self, end: u64) -> io::Result<u64> {
+        if self.wrapping() {
+            return self.wrapped_row_at(end.saturating_sub(1));
+        }
         let encoding = self.source.encoding;
         let width = encoding.unit_width();
         let start = end
@@ -757,6 +817,92 @@ mod tests {
             viewer.poll();
             std::thread::yield_now();
         }
+    }
+
+    #[test]
+    fn wrap_tracks_cells_raw_offsets_and_reverse_navigation() -> io::Result<()> {
+        for encoding in [Encoding::Utf8, Encoding::Utf16Be, Encoding::Windows1251] {
+            let unit = if encoding == Encoding::Windows1251 {
+                "Ж"
+            } else {
+                "雪"
+            };
+            let line = format!("ab {unit}{unit} {}\r\n", "w ".repeat(930));
+            let mut raw = encoding.bom().to_owned();
+            raw.extend_from_slice(&encoding.encode(&line)?);
+            let mut viewer = fixture(&raw)?;
+            viewer.select_encoding(encoding)?;
+            viewer.view_width = 19;
+            viewer.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::SHIFT));
+            let mut offsets = vec![0];
+            loop {
+                let before = viewer.offset;
+                let page = viewer.page()?;
+                assert!(page.lines[0].width() <= usize::from(viewer.view_width));
+                viewer.key(KeyCode::Down);
+                if before == viewer.offset {
+                    break;
+                }
+                offsets.push(viewer.offset);
+            }
+            for &offset in offsets.iter().rev().skip(1) {
+                viewer.key(KeyCode::Up);
+                assert_eq!(viewer.offset, offset, "{encoding:?}");
+            }
+            assert_eq!(viewer.offset, 0);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn raw_find_accepts_unaligned_utf16_bytes_and_bookmarks_exact_target() -> io::Result<()> {
+        let mut viewer = fixture(b"\xff\xfeA\x00B\x00C\x00")?;
+        viewer.key(KeyCode::F(7));
+        viewer.key(KeyCode::F(4));
+        viewer.paste("00 4");
+        viewer.key(KeyCode::Enter);
+        assert!(viewer.has_prompt());
+        viewer.paste("2");
+        viewer.key(KeyCode::Enter);
+        await_find(&mut viewer);
+        assert_eq!(viewer.edit_position(), (3, Encoding::Utf16Le));
+        viewer.key(KeyEvent::new(
+            KeyCode::Char('3'),
+            KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+        ));
+        viewer.key(KeyCode::End);
+        viewer.key(KeyEvent::new(KeyCode::Char('3'), KeyModifiers::CONTROL));
+        assert_eq!(viewer.edit_position().0, 3);
+        viewer.key(KeyCode::F(4));
+        assert_eq!(marked_text(&mut viewer)?, "00");
+        Ok(())
+    }
+
+    #[test]
+    fn suspended_viewer_reopens_replaced_local_file_and_retains_bookmarks() -> io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("file.txt");
+        fs::write(&path, "one\ntwo\nthree")?;
+        let mut viewer = Viewer::new(ViewerFile::open(path.clone())?);
+        viewer.key(KeyCode::Down);
+        viewer.key(KeyEvent::new(
+            KeyCode::Char('1'),
+            KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+        ));
+        let next = temp.path().join("replacement");
+        fs::write(&next, "one\nnew contents")?;
+        fs::rename(next, &path)?;
+        viewer.resume_file();
+        assert_eq!(viewer.page()?.to_string(), "new contents");
+        assert_eq!(viewer.edit_position().0, 4);
+        viewer.key(KeyCode::Home);
+        viewer.key(KeyEvent::new(KeyCode::Char('1'), KeyModifiers::CONTROL));
+        assert_eq!(viewer.edit_position().0, 4);
+        fs::remove_file(path)?;
+        viewer.resume_file();
+        assert!(viewer.error.is_some());
+        assert_eq!(viewer.page()?.to_string(), "new contents");
+        Ok(())
     }
 
     #[test]

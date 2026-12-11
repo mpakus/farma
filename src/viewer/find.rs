@@ -16,10 +16,12 @@ enum Input {
     Find,
     FindBackward,
     Offset,
+    Bookmark(bool),
 }
 
 pub(super) struct Prompt {
     kind: Input,
+    hex: bool,
     value: String,
     state: State,
     error: Option<&'static str>,
@@ -32,14 +34,19 @@ impl Prompt {
                 Input::Find => &[
                     ("Find", KeyCode::Enter),
                     ("Find backward", KeyCode::F(7)),
+                    ("Text / hex", KeyCode::F(4)),
                     dialog_ui::CANCEL,
                 ],
                 Input::FindBackward => &[
                     ("Find backward", KeyCode::F(7)),
                     ("Find", KeyCode::Enter),
+                    ("Text / hex", KeyCode::F(4)),
                     dialog_ui::CANCEL,
                 ],
-                Input::Offset => &[("Go to", KeyCode::Enter), dialog_ui::CANCEL],
+                Input::Offset | Input::Bookmark(false) => {
+                    &[("Go to", KeyCode::Enter), dialog_ui::CANCEL]
+                }
+                Input::Bookmark(true) => &[("Set bookmark", KeyCode::Enter), dialog_ui::CANCEL],
             },
             field: true,
             initial: 0,
@@ -48,6 +55,18 @@ impl Prompt {
 
     pub(super) fn draw(&mut self, frame: &mut Frame<'_>) {
         let (title, hint) = match self.kind {
+            Input::Bookmark(set) => (
+                i18n::tr(if set {
+                    "Set bookmark"
+                } else {
+                    "Go to bookmark"
+                }),
+                i18n::tr("Bookmark number (0–9)"),
+            ),
+            Input::Find | Input::FindBackward if self.hex => (
+                i18n::tr("Find bytes"),
+                i18n::tr("Enter pairs of hexadecimal digits"),
+            ),
             Input::Find | Input::FindBackward => {
                 (i18n::tr("Find text"), i18n::tr("Case-sensitive text"))
             }
@@ -85,6 +104,7 @@ struct Target {
 pub(super) struct Find {
     query: String,
     encoded_len: usize,
+    hex: bool,
     target: Option<Target>,
     job: Option<search::Job>,
     pub(super) prompt: Option<Prompt>,
@@ -92,6 +112,10 @@ pub(super) struct Find {
 }
 
 impl Find {
+    pub(super) fn target_byte(&self) -> Option<u64> {
+        self.target.map(|t| t.offset)
+    }
+
     pub(super) fn clear_location(&mut self) {
         self.job = None;
         self.target = None;
@@ -129,9 +153,10 @@ impl Find {
         self.job = None;
         self.prompt = Some(Prompt {
             kind,
+            hex: self.hex,
             value: match kind {
                 Input::Find | Input::FindBackward => self.query.clone(),
-                Input::Offset => String::new(),
+                Input::Offset | Input::Bookmark(_) => String::new(),
             },
             state: State::default(),
             error: None,
@@ -247,15 +272,36 @@ impl Viewer {
         };
         match key.code {
             KeyCode::Esc | KeyCode::F(10) => self.find.prompt = None,
+            KeyCode::F(4) if matches!(prompt.kind, Input::Find | Input::FindBackward) => {
+                prompt.hex = !prompt.hex;
+                prompt.error = None;
+            }
             KeyCode::Enter | KeyCode::F(7)
-                if key.code == KeyCode::Enter || !matches!(prompt.kind, Input::Offset) =>
+                if key.code == KeyCode::Enter
+                    || matches!(prompt.kind, Input::Find | Input::FindBackward) =>
             {
                 match prompt.kind {
+                    Input::Bookmark(set) => {
+                        let [digit @ b'0'..=b'9'] = prompt.value.as_bytes() else {
+                            prompt.error = Some(i18n::tr("Bookmark number (0–9)"));
+                            return;
+                        };
+                        let slot = usize::from(digit - b'0');
+                        self.use_bookmark(slot, set);
+                    }
+                    Input::Find | Input::FindBackward
+                        if prompt.hex
+                            && crate::search_matcher::parse_hex(&prompt.value).is_err() =>
+                    {
+                        prompt.error = Some(i18n::tr("Enter pairs of hexadecimal digits"));
+                        return;
+                    }
                     Input::Find | Input::FindBackward if prompt.value.is_empty() => {
                         prompt.error = Some(i18n::tr("Enter text to find"));
                         return;
                     }
                     Input::Find | Input::FindBackward => {
+                        self.find.hex = prompt.hex;
                         self.find.query = mem::take(&mut prompt.value);
                         let at = self.find.target.map_or(self.offset, |t| t.offset);
                         let backwards = key.code == KeyCode::F(7);
@@ -332,8 +378,15 @@ impl Viewer {
         self.find.message = None;
         self.error = None;
         let encoding = self.source.encoding;
-        let needle = match encoding.encode(&self.find.query) {
-            Ok(bytes) => bytes.into_owned(),
+        let bytes = if self.find.hex {
+            crate::search_matcher::parse_hex(&self.find.query)
+        } else {
+            encoding
+                .encode(&self.find.query)
+                .map(std::borrow::Cow::into_owned)
+        };
+        let needle = match bytes {
+            Ok(bytes) => bytes,
             Err(error) => {
                 self.find.message = Some(error.to_string());
                 return;
@@ -344,7 +397,7 @@ impl Viewer {
             &self.source.file,
             self.source.length,
             needle,
-            encoding.utf16(),
+            !self.find.hex && encoding.utf16(),
             start,
             backwards,
         ) {
@@ -366,7 +419,16 @@ impl Viewer {
                         .err()
                         .map(|e| e.to_string());
                 }
-                Ok(None) => self.find.message = Some(i18n::tr("Text not found").into()),
+                Ok(None) => {
+                    self.find.message = Some(
+                        i18n::tr(if self.find.hex {
+                            "Bytes not found"
+                        } else {
+                            "Text not found"
+                        })
+                        .into(),
+                    );
+                }
                 Err(e) => self.error = Some(e.to_string()),
             }
         }
@@ -403,6 +465,60 @@ impl Viewer {
         self.seek_to(target)
     }
 
+    pub(crate) fn set_notice(&mut self, message: String) {
+        self.error = None;
+        self.find.message = Some(message);
+    }
+
+    pub(super) fn restore_byte(&mut self, byte: u64) -> io::Result<()> {
+        self.seek_to(self.find.target.unwrap_or(Target {
+            offset: byte,
+            kind: Location::Cursor,
+        }))
+    }
+
+    pub(super) fn bookmark_key(&mut self, key: KeyEvent) -> bool {
+        match (key.code, key.modifiers) {
+            (KeyCode::Char('b' | 'j'), KeyModifiers::ALT) => {
+                self.find
+                    .open(Input::Bookmark(key.code == KeyCode::Char('b')));
+            }
+            (KeyCode::Char(c @ '0'..='9'), mods)
+                if mods == KeyModifiers::CONTROL
+                    || mods == KeyModifiers::CONTROL | KeyModifiers::SHIFT =>
+            {
+                self.use_bookmark(
+                    usize::from(c as u8 - b'0'),
+                    mods.contains(KeyModifiers::SHIFT),
+                );
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn use_bookmark(&mut self, slot: usize, set: bool) {
+        if set {
+            let byte = self.edit_position().0;
+            self.bookmarks[slot] = Some(byte);
+            self.set_notice(i18n::format(
+                "Bookmark {0} set at byte {1}",
+                &[&slot, &byte],
+            ));
+        } else if let Some(byte) = self.bookmarks[slot] {
+            self.find.clear_location();
+            self.error = self
+                .seek_to(Target {
+                    offset: byte.min(self.source.length.saturating_sub(1)),
+                    kind: Location::GoTo,
+                })
+                .err()
+                .map(|e| e.to_string());
+        } else {
+            self.set_notice(i18n::format("Bookmark {0} is empty", &[&slot]));
+        }
+    }
+
     fn seek_to(&mut self, target: Target) -> io::Result<()> {
         let at = target.offset;
         self.columns = 0;
@@ -415,6 +531,7 @@ impl Viewer {
                     self.columns = u16::try_from(cell).expect("one hex row");
                 }
             }
+            Mode::Text if self.wrapping() => self.offset = self.wrapped_row_at(at)?,
             Mode::Text => {
                 self.offset =
                     self.previous_text_offset(at.saturating_add(1).min(self.source.length))?;

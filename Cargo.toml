@@ -1,6 +1,6 @@
 [package]
 name = "farma"
-version = "0.23.0"
+version = "0.24.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -32,6 +32,7 @@ unicode-segmentation = "1"
 unicode-width = "0.2"
 walkdir = "2"
 zip = { version = "9.0.4", default-features = false, features = ["deflate-flate2", "unreserved"] }
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

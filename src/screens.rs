@@ -90,6 +90,46 @@ impl Screen {
 }
 
 impl App {
+    pub(crate) fn ask_edit_file(&mut self) {
+        if let Some(directory) = self.panels[self.active].local_directory() {
+            self.dialog = Some(crate::Dialog::Name {
+                action: crate::NamedAction::EditFile(directory.to_owned()),
+                input: String::new(),
+            });
+        } else {
+            self.status = i18n::tr("The archive is read-only.").into();
+        }
+    }
+
+    pub(crate) fn edit_from_viewer(&mut self) {
+        let viewer = self.viewer.as_mut().expect("active viewer");
+        let (path, member) = viewer.location().parts();
+        if member.is_some() {
+            viewer.set_notice(i18n::tr("Use F5 to extract before editing.").into());
+            return;
+        }
+        let path = path.to_owned();
+        let (offset, encoding) = viewer.edit_position();
+        if let Some(index) = self.parked.iter().position(|screen| {
+            matches!(
+                screen, Screen::Edit(editor) if editor.path() == path
+                    && (editor.dirty() || editor.matches_source(encoding))
+            )
+        }) {
+            self.switch_screen(index + 1);
+            let editor = self.editor.as_mut().expect("resumed editor");
+            if !editor.dirty() {
+                editor.seek_source_byte(offset);
+            }
+            return;
+        }
+        self.open(move |_| {
+            let mut editor = Editor::open_as(path, Some(encoding))?;
+            editor.seek_source_byte(offset);
+            Ok(Opened::Editor(Box::new(editor)))
+        });
+    }
+
     pub(crate) fn history_key(&mut self, key: crossterm::event::KeyEvent) -> bool {
         use crossterm::event::{KeyCode, KeyModifiers};
         match (key.code, key.modifiers) {
@@ -129,6 +169,7 @@ impl App {
 
     pub(crate) fn observe_editor_path(&mut self) {
         if let Some(editor) = &self.editor
+            && editor.on_disk()
             && self.recorded_editor.as_deref() != Some(editor.path())
         {
             let entry = DocumentEntry::editor(editor.path());
@@ -197,7 +238,8 @@ impl App {
         self.recorded_editor = None;
         match next {
             Some(Screen::Edit(editor)) => self.editor = Some(editor),
-            Some(Screen::View(viewer)) => {
+            Some(Screen::View(mut viewer)) => {
+                viewer.resume_file();
                 self.record_document(&DocumentEntry::View(viewer.location().clone()));
                 self.viewer = Some(*viewer);
             }

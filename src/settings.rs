@@ -86,6 +86,7 @@ const PANELS: &[Action] = &[
     ("sort_extension", "Sort by extension", &["Ctrl+F4"]),
     ("view", "View", &["F3"]),
     ("edit", "Edit", &["F4"]),
+    ("new_file", "Open or create file", &["Shift+F4"]),
     ("copy", "Copy", &["F5"]),
     ("copy_cursor", "Copy current item", &["Shift+F5"]),
     ("move", "Move", &["F6"]),
@@ -118,11 +119,20 @@ const EDITOR: &[Action] = &[
     ("save_as", "Save as", &["Shift+F2", "Ctrl+Shift+S"]),
     ("encoding", "Select source encoding", &["Shift+F8"]),
     ("find", "Find", &["Ctrl+F", "F7"]),
-    ("find_next", "Find next", &["F3"]),
-    ("replace", "Replace", &["Ctrl+R", "Ctrl+H"]),
+    ("find_next", "Find next", &["F3", "Shift+F7"]),
+    ("replace", "Replace", &["Ctrl+R", "Ctrl+H", "Ctrl+F7"]),
     ("undo", "Undo", &["Ctrl+Z"]),
     ("redo", "Redo", &["Ctrl+Y", "Ctrl+Shift+Z"]),
     ("complete", "Completion", &["Ctrl+N", "Ctrl+Space"]),
+    ("go_to_line", "Go to line", &["Alt+F8", "Ctrl+G"]),
+    ("block_left", "Extend block left", &["Alt+Shift+Left"]),
+    ("block_right", "Extend block right", &["Alt+Shift+Right"]),
+    ("block_up", "Extend block up", &["Alt+Shift+Up"]),
+    ("block_down", "Extend block down", &["Alt+Shift+Down"]),
+    ("block_clear", "Deselect block", &["Ctrl+U"]),
+    ("block_copy", "Copy block", &["Ctrl+Insert"]),
+    ("block_cut", "Cut block", &["Shift+Delete", "Ctrl+X"]),
+    ("block_paste", "Paste block", &["Shift+Insert", "Ctrl+V"]),
     ("select_all", "Select all", &["Ctrl+A"]),
     ("screens", "Open screens", &["F12"]),
     ("close", "Close editor", &["Esc", "F10"]),
@@ -137,6 +147,11 @@ const VIEWER: &[Action] = &[
     ("last", "End", &["End"]),
     ("page_up", "Page up", &["PageUp"]),
     ("page_down", "Page down", &["PageDown"]),
+    ("wrap", "Wrap text", &["F2"]),
+    ("word_wrap", "Word wrap", &["Shift+F2"]),
+    ("edit_current", "Edit", &["F6"]),
+    ("set_bookmark", "Set bookmark", &["Alt+B"]),
+    ("go_bookmark", "Go to bookmark", &["Alt+J"]),
     ("toggle_mode", "Toggle hex", &["F4", "X", "Shift+X"]),
     ("encoding", "Select source encoding", &["Shift+F8"]),
     ("find", "Find text", &["F7", "Ctrl+F"]),
@@ -387,6 +402,13 @@ impl Keymap {
                 event.kind,
                 event.state,
             ))
+        } else if matches!(context, Context::Viewer)
+            && matches!(chord.0, KeyCode::Char('0'..='9'))
+            && (chord.1 == KeyModifiers::CONTROL
+                || chord.1 == KeyModifiers::CONTROL | KeyModifiers::SHIFT)
+            && !map.defaults.contains(&chord)
+        {
+            Some(event)
         } else if map.defaults.contains(&chord) || matches!(context, Context::Viewer) {
             None
         } else {

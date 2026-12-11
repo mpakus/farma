@@ -93,7 +93,7 @@ impl Matcher {
     }
 }
 
-fn parse_hex(text: &str) -> io::Result<Vec<u8>> {
+pub(crate) fn parse_hex(text: &str) -> io::Result<Vec<u8>> {
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,

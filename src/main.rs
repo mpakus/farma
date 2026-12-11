@@ -140,6 +140,7 @@ impl Operation {
 }
 
 enum NamedAction {
+    EditFile(PathBuf),
     CopyCursor(PathBuf),
     Shortcut(usize),
     Rename {
@@ -670,16 +671,20 @@ impl App {
         if quit {
             return false;
         }
-        if let Some(viewer) = &mut self.viewer {
-            if !viewer.key(key) {
-                self.viewer = None;
-            }
-            return true;
-        }
         if let Some(opening) = &self.opening {
             if key.code == KeyCode::Esc {
                 opening.cancel.store(true, Relaxed);
                 self.status = i18n::tr("Cancelling open…").into();
+            }
+            return true;
+        }
+        if self.viewer.is_some() && key == KeyCode::F(6).into() {
+            self.edit_from_viewer();
+            return true;
+        }
+        if let Some(viewer) = &mut self.viewer {
+            if !viewer.key(key) {
+                self.viewer = None;
             }
             return true;
         }
@@ -782,7 +787,7 @@ impl App {
                 self.panels[self.active].down();
             }
             KeyCode::F(3) if self.job.is_none() => self.open_viewer(),
-            KeyCode::F(4) if self.job.is_none() => self.open_editor(),
+            KeyCode::F(4) if self.job.is_none() => self.open_editor(key.modifiers),
             KeyCode::F(1) if self.job.is_none() && key.modifiers == KeyModifiers::SHIFT => {
                 self.create_archive();
             }
@@ -1434,7 +1439,11 @@ impl App {
         });
     }
 
-    fn open_editor(&mut self) {
+    fn open_editor(&mut self, modifiers: KeyModifiers) {
+        if modifiers == KeyModifiers::SHIFT {
+            self.ask_edit_file();
+            return;
+        }
         if self.panel_association(associations::Action::Edit) {
             return;
         }
@@ -1451,11 +1460,18 @@ impl App {
     }
 
     fn edit_path(&mut self, path: PathBuf) {
+        self.open_named_editor(path, false);
+    }
+
+    fn open_named_editor(&mut self, path: PathBuf, create: bool) {
         if self.resume_document(&screens::DocumentEntry::editor(&path)) {
             return;
         }
         self.status = i18n::format("Opening editor for {0}", &[&display_path(&path)]);
         self.open(move |_| match Editor::open(path.clone()) {
+            Err(error) if create && error.kind() == io::ErrorKind::NotFound => {
+                Editor::new_file(path).map(Box::new).map(Opened::Editor)
+            }
             Err(error) if error.kind() == io::ErrorKind::Unsupported => {
                 Ok(Opened::ChooseEncoding {
                     path,
@@ -1592,11 +1608,22 @@ impl App {
                 self.viewer = Some(viewer);
             }
             Ok(Opened::Editor(editor)) => {
+                if self.viewer.is_some() {
+                    // Keep the old buffer until opening its replacement has succeeded.
+                    self.parked.retain(|screen| {
+                        !matches!(screen, screens::Screen::Edit(old)
+                        if !old.dirty() && old.path() == editor.path())
+                    });
+                    self.switch_screen(0);
+                }
                 self.editor = Some(editor);
                 self.status.clear();
             }
             Err(error) => {
                 self.status = status_line(&error.to_string());
+                if let Some(viewer) = &mut self.viewer {
+                    viewer.set_notice(self.status.clone());
+                }
                 if let Some(find) = self.find.as_mut().filter(|f| f.visible) {
                     find.ui.set_error(self.status.clone());
                 }
@@ -1981,6 +2008,13 @@ impl App {
 
     fn apply_name(&mut self, action: NamedAction, input: String) {
         match action {
+            NamedAction::EditFile(directory) => {
+                if input.is_empty() || input.ends_with('/') {
+                    self.status = i18n::tr("enter a file name").into();
+                } else {
+                    self.open_named_editor(directory.join(input), true);
+                }
+            }
             NamedAction::Shortcut(slot) => {
                 let result = self.edit_folder_shortcut(slot, &input);
                 self.navigation_result(result);

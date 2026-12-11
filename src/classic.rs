@@ -333,6 +333,7 @@ impl Menu {
             1 => &[
                 ("View", Binding("view")),
                 ("Edit", Binding("edit")),
+                ("Open or create file", Binding("new_file")),
                 ("Copy", Binding("copy")),
                 ("Copy current item", Binding("copy_cursor")),
                 ("Rename or move", Binding("move")),
