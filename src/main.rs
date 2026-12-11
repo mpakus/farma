@@ -11,6 +11,7 @@ mod encoding;
 mod folders;
 mod help;
 mod i18n;
+mod masks;
 mod panels;
 mod plugin_menu;
 mod plugins;
@@ -147,11 +148,18 @@ enum NamedAction {
     },
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MaskAction {
+    Filter,
+    Mark,
+    Unmark,
+}
+
 enum Dialog {
     Update(updates::Offer),
     Compare,
     Mask {
-        mark: bool,
+        action: MaskAction,
         input: String,
     },
     Transfer {
@@ -831,17 +839,27 @@ impl App {
                 return true;
             }
             (KeyCode::F(3), KeyModifiers::CONTROL) => panel.sort_by(SortBy::Name),
+            (KeyCode::F(4), KeyModifiers::CONTROL) => panel.sort_by(SortBy::Extension),
             (KeyCode::F(5), KeyModifiers::CONTROL) => panel.sort_by(SortBy::Modified),
             (KeyCode::F(6), KeyModifiers::CONTROL) => panel.sort_by(SortBy::Size),
             (KeyCode::Char('h'), KeyModifiers::CONTROL) => panel.toggle_hidden(),
-            (KeyCode::Char(ch @ ('f' | 'm')), mods) if mods == ctrl_alt => {
-                let mark = ch == 'm';
+            (KeyCode::Char('i'), mods) if mods == ctrl_alt => {
+                panel.invert_selection();
+                Ok(())
+            }
+            (KeyCode::Char('r'), mods) if mods == ctrl_alt => panel.restore_selection(),
+            (KeyCode::Char(ch @ ('f' | 'm' | 'u')), mods) if mods == ctrl_alt => {
+                let action = match ch {
+                    'f' => MaskAction::Filter,
+                    'm' => MaskAction::Mark,
+                    _ => MaskAction::Unmark,
+                };
                 self.dialog = Some(Dialog::Mask {
-                    mark,
-                    input: if mark {
-                        String::new()
-                    } else {
+                    action,
+                    input: if action == MaskAction::Filter {
                         panel.filter().to_owned()
+                    } else {
+                        String::new()
                     },
                 });
                 Ok(())
@@ -1597,8 +1615,8 @@ impl App {
                 };
                 self.start_comparison(mode);
             }
-            Dialog::Mask { mark, input } if key.code == KeyCode::Enter => {
-                self.apply_mask(mark, input);
+            Dialog::Mask { action, input } if key.code == KeyCode::Enter => {
+                self.apply_mask(action, input);
             }
             Dialog::Transfer {
                 operation: Operation::Move,
@@ -1691,15 +1709,26 @@ impl App {
         }
     }
 
-    fn apply_mask(&mut self, mark: bool, input: String) {
+    fn apply_mask(&mut self, action: MaskAction, input: String) {
         let panel = &mut self.panels[self.active];
-        if !mark {
+        if action == MaskAction::Filter {
             let result = panel.set_filter(input);
             self.navigation_result(result);
         } else if input.is_empty() {
             self.status = i18n::tr("Enter a file mask. Use * for all files.").into();
         } else {
-            self.status = i18n::format("{0} matching files marked", &[&panel.mark_mask(&input)]);
+            let mark = action == MaskAction::Mark;
+            match panel.select_mask(input, mark) {
+                Ok(count) => {
+                    let label = if mark {
+                        "{0} matching files marked"
+                    } else {
+                        "Unmarked: {0}"
+                    };
+                    self.status = i18n::format(label, &[&count]);
+                }
+                Err(error) => self.navigation_result(Err(error)),
+            }
         }
     }
 

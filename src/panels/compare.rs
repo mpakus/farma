@@ -100,6 +100,7 @@ impl CompareJob {
             }
             let counts = marks.each_ref().map(Marks::len);
             for (panel, marks) in panels.iter_mut().zip(marks) {
+                panel.previous_marks = Some(Arc::clone(&panel.marks));
                 panel.marks = Arc::new(marks);
             }
             Ok(counts)
@@ -532,7 +533,7 @@ mod tests {
         symlink("../A", l.join("different.link"))?;
         symlink("../B", r.join("different.link"))?;
         let mut p = [Panel::new(l.to_owned())?, Panel::new(r.to_owned())?];
-        p[0].mark_mask("equal");
+        p[0].select_mask("equal".into(), true).unwrap();
         run(&mut p, Mode::Metadata)?;
         for (index, side) in p.iter().enumerate() {
             for name in ["equal", "onlydir", "sub", "bytes"] {
@@ -592,10 +593,10 @@ mod tests {
             Panel::new(dirs[1].path().to_owned())?,
         ];
         for side in &mut p {
-            side.mark_mask("keep");
+            side.select_mask("keep".into(), true).unwrap();
         }
         let job = CompareJob::start(&p, Mode::Metadata)?;
-        p[0].mark_mask("extra");
+        p[0].select_mask("extra".into(), true).unwrap();
         assert!(finish(job, &mut p).is_err());
         assert_eq!([p[0].marks.len(), p[1].marks.len()], [2, 1]);
         let job = CompareJob::start(&p, Mode::Metadata)?;

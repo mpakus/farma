@@ -97,3 +97,13 @@ Missing result filename	Отсутствует имя файла в резуль
 Result no longer exists: {0}	Результат больше не существует: {0}	Результат більше не існує: {0}	検索結果が見つかりません: {0}	El resultado ya no existe: {0}	Ergebnis nicht mehr vorhanden: {0}	Il risultato non esiste più: {0}	Resultatet finns inte längre: {0}
 Fast find	Быстрый поиск	Швидкий пошук	クイック検索	Búsqueda rápida	Schnellsuche	Ricerca rapida	Snabbsökning
 Fast find: {0}	Быстрый поиск: {0}	Швидкий пошук: {0}	クイック検索: {0}	Búsqueda rápida: {0}	Schnellsuche: {0}	Ricerca rapida: {0}	Snabbsökning: {0}
+Unmark by mask	Снять выделение по маске	Зняти позначення за маскою	マスクで選択解除	Desmarcar por máscara	Auswahl nach Maske aufheben	Deseleziona per maschera	Avmarkera med mask
+Invert selection	Инвертировать выделение	Інвертувати вибір	選択を反転	Invertir selección	Auswahl umkehren	Inverti selezione	Invertera markering
+Restore selection	Восстановить выделение	Відновити вибір	選択を復元	Restaurar selección	Auswahl wiederherstellen	Ripristina selezione	Återställ markering
+Sort by extension	Сортировать по расширению	Сортувати за розширенням	拡張子順	Ordenar por extensión	Nach Erweiterung sortieren	Ordina per estensione	Sortera efter filändelse
+Extension	Расширение	Розширення	拡張子	Extensión	Erweiterung	Estensione	Filändelse
+File masks: *.rs,*.toml | test*	Маски файлов: *.rs,*.toml | test*	Маски файлів: *.rs,*.toml | test*	ファイルマスク: *.rs,*.toml | test*	Máscaras: *.rs,*.toml | test*	Dateimasken: *.rs,*.toml | test*	Maschere file: *.rs,*.toml | test*	Filmasker: *.rs,*.toml | test*
+No previous group selection	Нет предыдущего группового выделения	Немає попереднього групового вибору	以前のグループ選択はありません	No hay una selección de grupo anterior	Keine vorherige Gruppenauswahl	Nessuna selezione di gruppo precedente	Ingen tidigare gruppmarkering
+Unmarked: {0}	Снято выделение: {0}	Знято позначень: {0}	{0} 件の選択を解除	Se han desmarcado {0} elementos	Auswahl für {0} Einträge aufgehoben	{0} elementi deselezionati	{0} objekt avmarkerade
+Use only one | in a mask list.	В списке масок допустим только один знак |.	У списку масок дозволено лише один знак |.	マスクリストで使える | は1つだけです。	Use un solo | en la lista de máscaras.	In einer Maskenliste ist nur ein | zulässig.	Usa un solo | nella lista di maschere.	Använd bara ett | i en masklista.
+Missing closing quote in file mask.	В маске файла пропущена закрывающая кавычка.	У масці файлу бракує закривальних лапок.	ファイルマスクの引用符が閉じていません。	Faltan las comillas de cierre en la máscara.	Schließendes Anführungszeichen in der Dateimaske fehlt.	Mancano le virgolette di chiusura nella maschera.	Avslutande citattecken saknas i filmasken.

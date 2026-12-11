@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.19.0 · 2026-12-11
+
+- Mark or unmark visible files with include/exclude lists. Filter and Alt+F7 search use the same rules, including quoted separators.
+- Invert the active panel’s selection with `*` and restore its previous group with Ctrl+Alt+R. Ctrl+F4 sorts local and archive panels by extension. All four commands are remappable and translated into all eight interface languages.
+
 ## v0.18.0 · 2026-12-11
 
 - Alt+F1 and Alt+F2 open mounted-volume menus for the left and right panels on macOS and Linux. The menu selects the mount containing the panel’s folder and rechecks the chosen mount before opening it.

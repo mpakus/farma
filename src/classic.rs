@@ -266,6 +266,11 @@ impl Menu {
         users: impl Iterator<Item = String>,
     ) -> Self {
         use Command::{Binding, Help, Panel, QuickView, Refresh, RunLine, Shell, Swap, User};
+        let volume_action = if group == 0 {
+            "left_volumes"
+        } else {
+            "right_volumes"
+        };
         let entries: &[(&str, Command)] = match group {
             0 | 4 => &[
                 ("Full", Panel(true)),
@@ -278,14 +283,11 @@ impl Menu {
                 ("Show hidden", Binding("show_hidden")),
                 ("Filter", Binding("filter")),
                 ("Mark by mask", Binding("mark_mask")),
-                (
-                    "Mounted volumes",
-                    Binding(if group == 0 {
-                        "left_volumes"
-                    } else {
-                        "right_volumes"
-                    }),
-                ),
+                ("Unmark by mask", Binding("unmark_mask")),
+                ("Invert selection", Binding("invert_selection")),
+                ("Restore selection", Binding("restore_selection")),
+                ("Sort by extension", Binding("sort_extension")),
+                ("Mounted volumes", Binding(volume_action)),
             ],
             1 => &[
                 ("View", Binding("view")),
@@ -335,19 +337,18 @@ impl Menu {
         let mut items: Vec<_> = entries
             .iter()
             .map(|(label, command)| {
-                let key = match command {
-                    Binding(id) => keys
-                        .actions(Context::Panels)
-                        .find(|b| b.id == *id)
+                let binding = match command {
+                    Binding(id) => Some(*id),
+                    QuickView => Some("preview"),
+                    _ => None,
+                };
+                let key = if matches!(command, Help) {
+                    "F1"
+                } else {
+                    binding
+                        .and_then(|id| keys.actions(Context::Panels).find(|b| b.id == id))
                         .and_then(|b| b.keys.split(" / ").next())
-                        .unwrap_or(""),
-                    Help => "F1",
-                    QuickView => keys
-                        .actions(Context::Panels)
-                        .find(|b| b.id == "preview")
-                        .and_then(|b| b.keys.split(" / ").next())
-                        .unwrap_or(""),
-                    _ => "",
+                        .unwrap_or("")
                 };
                 (tr(label).to_owned(), key.to_owned(), command.clone())
             })

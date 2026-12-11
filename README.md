@@ -2,7 +2,7 @@
 
 Farma brings Far Manager’s two-panel workflow to macOS and Linux in Rust. Compare two folders, mark their differences and copy them with **F5**. Read files inside archives with **F3**, edit local source code with **F4**, or preview images, video, documents and tables with **Ctrl+Q**. **F11** shows which plugins can handle a file. The keyboard controls work locally and over SSH.
 
-In **v0.18.0**, press **Alt+F1** to choose a mounted volume for the left panel or **Alt+F2** for the right. [Volume menu controls](#choose-a-mounted-volume)
+In **v0.19.0**, press **+** to mark a group of files, `-` to unmark, or `*` to invert the selection. Use **Ctrl+Alt+R** to restore the previous group and **Ctrl+F4** to sort by extension. [Selection and mask examples](#sort-filter-and-mark-files-in-a-panel)
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.18.0
+## Download prebuilt binaries · v0.19.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.18.0/farma-0.18.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.18.0/farma-0.18.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.18.0/farma-0.18.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.18.0/farma-0.18.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.18.0/farma-0.18.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.18.0/farma-0.18.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.18.0/farma-0.18.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.18.0/farma-0.18.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.19.0/farma-0.19.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.19.0/farma-0.19.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.19.0/farma-0.19.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.19.0/farma-0.19.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.19.0/farma-0.19.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.19.0/farma-0.19.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.19.0/farma-0.19.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.19.0/farma-0.19.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.18.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.18.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.19.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.19.0) · [Changelog](CHANGELOG.md)
 
 ## Run Farma
 
@@ -66,9 +66,11 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | F4 | Edit the current local text file. F2 saves. Shift+F2 or F12 opens Save As with a choice of encoding. Esc returns to the panels. |
 | F6 | Move the marked entries or current item to the other panel. Shift+F6 renames a single selected item in place. |
 | F7 | Create a directory in the active panel. |
-| Ctrl+F3 / Ctrl+F5 / Ctrl+F6 | Sort the active panel by name / modification time / size. Repeat to reverse. |
+| Ctrl+F3 / Ctrl+F4 / Ctrl+F5 / Ctrl+F6 | Sort the active panel by name / extension / modification time / size. Repeat to reverse. |
 | Ctrl+H | Toggle hidden entries in the active panel. |
 | Ctrl+Alt+F / Ctrl+Alt+M | Filter the panel / mark files by filename mask. |
+| `+` / `-` / `*` | Mark by mask / unmark by mask / invert the visible selection. Ctrl+Alt+M, Ctrl+Alt+U and Ctrl+Alt+I also work. |
+| Ctrl+Alt+R | Restore the previous group selection in this panel. Press again to switch back. |
 | Alt+F7 | Find local files by name and content, or return to background search results. Also available under F9 → Commands → Find files. |
 | Ctrl+Alt+D | Compare the visible entries in both panels. Also available under F9 → Commands → Compare folders. |
 | F11 | List plugins, supported formats, installation paths and errors. F5 reloads the list. |
@@ -123,7 +125,11 @@ Press **Esc** to cancel. Before publication, a cancellation or a full destinatio
 
 Open **F9 → Left** or **F9 → Right** to change that panel. Sort by size to bring the largest files to the top, or by time to see the newest first. Sorting again reverses the order. Directories stay above files, and the cursor and marks follow their entries.
 
-Choose **Filter** and enter `*.log` to show matching files while keeping directories available for navigation. Clear the field with **Ctrl+U**, then press **Enter** to remove the filter. Choose **Mark by mask**, enter `report-??.csv`, and press **F5** to copy matching visible files to the opposite panel. Masks are case-sensitive. Marking adds to the current selection. Filtering or hiding entries drops marks on files that leave the listing.
+**Ctrl+F4** sorts by the final extension, then by filename. For example, `backup.tar.gz` sorts under `gz`. Files without an extension, including `.env`, come first in ascending order.
+
+Press **+** and enter `*.rs,*.toml | test*;build.rs` to mark Rust and TOML files except names starting with `test` and the file `build.rs`. Press **-** and enter `*.toml` to remove TOML files from the selection. Press **Ctrl+Alt+R** to get those marks back, then **F5** to copy the selected files. `*` inverts the visible file and symlink selection and clears manually marked folders. Terminals that distinguish Ctrl+M from Enter can also use Far’s Ctrl+M shortcut to restore. These controls also work inside archive panels. The F9 Left and Right menus provide keyboard alternatives.
+
+Filter, Mark by mask, Unmark by mask and Alt+F7 share case-sensitive filename masks. Separate patterns with commas or semicolons. Put exclusions after one `|`, or use `|*.bak` to include everything except backups. Quote literal separators, as in `"draft,final.txt"`. In **Filter**, directories remain visible for navigation. Clear the field with **Ctrl+U**, then press **Enter** to show all files again. Entries that leave the listing also leave its current and saved selections.
 
 ### Find files with Alt+F7
 

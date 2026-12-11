@@ -1,7 +1,7 @@
-use std::ffi::OsStr;
+use crate::masks::Masks;
 use std::fs::OpenOptions;
 use std::io::{self, Read};
-use std::os::unix::ffi::OsStrExt;
+
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -36,6 +36,7 @@ pub(crate) struct SearchJob {
 
 impl SearchJob {
     pub(crate) fn start(root: PathBuf, mask: String, content: String) -> io::Result<Self> {
+        let mask = Masks::parse(mask)?;
         let cancel = Arc::new(AtomicBool::new(false));
         let worker_cancel = Arc::clone(&cancel);
         let (send, events) = mpsc::sync_channel(QUEUE_SIZE);
@@ -82,7 +83,7 @@ impl Drop for SearchJob {
 
 fn scan(
     root: &Path,
-    mask: &str,
+    mask: &Masks,
     content: &str,
     cancel: &AtomicBool,
     sender: &SyncSender<Event>,
@@ -114,7 +115,7 @@ fn scan(
             }
             continue;
         }
-        if !entry.file_type().is_file() || !matches_mask(mask, entry.file_name()) {
+        if !entry.file_type().is_file() || !mask.matches(entry.file_name()) {
             continue;
         }
         if let Some(filter) = &mut filter {
@@ -141,56 +142,6 @@ fn scan(
 }
 
 // Literals compare native filename bytes; wildcards consume Unicode scalars or single invalid bytes.
-pub(crate) fn matches_mask(mask: &str, name: &OsStr) -> bool {
-    if mask.is_empty() || mask == "*" {
-        return true;
-    }
-    let mut pattern = mask.as_bytes();
-    let mut name = name.as_bytes();
-    let mut star = None;
-    while !name.is_empty() {
-        match pattern.split_first() {
-            Some((&b'*', rest)) => {
-                if rest.is_empty() {
-                    return true;
-                }
-                pattern = rest;
-                star = Some((rest, name));
-            }
-            Some((&b'?', rest)) => {
-                pattern = rest;
-                name = next_character(name);
-            }
-            Some((&literal, rest)) if literal == name[0] => {
-                pattern = rest;
-                name = &name[1..];
-            }
-            _ => match star {
-                Some((rest, tried)) if !tried.is_empty() => {
-                    name = next_character(tried);
-                    pattern = rest;
-                    star = Some((rest, name));
-                }
-                _ => return false,
-            },
-        }
-    }
-    pattern.iter().all(|&byte| byte == b'*')
-}
-
-fn next_character(bytes: &[u8]) -> &[u8] {
-    let length = if bytes[0].is_ascii() {
-        1
-    } else {
-        bytes
-            .utf8_chunks()
-            .next()
-            .and_then(|chunk| chunk.valid().chars().next())
-            .map_or(1, char::len_utf8)
-    };
-    &bytes[length..]
-}
-
 struct ContentFilter<'a> {
     needle: Finder<'a>,
     buffer: Vec<u8>,
@@ -235,8 +186,11 @@ impl<'a> ContentFilter<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::masks::matches_mask;
+    use std::ffi::OsStr;
     use std::fs::{self, File};
     use std::io::Write;
+    use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::symlink;
     use std::time::{Duration, Instant};
 
@@ -297,8 +251,12 @@ mod tests {
         assert!(pipe.success());
 
         let mut paths = Vec::new();
-        let mut job =
-            SearchJob::start(root.to_owned(), "*.toml".into(), "雪search!".into()).unwrap();
+        let mut job = SearchJob::start(
+            root.to_owned(),
+            "*.toml;*.txt | wrong*".into(),
+            "雪search!".into(),
+        )
+        .unwrap();
         let summary = finish(&mut job, &mut paths);
         assert_eq!(paths, [raw_path]);
         assert_eq!(summary.skipped, 0);
@@ -311,9 +269,9 @@ mod tests {
         File::create(dir.path().join("one")).unwrap();
         let (sender, events) = mpsc::sync_channel(2);
         let stop = AtomicBool::new(false);
-        assert!(!scan(dir.path(), "*", "", &stop, &sender, 1).truncated);
+        assert!(!scan(dir.path(), &Masks::default(), "", &stop, &sender, 1).truncated);
         File::create(dir.path().join("two")).unwrap();
-        assert!(scan(dir.path(), "*", "", &stop, &sender, 1).truncated);
+        assert!(scan(dir.path(), &Masks::default(), "", &stop, &sender, 1).truncated);
         assert_eq!(events.try_iter().count(), 2);
     }
 

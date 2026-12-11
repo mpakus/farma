@@ -22,7 +22,7 @@ use crate::i18n::{self, tr};
 
 pub(crate) mod compare;
 mod listing;
-use crate::search_worker::matches_mask;
+use crate::masks::{Masks, matches_mask};
 use listing::Listing;
 pub(crate) use listing::SortBy;
 
@@ -60,6 +60,7 @@ pub(crate) struct Panel {
     entries: Arc<Vec<Entry>>,
     listing: Listing,
     marks: Arc<HashMap<OsString, u64>>,
+    previous_marks: Option<Arc<HashMap<OsString, u64>>>,
     cursor: usize,
     top: usize,
     page_size: usize,
@@ -87,6 +88,7 @@ impl Panel {
             entries: Arc::new(entries),
             listing,
             marks: Arc::default(),
+            previous_marks: None,
             cursor: 0,
             top: 0,
             page_size: 1,
@@ -207,6 +209,7 @@ impl Panel {
         mount.archive = Arc::clone(archive);
         let entries = self.listing.archive_entries(archive, &self.path);
         self.marks = Arc::default();
+        self.previous_marks = None;
         self.replace_entries(entries);
     }
 
@@ -282,6 +285,7 @@ impl Panel {
         self.cursor = 0;
         self.top = 0;
         self.marks = Arc::default();
+        self.previous_marks = None;
         Ok(())
     }
 
@@ -306,14 +310,16 @@ impl Panel {
             .position(|entry| Some(&entry.name) == cursor_name)
             .unwrap_or_else(|| self.cursor.min(entries.len().saturating_sub(1)));
 
-        if !self.marks.is_empty() {
-            self.marks = Arc::new(
-                entries
-                    .iter()
-                    .filter(|entry| self.is_marked(entry))
-                    .map(|entry| (entry.name.clone(), entry.inode))
-                    .collect(),
-            );
+        for marks in std::iter::once(&mut self.marks).chain(self.previous_marks.iter_mut()) {
+            if !marks.is_empty() {
+                *marks = Arc::new(
+                    entries
+                        .iter()
+                        .filter(|entry| marks.get(&entry.name) == Some(&entry.inode))
+                        .map(|entry| (entry.name.clone(), entry.inode))
+                        .collect(),
+                );
+            }
         }
         self.visible_details.clear();
         self.entries = Arc::new(entries);
@@ -327,8 +333,8 @@ impl Panel {
             .file_name()
             .ok_or_else(|| io::Error::other(tr("Missing result filename")))?;
         let mut listing = self.listing.clone();
-        if !matches_mask(&listing.filter, name) {
-            listing.filter.clear();
+        if !listing.filter.matches(name) {
+            listing.filter = Masks::default();
         }
         if name.as_encoded_bytes().starts_with(b".") {
             listing.show_hidden = true;
@@ -347,6 +353,7 @@ impl Panel {
             self.path = parent.to_path_buf();
             self.mount = None;
             self.marks = Arc::default();
+            self.previous_marks = None;
             self.top = 0;
         }
         self.replace_entries(entries);
@@ -369,26 +376,56 @@ impl Panel {
 
     pub(crate) fn set_filter(&mut self, mask: String) -> io::Result<()> {
         self.update_listing(Listing {
-            filter: mask,
+            filter: Masks::parse(mask)?,
             ..self.listing.clone()
         })
     }
 
     pub(crate) fn filter(&self) -> &str {
-        &self.listing.filter
+        &self.listing.filter.source
     }
 
-    pub(crate) fn mark_mask(&mut self, mask: &str) -> usize {
+    pub(crate) fn select_mask(&mut self, source: String, mark: bool) -> io::Result<usize> {
+        let patterns = Masks::parse(source)?;
+        self.previous_marks = Some(Arc::clone(&self.marks));
         let mut matched = 0;
-        for entry in self.entries.iter() {
-            if matches!(entry.kind, EntryKind::File | EntryKind::Symlink)
-                && matches_mask(mask, &entry.name)
-            {
-                Arc::make_mut(&mut self.marks).insert(entry.name.clone(), entry.inode);
+        let marks = Arc::make_mut(&mut self.marks);
+        for entry in self
+            .entries
+            .iter()
+            .filter(|entry| patterns.matches(&entry.name))
+        {
+            if mark && matches!(entry.kind, EntryKind::File | EntryKind::Symlink) {
+                marks.insert(entry.name.clone(), entry.inode);
+                matched += 1;
+            } else if !mark && marks.remove(&entry.name).is_some() {
                 matched += 1;
             }
         }
-        matched
+        Ok(matched)
+    }
+
+    pub(crate) fn invert_selection(&mut self) {
+        self.previous_marks = Some(Arc::clone(&self.marks));
+        self.marks = Arc::new(
+            self.entries
+                .iter()
+                .filter(|entry| {
+                    matches!(entry.kind, EntryKind::File | EntryKind::Symlink)
+                        && !self.is_marked(entry)
+                })
+                .map(|entry| (entry.name.clone(), entry.inode))
+                .collect(),
+        );
+    }
+
+    pub(crate) fn restore_selection(&mut self) -> io::Result<()> {
+        let previous = self
+            .previous_marks
+            .as_mut()
+            .ok_or_else(|| io::Error::other(tr("No previous group selection")))?;
+        std::mem::swap(previous, &mut self.marks);
+        Ok(())
     }
 
     pub(crate) fn fast_find(&mut self, query: &str, from: FindFrom) -> bool {
@@ -541,6 +578,7 @@ impl Panel {
             let column = tr(match self.listing.sort {
                 SortBy::Name => "Name",
                 SortBy::Size => "Size",
+                SortBy::Extension => "Extension",
                 SortBy::Modified => "Date",
             });
             let arrow = if self.listing.descending {
@@ -553,12 +591,8 @@ impl Panel {
         if !self.listing.show_hidden {
             let _ = write!(title, " [{}]", tr("no dotfiles"));
         }
-        if !self.listing.filter.is_empty() {
-            let _ = write!(
-                title,
-                " [{}]",
-                display_name(OsStr::new(&self.listing.filter))
-            );
+        if !self.listing.filter.source.is_empty() {
+            let _ = write!(title, " [{}]", display_name(OsStr::new(self.filter())));
         }
         title
     }
@@ -977,6 +1011,64 @@ mod tests {
     }
 
     #[test]
+    fn restore_swaps_group_selections_and_discards_stale_entries() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        fs::create_dir(root.join("dir")).unwrap();
+        for name in ["a.rs", "b.rs", "other"] {
+            fs::write(root.join(name), []).unwrap();
+        }
+        let mut panel = Panel::new(root.clone()).unwrap();
+        panel.down();
+        panel.mark(); // Groups may clear an explicitly marked directory.
+        panel.select_mask("*.rs".into(), true).unwrap();
+        panel.select_mask("b*;dir".into(), false).unwrap();
+        assert_eq!(panel.sources(), [root.join("a.rs")]);
+        assert!(panel.select_mask("bad|bad|bad".into(), true).is_err());
+        panel.restore_selection().unwrap();
+        assert_eq!(
+            panel.sources(),
+            [root.join("dir"), root.join("a.rs"), root.join("b.rs")]
+        );
+        panel.restore_selection().unwrap();
+        panel.invert_selection();
+        assert_eq!(panel.sources(), [root.join("b.rs"), root.join("other")]);
+        fs::rename(root.join("a.rs"), root.join("saved")).unwrap();
+        fs::write(root.join("a.rs"), []).unwrap();
+        panel.refresh().unwrap();
+        panel.restore_selection().unwrap();
+        assert!(panel.marks.is_empty());
+        panel.change_directory(root.join("dir")).unwrap();
+        assert!(panel.restore_selection().is_err());
+    }
+
+    #[test]
+    fn extension_sort_groups_directories_then_uses_final_suffix_and_name() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        fs::create_dir(root.join("z.dir")).unwrap();
+        for name in [".env", "noext", "a.log", "z.log", "b.tar.gz", "trail."] {
+            fs::write(root.join(name), []).unwrap();
+        }
+        let mut panel = Panel::new(root.into()).unwrap();
+        panel.sort_by(SortBy::Extension).unwrap();
+        let names = |p: &Panel| p.entries.iter().map(|e| e.name.clone()).collect::<Vec<_>>();
+        assert_eq!(
+            names(&panel),
+            [
+                "..", "z.dir", ".env", "noext", "trail.", "b.tar.gz", "a.log", "z.log"
+            ]
+        );
+        panel.sort_by(SortBy::Extension).unwrap();
+        assert_eq!(
+            names(&panel),
+            [
+                "..", "z.dir", "z.log", "a.log", "b.tar.gz", "trail.", "noext", ".env"
+            ]
+        );
+    }
+
+    #[test]
     fn sorting_preserves_cursor_and_marks_and_orders_size_and_mtime() {
         use std::time::{Duration, UNIX_EPOCH};
         let directory = tempfile::tempdir().unwrap();
@@ -989,7 +1081,7 @@ mod tests {
         }
         let mut panel = Panel::new(directory.path().into()).unwrap();
         panel.end();
-        panel.mark_mask("a*");
+        panel.select_mask("a*".into(), true).unwrap();
         let names = |panel: &Panel| {
             panel
                 .entries
@@ -1025,18 +1117,18 @@ mod tests {
                 .success()
         );
         let mut panel = Panel::new(root.clone()).unwrap();
-        assert_eq!(panel.mark_mask("*"), 4);
+        assert_eq!(panel.select_mask("*".into(), true).unwrap(), 4);
         assert!(panel.sources().contains(&root.join("link")));
         assert!(!panel.sources().contains(&root.join("pipe")));
         panel.set_filter("*.log".into()).unwrap();
-        assert_eq!(panel.mark_mask("*"), 2);
+        assert_eq!(panel.select_mask("*".into(), true).unwrap(), 2);
         assert_eq!(
             panel.sources(),
             [root.join(".audit.log"), root.join("a.log")]
         );
         panel.toggle_hidden().unwrap();
         assert_eq!(panel.sources(), [root.join("a.log")]);
-        assert_eq!(panel.mark_mask("?.log"), 1);
+        assert_eq!(panel.select_mask("?.log".into(), true).unwrap(), 1);
         panel.down();
         panel.enter().unwrap();
         assert_eq!(panel.filter(), "*.log");

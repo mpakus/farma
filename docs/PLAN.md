@@ -1,6 +1,6 @@
 # Farma feature plan
 
-At v0.18.0, items 1 and 3–22 have shipped. Items 23–30 are planned. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including additional panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
+At v0.19.0, items 1 and 3–23 have shipped. Items 24–30 are planned. Item 2, preview diagnostics, is partial. Order numbers stay fixed across releases. The full Far comparison records additional gaps and their dependencies, including additional panel modes, multi-document screens, macros and virtual panels. [Compatibility audit](far-parity.md)
 
 | Order | Feature | First complete workflow | Effort | Status in v0.7.0 |
 | --- | --- | --- | --- | --- |
@@ -85,7 +85,7 @@ The terminal suite uses a disposable profile, release feed and installation pref
 | --- | --- | --- | --- |
 | 21 | Far-compatible copy, delete and comparison | Mark A and B, leave the cursor on C. Shift+F5 copies C under a new name, Shift+F8 deletes C according to the Trash setting, and Shift+Delete permanently deletes A and B after confirmation. Metadata comparison marks the newer side, both files on an equal-time size mismatch, and skips directories. | Done in v0.17.0 |
 | 22 | Left and right location menus | Alt+F1 and Alt+F2 list mounted volumes for the left and right panel. Enter opens the selected root, preserving focus and the opposite panel. Esc cancels. [Terminal tests](../tests/pty_volumes.py) | Done in v0.18.0 |
-| 23 | Selection, masks and sorting | Deselect by mask, invert and restore selections, use include/exclude masks, and sort by extension. Share mask rules across panel operations. | Planned |
+| 23 | Selection, masks and sorting | Mark or unmark by mask, invert or restore panel marks, and sort by extension. Panel filters and Alt+F7 share include/exclude lists. [Terminal tests](../tests/pty_selection.py) | Done in v0.19.0 |
 | 24 | Folder totals, Info and Tree panels | Ctrl+Q counts folder contents with cancellation. Ctrl+L shows filesystem information and Ctrl+T navigates a directory tree. | Planned |
 | 25 | Open documents and histories | Use F12 to leave and return to an unsaved document with its position and selection intact. Persist Alt+F8 command history and add Alt+F11 document history. Migrate the editor’s F12 Save As alias. | Planned |
 | 26 | Advanced Alt+F7 search | Search folders and archive members, choose scope and encoding, and find whole words and hex patterns. | Planned |

@@ -471,14 +471,13 @@ impl crate::Dialog {
                 None,
                 false,
             ),
-            Dialog::Mask { mark, input } => (
-                if *mark { i18n::tr("Mark by mask") } else { i18n::tr("Filter") },
-                if *mark {
-                    i18n::tr("Mark visible files matching this mask (* and ?).")
-                } else {
-                    i18n::tr("File mask (* and ?). Leave blank to show all files.")
-                }
-                .to_owned(),
+            Dialog::Mask { action, input } => (
+                i18n::tr(match action {
+                    crate::MaskAction::Mark => "Mark by mask",
+                    crate::MaskAction::Unmark => "Unmark by mask",
+                    crate::MaskAction::Filter => "Filter",
+                }),
+                i18n::tr("File masks: *.rs,*.toml | test*").to_owned(),
                 Some(input.as_str()),
                 false,
             ),

@@ -4,12 +4,14 @@ use std::io;
 use std::os::unix::fs::{DirEntryExt, MetadataExt};
 use std::path::Path;
 
-use super::{Archive, Entry, EntryKind, matches_mask, parent_entry};
+use super::{Archive, Entry, EntryKind, parent_entry};
+use crate::masks::Masks;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum SortBy {
     #[default]
     Name,
+    Extension,
     Size,
     Modified,
 }
@@ -19,7 +21,7 @@ pub(super) struct Listing {
     pub(super) sort: SortBy,
     pub(super) descending: bool,
     pub(super) show_hidden: bool,
-    pub(super) filter: String,
+    pub(super) filter: Masks,
 }
 
 impl Default for Listing {
@@ -28,7 +30,7 @@ impl Default for Listing {
             sort: SortBy::Name,
             descending: false,
             show_hidden: true,
-            filter: String::new(),
+            filter: Masks::default(),
         }
     }
 }
@@ -36,14 +38,14 @@ impl Default for Listing {
 impl Listing {
     pub(super) fn visible(&self, name: &OsStr, directory: bool) -> bool {
         (self.show_hidden || !name.as_encoded_bytes().starts_with(b"."))
-            && (directory || matches_mask(&self.filter, name))
+            && (directory || self.filter.matches(name))
     }
 
     pub(super) fn with_sort(&self, sort: SortBy) -> Self {
         let descending = if sort == self.sort {
             !self.descending
         } else {
-            sort != SortBy::Name
+            matches!(sort, SortBy::Modified | SortBy::Size)
         };
         Self {
             sort,
@@ -102,21 +104,32 @@ impl Listing {
         entries: &mut Vec<Entry>,
         mut numeric_key: impl FnMut(&Entry) -> Option<i128>,
     ) {
-        if !self.show_hidden || !self.filter.is_empty() {
+        if !self.show_hidden || !self.filter.source.is_empty() {
             entries.retain(|entry| self.visible(&entry.name, entry.kind == EntryKind::Directory));
         }
         entries.sort_unstable_by(|left, right| {
             (left.kind != EntryKind::Directory)
                 .cmp(&(right.kind != EntryKind::Directory))
                 .then_with(|| {
-                    if self.sort == SortBy::Name && self.descending {
-                        right.name.cmp(&left.name)
+                    let by_name = left.name.cmp(&right.name);
+                    let order =
+                        if self.sort == SortBy::Extension && left.kind != EntryKind::Directory {
+                            Path::new(&left.name)
+                                .extension()
+                                .unwrap_or_default()
+                                .cmp(Path::new(&right.name).extension().unwrap_or_default())
+                                .then(by_name)
+                        } else {
+                            by_name
+                        };
+                    if matches!(self.sort, SortBy::Name | SortBy::Extension) && self.descending {
+                        order.reverse()
                     } else {
-                        left.name.cmp(&right.name)
+                        order
                     }
                 })
         });
-        if self.sort != SortBy::Name {
+        if matches!(self.sort, SortBy::Modified | SortBy::Size) {
             // Compute the metadata key once per entry, preserving name order for ties.
             entries.sort_by_cached_key(|entry| {
                 let directory = entry.kind == EntryKind::Directory;
