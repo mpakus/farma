@@ -378,7 +378,7 @@ The inbox is built in and works offline. It reads local exports without starting
 
 Kubernetes is built in and enabled by default. Install `kubectl` on your PATH and configure access to your cluster. Open **F11 → Kubernetes**, then choose a context, namespace and pod. Press **F3** on **Pod conditions**, or open a container and press **F3** on **Current logs** or **Previous logs**. Previous logs require a retained, terminated container instance. Each snapshot requests the last 200 lines, up to 1 MiB. Reopen it to refresh. **Esc** cancels a pending request.
 
-The explorer uses your existing kubeconfig and RBAC permissions. It passes the selected context explicitly and leaves your current context unchanged. [Plugin guide](docs/plugins.md#kubernetes-explorer) · [Plugin roadmap](docs/PLAN-PLUGINS.md)
+The explorer uses your existing kubeconfig and RBAC permissions. It passes the selected context explicitly and leaves your current context unchanged. [Plugin guide](docs/plugins.md#kubernetes-explorer) · [Plugin roadmap](docs/PLAN.md#plugin-roadmap)
 
 ## Preview files and update ZIP archives
 
@@ -543,9 +543,8 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature plan](docs/PLAN.md) | 29 of 30 numbered items shipped through v0.32.0. Preview diagnostics are partial. |
+| [Feature and plugin roadmap](docs/PLAN.md) | 35 of 42 items shipped through v0.32.0. [Remaining work](docs/PLAN.md#remaining-work) covers preview diagnostics and P07–P12. |
 | [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
-| [Plugin roadmap](docs/PLAN-PLUGINS.md) | Upstream plugin inventory and the Docker, Kubernetes, AI agent, process and comparison panels, batch rename and six proposals, with dependencies and acceptance checks |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | Shipped panel and preview protocols, editor integrations, archive formats and proposed API extensions |
 | [Delivery and performance tests](docs/delivery.md) | Feature scope by milestone, the first implementation slice, platform tests and the comparison that would justify a speed or memory claim |
