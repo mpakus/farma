@@ -1,6 +1,6 @@
 # Plugin API and format support
 
-Farma 0.35.1 discovers file-panel and Quick View providers by manifest. External editor actions, highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
+Farma 0.36.0 discovers file-panel and Quick View providers by manifest. External editor actions, highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
 
 ## Editor plugins in Farma
 

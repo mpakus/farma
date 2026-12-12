@@ -57,11 +57,16 @@ def content(binary, left, right):
     for name, value in (("match", "кошка!"), ("prefix", "кошкапришла"),
                         ("suffix", "суперкошка")):
         (left / (name + ".log")).write_bytes(value.encode("cp1251"))
+    (left / "west.log").write_bytes("Café — naïve".encode("cp1252"))
     (left / "marker.bin").write_bytes(bytes.fromhex("CA FE 00 FF"))
     with launch(binary, left, right) as term:
         term.wait_for("marker.bin")
         criteria(term, "*.log", "кошка", encoding=3, words=True)
         results(term, 1, "match.log")
+        term.send(ESC)
+        term.wait_panels(absent="Search results")
+        criteria(term, "*.log", "Café", encoding=5, words=True)
+        results(term, 1, "west.log")
         term.send(ESC)
         term.wait_panels(absent="Search results")
         criteria(term, "*.bin", "fe 00 Ff", hex_bytes=True)

@@ -149,6 +149,42 @@ def save_as(term, index, path="", cancel=False):
     term.send(ESC if cancel else ENTER)
 
 
+def viewer_handoff(binary, root):
+    from pty_documents import F12, choose as switch
+    left = root / "handoff"
+    left.mkdir()
+    path = left / "notes.txt"
+    data = "Привет мир".encode("cp1251")
+    path.write_bytes(data)
+    with launch(binary, left, root, env=ENV) as term:
+        term.wait_for(path.name)
+        term.send(HOME + DOWN + b"\x11")
+        term.wait_for("Привет мир")
+        term.send(b"\x11")
+        term.wait_panels(absent="Привет мир")
+        term.send(F3)
+        term.wait_for("Hex viewer")
+        term.send(GOTO)
+        term.wait_for("Go to byte")
+        term.send(b"2" + ENTER)
+        term.wait_for("Byte 2 of ")
+        term.send(b"\x1b[17~")
+        screen = term.wait_for("Ln 1, Col 3")
+        assert "Привет мир" in screen
+        switch(term, F12, "Open screens", "Viewer")
+        term.wait_for("Hex viewer", absent="Open screens")
+        term.send(SHIFT_F8)
+        choose(term, 5)
+        term.wait_for(data.decode("cp866"), absent="UTF-16BE + BOM")
+        term.send(b"\x1b[17~")
+        screen = term.wait_for("Ln 1, Col 3")
+        assert data.decode("cp866") in screen
+        term.send(ESC)
+        term.wait_panels(absent="Ln 1")
+        term.send(F10)
+    assert path.read_bytes() == data
+
+
 def automatic_editor(binary, root):
     left = root / "auto"
     left.mkdir()
@@ -284,6 +320,7 @@ if __name__ == "__main__":
         archive_view(binary, root)
         utf16_view(binary, root, "utf-16le", codecs.BOM_UTF16_LE)
         utf16_view(binary, root, "utf-16be", codecs.BOM_UTF16_BE)
+        viewer_handoff(binary, root)
         automatic_editor(binary, root)
         editor(binary, root)
         narrow_japanese(binary, root)

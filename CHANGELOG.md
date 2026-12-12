@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.36.0 · 2026-12-12
+
+- Keep panel marks after F2 saves. Temporary search results follow the editor’s own save and reject external replacements, even after a manual reload.
+- Reopen changed files with F4 while protecting unsaved edits. F6 in the viewer detects legacy encodings and respects the code page chosen with Shift+F8.
+- Read CR-only and mixed line endings in F3, preview UTF-16 and legacy text with Ctrl+Q and search Windows-1252 files with Alt+F7.
+- Run `farma --doctor` to check FFmpeg and Poppler. Each failed check includes a repair hint in the selected interface language.
+
 ## v0.35.1 · 2026-12-12
 
 - **F4** opens text directly and shows the detected encoding in the title bar. This fixes a loop that could leave the encoding menu on screen.

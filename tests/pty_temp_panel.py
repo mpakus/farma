@@ -125,8 +125,17 @@ def origin_identity(binary, left, right):
         screen = snapshot(term, "same.txt", 3, archives=True)
         order = sorted(labels, key=screen.index)
         stale = left / "one/same.txt"
+        term.send(HOME + DOWN * order.index("one/same.txt") + F4)
+        term.wait_for(labels["one/same.txt"])
         stale.rename(left / "one/old.txt")
         stale.write_text("replacement must stay untouched")
+        # A manual reload can read the new occupant but is not a save by this editor.
+        from pty_encoding import SHIFT_F8, choose
+        term.send(SHIFT_F8)
+        choose(term, 0)
+        term.wait_for("replacement must stay untouched", absent="UTF-16BE + BOM")
+        term.send(ESC)
+        term.wait_for(TITLE, absent="Editor")
         term.send(HOME + DOWN * order.index("one/same.txt") + F4)
         term.wait_for("Search result changed")
         assert stale.read_text() == "replacement must stay untouched"

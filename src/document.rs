@@ -20,6 +20,7 @@ pub(crate) struct Document {
     path: PathBuf,
     target: PathBuf,
     base: Option<Metadata>,
+    replaced: Option<(u64, u64)>,
     pub(crate) encoding: Encoding,
     newline: &'static str,
     text: String,
@@ -81,6 +82,7 @@ impl Document {
             path,
             target,
             base: Some(base),
+            replaced: None,
             encoding,
             newline: preferred_newline(&text, "\n"),
             text,
@@ -102,14 +104,15 @@ impl Document {
             path,
             target,
             base: None,
+            replaced: None,
             encoding: Encoding::Utf8,
             newline: "\n",
             text: String::new(),
         })
     }
 
-    pub(crate) fn matches_source(&self, encoding: Encoding) -> bool {
-        self.encoding == encoding
+    pub(crate) fn matches_source(&self, encoding: Option<Encoding>) -> bool {
+        encoding.is_none_or(|e| self.encoding == e)
             && self.base.as_ref().is_some_and(|base| {
                 fs::metadata(&self.path).is_ok_and(|current| same_version(base, &current))
             })
@@ -117,6 +120,10 @@ impl Document {
 
     pub(crate) fn is_new(&self) -> bool {
         self.base.is_none()
+    }
+
+    pub(crate) fn take_replaced_id(&mut self) -> Option<(u64, u64)> {
+        self.replaced.take()
     }
 
     pub(crate) fn disk_id(&self) -> Option<(u64, u64)> {
@@ -214,6 +221,7 @@ impl Document {
         }
         let published = staged.persist(&self.target).map_err(|error| error.error)?;
         self.base = Some(published.metadata()?);
+        self.replaced = Some((expected.dev(), expected.ino()));
         self.encoding = encoding;
         self.newline = preferred_newline(text, self.newline);
         // Rename has committed even if this filesystem cannot sync directories.

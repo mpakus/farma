@@ -444,6 +444,7 @@ impl Viewer {
         )?
         .2;
         self.source.encoding = encoding;
+        self.source.explicit_encoding = true;
         self.source.mode = Mode::Text;
         self.checkpoints.clear();
         self.find.clear_location();

@@ -56,8 +56,7 @@ impl Encoding {
             .unwrap_or(Self::Utf8)
     }
 
-    // Only the editor has the full file. F3 still probes a small window and
-    // can switch to hex, so keep its signature detection independent.
+    // F4 checks the file and Quick View checks a bounded prefix. F3 retains its hex fallback.
     pub(crate) fn guess_without_bom(bytes: &[u8]) -> Self {
         // A lone high byte could be a truncated Unicode signature.
         if bytes.len() < 2 {

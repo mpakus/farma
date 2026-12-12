@@ -26,6 +26,7 @@ use crate::masks::{Masks, matches_mask};
 use listing::Listing;
 pub(crate) use listing::SortBy;
 
+#[derive(Clone)]
 struct Entry {
     name: OsString,
     kind: EntryKind,
@@ -301,6 +302,31 @@ impl Panel {
         self.replace_entries(entries);
         self.listing = listing;
         Ok(())
+    }
+
+    pub(crate) fn follow_save(&mut self, path: &Path, before: u64, after: u64) {
+        if let Some(mount) = &mut self.mount {
+            mount.previous.follow_save(path, before, after);
+            return;
+        }
+        let Some(name) = path
+            .file_name()
+            .filter(|_| path.parent() == Some(&self.path))
+        else {
+            return;
+        };
+        let Some(index) = self.entries.iter().position(|entry| {
+            entry.inode == before && entry.name == name && entry.kind == EntryKind::File
+        }) else {
+            return;
+        };
+        Arc::make_mut(&mut self.entries)[index].inode = after;
+        self.visible_details.remove(&index);
+        for marks in std::iter::once(&mut self.marks).chain(self.previous_marks.iter_mut()) {
+            if marks.get(name) == Some(&before) {
+                Arc::make_mut(marks).insert(name.to_owned(), after);
+            }
+        }
     }
 
     fn replace_entries(&mut self, entries: Vec<Entry>) {

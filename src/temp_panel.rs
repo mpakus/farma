@@ -325,11 +325,11 @@ impl App {
     // from existing results while still refusing a different occupant supplied externally.
     pub(crate) fn with_editor(&mut self, update: impl FnOnce(&mut crate::Editor) -> bool) -> bool {
         let editor = self.editor.as_mut().expect("editor is active");
-        let before = editor.disk_id();
         let result = update(editor);
-        if let (Some(before), Some(after)) = (before, editor.disk_id())
-            && before != after
-        {
+        if let (Some(before), Some(after)) = (editor.take_replaced_id(), editor.disk_id()) {
+            for panel in &mut self.panels {
+                panel.follow_save(editor.path(), before.1, after.1);
+            }
             let hits = self
                 .temp_panels
                 .iter_mut()

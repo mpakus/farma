@@ -45,6 +45,7 @@ pub(crate) struct ViewerFile {
     modified: Option<SystemTime>,
     mode: Mode,
     encoding: Encoding,
+    explicit_encoding: bool,
     syntax: Option<Syntax>,
 }
 
@@ -106,6 +107,7 @@ impl ViewerFile {
             length: metadata.len(),
             mode,
             encoding,
+            explicit_encoding: false,
             syntax,
             modified: metadata.modified().ok(),
         })
@@ -113,6 +115,12 @@ impl ViewerFile {
 }
 
 impl Viewer {
+    pub(crate) fn editor_encoding(&self) -> Option<Encoding> {
+        self.source
+            .explicit_encoding
+            .then_some(self.source.encoding)
+    }
+
     pub(crate) fn archive_stamp(&self) -> Option<crate::archive::Stamp> {
         self.source.archive_stamp
     }
@@ -132,13 +140,12 @@ impl Viewer {
             }
             let (byte, encoding) = self.edit_position();
             let mut source = ViewerFile::open(path.into())?;
-            if source.mode == Mode::Hex
-                && self.source.mode == Mode::Text
-                && encoding != Encoding::Utf8
-            {
+            if source.mode == Mode::Hex && self.source.explicit_encoding {
+                source.explicit_encoding = true;
                 (source.encoding, source.mode, source.syntax) =
                     detect_format(&source.file, &source.title, source.length, Some(encoding))?;
-            } else if self.source.mode == Mode::Hex {
+            }
+            if self.source.mode == Mode::Hex {
                 source.mode = Mode::Hex;
             }
             self.source = source;
@@ -485,9 +492,13 @@ impl Viewer {
         if !offset.is_multiple_of(width as u64) {
             return Ok(false);
         }
-        let mut buf = [0; 2];
-        let count = read_at(&self.source.file, &mut buf[..width], offset - width as u64)?;
-        Ok(encoding.newline_end(&buf[..count], false).is_some())
+        let mut buf = [0; 4];
+        let count = read_at(
+            &self.source.file,
+            &mut buf[..2 * width],
+            offset - width as u64,
+        )?;
+        Ok(encoding.newline_end(&buf[..count], false) == Some(width))
     }
 
     fn previous_text_offset(&self, end: u64) -> io::Result<u64> {
@@ -503,11 +514,7 @@ impl Viewer {
         let length = usize::try_from(end - start).expect("bounded window");
         let count = read_at(&self.source.file, &mut window[..length], start)?;
         let bytes = &window[..count];
-        let mut last = encoding.newline_end(bytes, true);
-        if last == Some(count) {
-            last = encoding.newline_end(&bytes[..count - width], true);
-        }
-        if let Some(after) = last {
+        if let Some(after) = encoding.line_start_at(bytes, length.saturating_sub(1)) {
             return Ok(start + after as u64);
         }
         if start == 0 {
@@ -523,25 +530,53 @@ impl Encoding {
         if self.utf16() { 2 } else { 1 }
     }
 
-    // Every row begins on a code-unit boundary, so a UTF-16 LF must occupy a whole unit.
-    fn newline_end(self, bytes: &[u8], backwards: bool) -> Option<usize> {
+    fn unit_at(self, bytes: &[u8], at: usize) -> Option<u16> {
         if self.utf16() {
-            let mut units = bytes.chunks_exact(2);
-            let is_lf = |pair: &[u8]| self.unit([pair[0], pair[1]]) == 10;
-            let pos = if backwards {
-                units.rposition(is_lf)
-            } else {
-                units.position(is_lf)
-            };
-            pos.map(|idx| 2 * (idx + 1))
+            Some(self.unit([*bytes.get(at)?, *bytes.get(at + 1)?]))
         } else {
-            let pos = if backwards {
-                memchr::memrchr(10, bytes)
-            } else {
-                memchr::memchr(10, bytes)
-            };
-            pos.map(|idx| idx + 1)
+            bytes.get(at).copied().map(u16::from)
         }
+    }
+
+    // A search or jump can land inside CRLF. Both units belong to the previous line.
+    fn line_start_at(self, bytes: &[u8], at: usize) -> Option<usize> {
+        let width = self.unit_width();
+        let mut end = at.min(bytes.len()) / width * width;
+        if end >= width
+            && self.unit_at(bytes, end - width) == Some(13)
+            && self.unit_at(bytes, end) == Some(10)
+        {
+            end -= width;
+        }
+        self.newline_end(&bytes[..end], true)
+    }
+
+    fn newline_end(self, bytes: &[u8], backwards: bool) -> Option<usize> {
+        let width = self.unit_width();
+        let pos = if self.utf16() {
+            let mut units = bytes.chunks_exact(2);
+            let newline = |pair: &[u8]| matches!(self.unit([pair[0], pair[1]]), 10 | 13);
+            if backwards {
+                units.rposition(newline)
+            } else {
+                units.position(newline)
+            }? * width
+        } else if backwards {
+            memchr::memrchr2(b'\r', b'\n', bytes)?
+        } else {
+            memchr::memchr2(b'\r', b'\n', bytes)?
+        };
+        let end = pos + width;
+        if !backwards && self.unit_at(bytes, pos) == Some(13) {
+            if self.unit_at(bytes, end) == Some(10) {
+                return Some(end + width);
+            }
+            // Let the next row inspect a possible LF just beyond the read window.
+            if end == TEXT_WINDOW && bytes.len() == TEXT_WINDOW {
+                return None;
+            }
+        }
+        Some(end)
     }
 
     fn boundary_before(self, bytes: &[u8], mut at: usize) -> usize {
@@ -692,7 +727,7 @@ impl ViewerSyntax {
 fn colored_line(raw: &str, highlights: &[Highlight]) -> Line<'static> {
     let content = raw
         .strip_suffix("\r\n")
-        .or_else(|| raw.strip_suffix('\n'))
+        .or_else(|| raw.strip_suffix(['\n', '\r']))
         .unwrap_or(raw);
     if highlights.is_empty() {
         return Line::raw(safe_text(content));
@@ -1129,6 +1164,27 @@ mod tests {
         let file = tempfile::tempfile()?;
         file.write_all_at(bytes, 0)?;
         ViewerFile::from_file(file, Location::new(Path::new(title), None)).map(Viewer::new)
+    }
+
+    #[test]
+    fn mixed_line_endings_scroll_both_ways_in_text_and_wrap_modes() -> io::Result<()> {
+        for enc in [Encoding::Utf8, Encoding::Utf16Le, Encoding::Utf16Be] {
+            let mut data = enc.bom().to_vec();
+            data.extend_from_slice(&enc.encode("one\rtwo\r\n三\nfour\r")?);
+            for wrap in [false, true] {
+                let mut viewer = fixture(&data)?;
+                viewer.rows = 2;
+                viewer.wrap = wrap;
+                assert_eq!(viewer.page()?.to_string(), "one\ntwo");
+                viewer.key(KeyCode::PageDown);
+                assert_eq!(viewer.page()?.to_string(), "三\nfour");
+                viewer.key(KeyCode::PageUp);
+                assert_eq!(viewer.page()?.to_string(), "one\ntwo");
+                viewer.key(KeyCode::End);
+                assert_eq!(viewer.page()?.to_string(), "三\nfour");
+            }
+        }
+        Ok(())
     }
 
     #[test]

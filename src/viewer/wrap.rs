@@ -89,7 +89,7 @@ impl Viewer {
         let len = usize::try_from(byte - start).expect("bounded lookback");
         let count = read_at(&self.source.file, &mut buf[..len + TEXT_WINDOW], start)?;
         let encoding = self.source.encoding;
-        let newline = encoding.newline_end(&buf[..len.min(count)], true);
+        let newline = encoding.line_start_at(&buf[..count], len);
         let mut row = newline.map_or(0, |n| start + n as u64);
         for boundary in [block, block.saturating_sub(step)] {
             if boundary <= row {
@@ -152,7 +152,7 @@ fn fit(encoding: Encoding, bytes: &[u8], offset: u64, width: u16, words: bool) -
     let decoded = encoding.display(body, 1);
     let text = decoded
         .strip_suffix("\r\n")
-        .or_else(|| decoded.strip_suffix('\n'))
+        .or_else(|| decoded.strip_suffix(['\n', '\r']))
         .unwrap_or(&decoded);
     let mut cells = 0;
     let mut word_end = 0;

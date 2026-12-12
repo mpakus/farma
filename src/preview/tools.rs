@@ -4,7 +4,7 @@ use std::fs::{self, Permissions};
 use std::io::{self, Read, Write as _};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::Duration;
@@ -149,18 +149,49 @@ pub(super) fn run(
     budget: &Budget<'_>,
 ) -> io::Result<Vec<u8>> {
     budget.check()?;
+    let executable = resolve(name, default)?;
+    invoke(&executable, default, scratch, args, limit, budget)
+}
+
+fn resolve(name: &str, default: &str) -> io::Result<PathBuf> {
     let variable = format!("FARMA_{name}");
-    let mut command = match env::var_os(&variable) {
-        Some(executable) if executable.is_empty() => return Err(missing(default)),
-        Some(executable) if !Path::new(&executable).is_absolute() => {
+    if let Some(path) = env::var_os(&variable) {
+        if path.is_empty() {
+            return Err(missing(default));
+        }
+        if !Path::new(&path).is_absolute() {
             return Err(invalid(&i18n::format(
                 "{0} must be an absolute executable path",
                 &[&variable],
             )));
         }
-        Some(executable) => Command::new(executable),
-        None => Command::new(default),
-    };
+        return Ok(path.into());
+    }
+    // Helpers run in a private scratch directory. Relative PATH entries cannot
+    // resolve consistently there and must not point into the browsed folder.
+    let paths = env::var_os("PATH").unwrap_or_else(|| "/usr/bin:/bin".into());
+    let mut unavailable = None;
+    for dir in env::split_paths(&paths).filter(|dir| dir.is_absolute()) {
+        let path = dir.join(default);
+        if path.is_file() {
+            if rustix::fs::access(&path, rustix::fs::Access::EXEC_OK).is_ok() {
+                return Ok(path);
+            }
+            unavailable.get_or_insert(path);
+        }
+    }
+    unavailable.ok_or_else(|| missing(default))
+}
+
+fn invoke(
+    executable: &Path,
+    default: &str,
+    scratch: &TempDir,
+    args: impl FnOnce(&mut Command) -> &mut Command,
+    limit: usize,
+    budget: &Budget<'_>,
+) -> io::Result<Vec<u8>> {
+    let mut command = Command::new(executable);
     command
         .stdin(Stdio::null())
         .current_dir(scratch.path())
@@ -174,6 +205,53 @@ pub(super) fn run(
             &[&default, &status],
         )))
     }
+}
+
+pub(crate) fn doctor() -> io::Result<bool> {
+    use std::sync::atomic::AtomicBool;
+    use std::time::Instant;
+
+    let scratch = scratch()?;
+    let mut healthy = true;
+    for tool in ["ffmpeg", "ffprobe", "pdfinfo", "pdftotext", "pdftoppm"] {
+        let name = tool.to_ascii_uppercase();
+        let (package, flag) = if tool.starts_with("ff") {
+            ("FFmpeg", "-version")
+        } else {
+            ("Poppler", "-v")
+        };
+        let budget = Budget {
+            cancel: &AtomicBool::new(false),
+            deadline: Instant::now() + Duration::from_secs(3),
+        };
+        let path = resolve(&name, tool);
+        let location = path.as_ref().map_or_else(
+            |_| String::new(),
+            |p| format!(" · {}", crate::panels::display_path(p)),
+        );
+        let probe = path.and_then(|exe| {
+            invoke(
+                &exe,
+                tool,
+                &scratch,
+                |cmd| cmd.arg(flag),
+                METADATA_OUTPUT,
+                &budget,
+            )
+        });
+        match probe {
+            Ok(_) => println!("{tool}{location} · {}", i18n::tr("Available")),
+            Err(error) => {
+                healthy = false;
+                let hint = i18n::format(
+                    "Install {0} or set {1} to the absolute path of the executable.",
+                    &[&package, &format!("FARMA_{name}")],
+                );
+                println!("{tool}{location} · {error} · {hint}");
+            }
+        }
+    }
+    Ok(healthy)
 }
 
 pub(super) fn command_output(

@@ -5,11 +5,33 @@ import tarfile
 import tempfile
 import zipfile
 
+from pty_editor import F2, F4
 from pty_smoke import DOWN, END, HOME, INSERT, confirm_copy, launch
 
 SHIFT_F5, SHIFT_F8, SHIFT_DEL = b"\x1b[15;2~", b"\x1b[19;2~", b"\x1b[3;2~"
 ENTER, ESC, QUIT = b"\r", b"\x1b", b"\x1b[21~"
 MARK_TWO = HOME + DOWN + INSERT + INSERT
+
+
+def marked_save(binary, root):
+    left, right = root / "edit", root / "copies"
+    left.mkdir()
+    right.mkdir()
+    for name in "ABC":
+        (left / name).write_text(name + " content")
+    with launch(binary, left, right) as term:
+        term.wait_panels()
+        term.send(MARK_TWO + HOME + DOWN + F4)
+        term.wait_for("A content")
+        term.send(b"new " + F2)
+        term.wait_for("Saved")
+        term.send(ESC)
+        term.wait_for("2 selected", absent="Editor")
+        term.send(END)
+        confirm_copy(term)
+        term.wait_for("Copy finished · 2 copied")
+        assert {f.name: f.read_text() for f in right.iterdir()} == {"A": "new A content", "B": "B content"}
+        term.send(QUIT)
 
 
 def local(binary, root):
@@ -112,6 +134,7 @@ def archive(binary, root):
 if __name__ == "__main__":
     binary = Path(sys.argv[1]).resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="farma-cursor-") as work:
+        marked_save(binary, Path(work))
         local(binary, Path(work))
         archive(binary, Path(work))
     print("Cursor and selection copy, permanent deletion and ZIP member targeting passed.")

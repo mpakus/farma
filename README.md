@@ -2,7 +2,7 @@
 
 Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-**New in v0.35.1** · **F4** opens text directly and shows the detected encoding in the title bar. Press **Shift+F8** inside the editor to correct it.
+**New in v0.36.0** · Run `farma --doctor` to check PDF and video previews. **F2** keeps your panel marks after a save. **F6** in the viewer opens legacy text in the editor, and **Ctrl+Q** previews it directly.
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.35.1
+## Download prebuilt binaries · v0.36.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.35.1/farma-0.35.1-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.35.1/farma-0.35.1-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.35.1/farma-0.35.1-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.35.1/farma-0.35.1-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.35.1/farma-0.35.1-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.35.1/farma-0.35.1-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.35.1/farma-0.35.1-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.35.1/farma-0.35.1-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.36.0/farma-0.36.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.36.0/farma-0.36.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.36.0/farma-0.36.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.36.0/farma-0.36.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.36.0/farma-0.36.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.36.0/farma-0.36.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.36.0/farma-0.36.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.36.0/farma-0.36.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.35.1 release and installer](https://github.com/mpakus/farma/releases/tag/v0.35.1) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.36.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.36.0) · [Changelog](CHANGELOG.md)
 
 ## Feature guide
 
@@ -207,7 +207,7 @@ Use **Tab** or **Shift+Tab** to move between controls, **Space** or the **arrow 
 | Files in one folder | Choose **Current folder only**. Choose **Selected folders** to search marked folders recursively. With no marks, Farma uses the folder under the cursor. |
 | Folders by name | Enable **Find folders** and leave the content field empty. |
 | Files inside an archive | Enable **Search archives** while browsing a local folder, or open an archive panel and press **Alt+F7** there. |
-| A word in an older text file | Enter the word, enable **Whole words** and choose the encoding. Text search is case-sensitive and supports UTF-8, UTF-16LE, UTF-16BE, Windows-1251 and CP866. |
+| A word in an older text file | Enter the word, enable **Whole words** and choose the encoding. Text search is case-sensitive and supports UTF-8, UTF-16LE, UTF-16BE, Windows-1251, Windows-1252 and CP866. |
 | A sequence of bytes | Enable **Hex search** and enter byte pairs such as `50 4B 03 04`. Hex search ignores the text encoding and whole-word setting. |
 
 Archive search examines one archive level and uses the same format readers as archive panels. Results arrive during the search. The status reports unreadable entries and whether the 10,000-result limit was reached.
@@ -438,6 +438,8 @@ Quick View reads MP4, M4V, MOV, WebM and MKV locally without copying the whole v
 
 PDF previews show the selected page and its text. DOCX and ODT previews show paragraphs. Supported archive members use the same preview controls.
 
+Run `farma --doctor` from a shell to check all five optional PDF and video tools. It prints each resolved path and a repair hint for any failed version check. Exit status 0 means all five succeeded. A missing tool affects only the corresponding preview features. Farma searches absolute directories on `PATH` and respects the overrides below.
+
 For PDF, put Poppler’s `pdfinfo`, `pdftotext` and `pdftoppm` on PATH. For video, put `ffprobe` and `ffmpeg` on PATH. You can also set their absolute paths with `FARMA_PDFINFO`, `FARMA_PDFTOTEXT`, `FARMA_PDFTOPPM`, `FARMA_FFPROBE` and `FARMA_FFMPEG`. Missing tools leave available text or metadata visible. Install both sets of helpers with `brew install ffmpeg poppler` on Homebrew, or `sudo apt install ffmpeg poppler-utils` on Debian and Ubuntu.
 
 ### Preview a Git repository
@@ -531,7 +533,7 @@ From a local panel, **Shift+F4** or **F9 → Files → Open or create file** pro
 
 In the editor, use Ctrl+Z and Ctrl+Y for undo and redo. Ctrl+F searches for literal text, F3 finds the next match, and Ctrl+R replaces a match. Shift+arrow keys extend a selection. Ctrl+N or Ctrl+Space completes words from the buffer without a language server.
 
-**F4** opens text directly. The title bar shows the detected encoding. Farma recognizes Unicode byte-order marks and checks for UTF-8, UTF-16, Windows-1251, Windows-1252 and CP866. Short files without a BOM can be ambiguous. If the text looks wrong, press **Shift+F8** before editing and choose the correct encoding. A failed reload keeps the current text on screen. **F2** keeps the current encoding and existing line endings. The editable file limit is 8 MiB.
+**F4** opens text directly. If a parked file has changed on disk, F4 reloads it unless you have unsaved edits. **F6** in the viewer uses the same detection and keeps an explicit **Shift+F8** choice. The title bar shows the detected encoding. Farma recognizes Unicode byte-order marks and checks for UTF-8, UTF-16, Windows-1251, Windows-1252 and CP866. Short files without a BOM can be ambiguous. If the text looks wrong, press **Shift+F8** before editing and choose the correct encoding. A failed reload keeps the current text on screen. **F2** keeps the current encoding and existing line endings. The editable file limit is 8 MiB.
 
 To convert, press **Shift+F2** (or **Ctrl+Shift+S**), then **F8** to choose the output encoding. Enter a new filename to create a copy, or leave the path empty to convert the current file. UTF-8 and both UTF-16 byte orders are available with or without a BOM. If Windows-1251, Windows-1252 or CP866 cannot represent a character, the editor reports the error and keeps the files and edits intact.
 
@@ -591,7 +593,7 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature and plugin roadmap](docs/PLAN.md) | 39 of 42 items shipped through v0.35.1. [Remaining work](docs/PLAN.md#remaining-work) covers preview diagnostics and P11–P12. |
+| [Feature and plugin roadmap](docs/PLAN.md) | 40 of 42 items shipped through v0.36.0. [Remaining work](docs/PLAN.md#remaining-work) covers interactive agents and patch review. |
 | [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | Shipped panel and preview protocols, editor integrations, archive formats and proposed API extensions |

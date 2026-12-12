@@ -199,8 +199,12 @@ impl Editor {
         }
     }
 
-    pub(crate) fn matches_source(&self, encoding: Encoding) -> bool {
-        self.document.matches_source(encoding)
+    pub(crate) fn can_resume(&self, encoding: Option<Encoding>) -> bool {
+        self.dirty() || !self.on_disk() || self.document.matches_source(encoding)
+    }
+
+    pub(crate) fn take_replaced_id(&mut self) -> Option<(u64, u64)> {
+        self.document.take_replaced_id()
     }
 
     pub(crate) fn disk_id(&self) -> Option<(u64, u64)> {

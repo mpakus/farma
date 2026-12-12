@@ -1,16 +1,15 @@
 # Farma roadmap
 
-**39 of 42 items shipped** as of [Farma v0.35.1][farma]. One item is partial and two are planned. The IDs stay fixed across releases. Last reviewed on 2026-12-12.
+**40 of 42 items shipped** as of [Farma v0.36.0][farma]. All 30 core items have shipped. Two plugins remain planned. The IDs stay fixed across releases. Last reviewed on 2026-12-12.
 
 | Track | Shipped | Partial | Planned | Total |
 | --- | ---: | ---: | ---: | ---: |
-| [Core features](#core-roadmap) | 29 | 1 | 0 | 30 |
+| [Core features](#core-roadmap) | 30 | 0 | 0 | 30 |
 | [Plugins and host features](#plugin-roadmap) | 10 | 0 | 2 | 12 |
-| **Total** | **39** | **1** | **2** | **42** |
+| **Total** | **40** | **0** | **2** | **42** |
 
 ## Remaining work
 
-- **Core 2 · Preview diagnostics** is the only unfinished core item. Quick View names missing tools. The proposed `farma --doctor` command, resolved paths and repair hints are still missing.
 - **P11 · Interactive AI agent** is next in plugin order. Send approved input to a local agent and support cancellation. P03 currently reads local exports only.
 - **P12 · Review and apply an agent patch** would apply selected hunks from P03 or P11 to an open buffer with one-step undo.
 
@@ -23,7 +22,7 @@ The release column records when the first complete workflow shipped. The descrip
 | ID | Status | Release | Feature | Workflow and checks |
 | --- | --- | --- | --- | --- |
 | 1 | Shipped | v0.4.0 | Alt+F7 file and content search | Search local trees by mask, literal content or both. View, edit, reveal or copy marked results while the search runs. Esc cancels. [Test](../tests/pty_search.py) |
-| 2 | **Partial** | — | Preview diagnostics | [Quick View](../src/preview/tools.rs) reports missing helpers. Add `farma --doctor` to the [CLI](../src/main.rs) to check `ffmpeg`, `ffprobe` and Poppler’s `pdfinfo`, `pdftotext` and `pdftoppm` before previewing a file. Show each failing tool, its path when available and a repair hint. [Fallback test](../tests/pty_rich.py) |
+| 2 | Shipped | v0.36.0 | Preview diagnostics | `farma --doctor` checks FFmpeg and Poppler helpers using the same paths as Quick View. Reports each failed check with a repair hint. [Checks](../src/preview/tools.rs) · [CLI tests](../tests/doctor.py) · [Fallback tests](../tests/pty_rich.py) |
 | 3 | Shipped | v0.4.0 | Panel sorting, filtering and selection | Sort by name, size or modification time, show hidden entries, filter the listing and mark by mask for F5. Sorting preserves cursor and marks. [Test](../tests/pty_panel_viewer.py) |
 | 4 | Shipped | v0.4.0 | F3 viewer search | Search multi-gigabyte files in either direction and jump to a decimal or hexadecimal byte offset with bounded reads. [Test](../tests/pty_panel_viewer.py) |
 | 5 | Shipped | v0.5.0 | Video previews and playback | Ctrl+Q previews the start, midpoint or end and steps by frame. Ctrl+P opens the selected player. Helpers read large local videos directly. [Test](../tests/pty_media.py) |
@@ -44,14 +43,14 @@ The release column records when the first complete workflow shipped. The descrip
 | 20 | Shipped | v0.16.0 | Optional automatic updates | Options offers a manual check and an opt-in daily background check. The prompt shows both versions, release notes and a link. Update now starts installation, Later postpones the offer, and Skip this version persists across restarts. Homebrew owns its upgrades. Standalone packages use a verified archive and an atomic switch. [Test](../tests/pty_updates.py) [Installation](install.md#updates-from-inside-farma) |
 | 21 | Shipped | v0.17.0 | Far-compatible copy, delete and comparison | Mark A and B, leave the cursor on C. Shift+F5 copies C under a new name, Shift+F8 deletes C according to the Trash setting, and Shift+Delete permanently deletes A and B after confirmation. Metadata comparison marks the newer side, both files on an equal-time size mismatch, and skips directories. [Test](../tests/pty_cursor_ops.py) [Comparison](../tests/pty_compare_plugins.py) |
 | 22 | Shipped | v0.18.0 | Left and right location menus | Alt+F1 and Alt+F2 list mounted volumes for the left and right panel. Enter opens the selected root, preserving focus and the opposite panel. Esc cancels. [Terminal tests](../tests/pty_volumes.py) |
-| 23 | Shipped | v0.19.0 | Selection, masks and sorting | Mark or unmark by mask, invert or restore panel marks, and sort by extension. Panel filters and Alt+F7 share include/exclude lists. [Terminal tests](../tests/pty_selection.py) |
+| 23 | Shipped | v0.19.0 | Selection, masks and sorting | Mark or unmark by mask, invert or restore panel marks, and sort by extension. Panel filters and Alt+F7 share include/exclude lists. F2 preserves [marks on saved files](../tests/pty_cursor_ops.py). [Terminal tests](../tests/pty_selection.py) |
 | 24 | Shipped | v0.20.0 | Folder totals, Info and Tree panels | Ctrl+Q counts local and archive folders with cancellation. Ctrl+L shows filesystem space and Ctrl+T opens a lazy directory tree. [Terminal tests](../tests/pty_folder_panels.py) |
-| 25 | Shipped | v0.21.0 | Open documents and histories | F12 switches live editors, viewers and panels. Alt+F8 recalls commands across restarts. Alt+F11 reopens local documents and archive members. Shift+F2 and Ctrl+Shift+S open Save As. [Terminal tests](../tests/pty_documents.py) |
-| 26 | Shipped | v0.22.0 | Advanced Alt+F7 search | Search a folder tree, the current folder or selected folders. Include matching folders and archive members, choose a text encoding, match whole words or search for hex bytes. [Terminal tests](../tests/pty_advanced_search.py) |
+| 25 | Shipped | v0.21.0 | Open documents and histories | F12 switches live editors, viewers and panels. [F4](../src/screens.rs) rechecks a clean buffer against the file on disk. Alt+F8 recalls commands across restarts. Alt+F11 reopens local documents and archive members. Shift+F2 and Ctrl+Shift+S open Save As. [Terminal tests](../tests/pty_documents.py) |
+| 26 | Shipped | v0.22.0 | Advanced Alt+F7 search | Search a folder tree, the current folder or selected folders. Include matching folders and archive members, choose from six text encodings including Windows-1252, match whole words or search for hex bytes. [Terminal tests](../tests/pty_advanced_search.py) |
 | 27 | Shipped | v0.23.0 | Command line, user menu and associations | Insert panel paths or marked names, complete a shell word, and run per-mask open/view/edit commands. F2 and associations share file substitutions and cancellable prompts. [Terminal tests](../tests/pty_commands.py) |
-| 28 | Shipped | v0.24.0 | Advanced viewing and editing | F3 wraps text, stores numbered bookmarks, searches hex bytes and hands a local file to the editor at the current position. F4 adds go-to-line, regex/replace-all, column blocks, Shift+F4 creation and selectable save line endings. [Terminal tests](../tests/pty_advanced_documents.py) |
+| 28 | Shipped | v0.24.0 | Advanced viewing and editing | F3 reads mixed CR, LF and CRLF, wraps text, stores numbered bookmarks, searches hex bytes and hands a local file to the editor at the current position with [automatic or explicit decoding](../tests/pty_encoding.py). F4 adds go-to-line, regex/replace-all, column blocks, Shift+F4 creation and selectable save line endings. [Terminal tests](../tests/pty_advanced_documents.py) |
 | 29 | Shipped | v0.25.0 | File operations and metadata | Copy missing or newer files from a filtered selection to one or more local directories. Create symbolic or hard links and edit Unix mode, modification time and access time. [Copy](../tests/pty_advanced_copy.py) · [Links](../tests/pty_links.py) · [Attributes](../tests/pty_attributes.py) |
-| 30 | Shipped | v0.26.0 | Plugin-provided panels | F6 in Find results opens a temporary panel with the current matches, marks and cursor. F11 opens independently installed providers that list folders, serve file bytes and may advertise optional writes. The external browser only lists and reads. [Panel](../src/temp_panel.rs) · [Protocol](plugins.md#install-a-panel-provider) · [Terminal tests](../tests/pty_temp_panel.py) |
+| 30 | Shipped | v0.26.0 | Plugin-provided panels | F6 in Find results opens a temporary panel with the current matches, marks and cursor. Results follow an editor save and reject external replacements. F11 opens independently installed providers that list folders, serve file bytes and may advertise optional writes. The external browser only lists and reads. [Panel](../src/temp_panel.rs) · [Protocol](plugins.md#install-a-panel-provider) · [Terminal tests](../tests/pty_temp_panel.py) |
 
 Original estimates for items 1–10 ranged from small (2) to medium (3–7, 9), medium–large (1) and large (8, 10).
 
@@ -90,7 +89,7 @@ Far exposes separate entry points for plugin metadata, panel listings, file tran
 
 ## Far Manager plugin inventory
 
-The original inventory compared Farma v0.26.0 with Far Group revision `70bbc268`. The coverage column reflects Farma v0.35.1. The first 16 rows follow the pinned nightly build. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
+The original inventory compared Farma v0.26.0 with Far Group revision `70bbc268`. The coverage column reflects Farma v0.36.0. The first 16 rows follow the pinned nightly build. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
 
 **Partial** means Farma covers part of the Far workflow. **Planned** points to a numbered proposal for the main workflow. **Open** means no numbered item covers it yet. **Deferred** identifies a possible later addition. These comparisons do not add tasks to the 42-item count.
 
@@ -174,7 +173,7 @@ The [Git tests](../tests/pty_git.py) cover search by hash and message, detached 
 [tree]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins
 [newarc]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc
 [newarcex]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc.ex
-[farma]: https://github.com/mpakus/farma/tree/v0.35.1
+[farma]: https://github.com/mpakus/farma/tree/v0.36.0
 [netbox-project]: https://github.com/michaellukashov/Far-NetBox
 [docker]: https://docs.docker.com/reference/cli/docker/context/
 [dockerlogs]: https://docs.docker.com/reference/cli/docker/container/logs/

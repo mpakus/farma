@@ -1652,7 +1652,7 @@ impl App {
     }
 
     fn open_named_editor(&mut self, path: PathBuf, create: bool) {
-        if self.resume_document(&screens::DocumentEntry::editor(&path)) {
+        if self.resume_editor(&path, None) {
             return;
         }
         self.status = i18n::format("Opening editor for {0}", &[&display_path(&path)]);
@@ -1764,12 +1764,12 @@ impl App {
                 self.viewer = Some(viewer);
             }
             Ok(Opened::Editor(editor)) => {
+                // Keep the old buffer until opening its replacement has succeeded.
+                self.parked.retain(|screen| {
+                    !matches!(screen, screens::Screen::Edit(old)
+                    if !old.dirty() && old.path() == editor.path())
+                });
                 if self.viewer.is_some() {
-                    // Keep the old buffer until opening its replacement has succeeded.
-                    self.parked.retain(|screen| {
-                        !matches!(screen, screens::Screen::Edit(old)
-                        if !old.dirty() && old.path() == editor.path())
-                    });
                     self.switch_screen(0);
                 }
                 self.editor = Some(editor);
@@ -2592,11 +2592,21 @@ async fn main() -> io::Result<()> {
                 i18n::tr("Set FARMA_HOME to choose the profile directory."),
                 i18n::tr("Run farma --version to print the installed version.")
             );
+            println!(
+                "{}",
+                i18n::tr("Run farma --doctor to check video and PDF preview tools.")
+            );
             println!("{}", i18n::tr(safe::USAGE));
             return Ok(());
         }
         Some("-V" | "--version") => {
             println!("farma {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        Some("--doctor") if env::args_os().len() == 2 => {
+            if !preview::doctor()? {
+                std::process::exit(1);
+            }
             return Ok(());
         }
         Some("--safe") => return safe::command(),

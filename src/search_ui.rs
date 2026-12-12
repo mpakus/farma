@@ -17,12 +17,13 @@ use crate::search_worker::{SearchHit, SearchJob, SearchOptions, SearchSummary};
 const INPUT_LIMIT: usize = 4096;
 const FIELD_COUNT: usize = 8;
 const SCOPES: [&str; 3] = ["Folder tree", "Current folder only", "Selected folders"];
-const ENCODINGS: [Encoding; 5] = [
+const ENCODINGS: [Encoding; 6] = [
     Encoding::Utf8,
     Encoding::Utf16LeRaw,
     Encoding::Utf16BeRaw,
     Encoding::Windows1251,
     Encoding::Cp866,
+    Encoding::Windows1252,
 ];
 
 pub(crate) enum Action {

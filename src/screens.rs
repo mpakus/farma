@@ -109,14 +109,10 @@ impl App {
             return;
         }
         let path = path.to_owned();
-        let (offset, encoding) = viewer.edit_position();
-        if let Some(index) = self.parked.iter().position(|screen| {
-            matches!(
-                screen, Screen::Edit(editor) if editor.path() == path
-                    && (editor.dirty() || editor.matches_source(encoding))
-            )
-        }) {
-            self.switch_screen(index + 1);
+        let offset = viewer.edit_position().0;
+        // F3 probes a prefix. Only an explicit choice should override F4's full-file detection.
+        let encoding = viewer.editor_encoding();
+        if self.resume_editor(&path, encoding) {
             let editor = self.editor.as_mut().expect("resumed editor");
             if !editor.dirty() {
                 editor.seek_source_byte(offset);
@@ -124,7 +120,7 @@ impl App {
             return;
         }
         self.open(move |_| {
-            let mut editor = Editor::open_as(path, Some(encoding))?;
+            let mut editor = Editor::open_as(path, encoding)?;
             editor.seek_source_byte(offset);
             Ok(Opened::Editor(Box::new(editor)))
         });
@@ -247,8 +243,14 @@ impl App {
         }
     }
 
-    pub(crate) fn resume_document(&mut self, entry: &DocumentEntry) -> bool {
-        if let Some(i) = self.parked.iter().position(|s| &s.entry() == entry) {
+    pub(crate) fn resume_editor(
+        &mut self,
+        path: &Path,
+        encoding: Option<crate::encoding::Encoding>,
+    ) -> bool {
+        if let Some(i) = self.parked.iter().position(|screen| {
+            matches!(screen, Screen::Edit(e) if e.path() == path && e.can_resume(encoding))
+        }) {
             self.switch_screen(i + 1);
             true
         } else {

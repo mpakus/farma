@@ -1,9 +1,10 @@
-use crate::i18n;
+use crate::{encoding::Encoding, i18n};
 pub(crate) mod git;
 mod office;
 mod tools;
 mod video;
 
+pub(crate) use tools::doctor;
 pub(crate) use video::{VideoFrame, VideoSeek, open_player};
 
 use std::fs::{self, File, OpenOptions};
@@ -127,22 +128,45 @@ pub(crate) fn render(
     if let Some(kind) = video::Container::detect(prefix, &extension) {
         return video::render(file.into_inner(), kind, seek, &budget);
     }
-    let binary = prefix.contains(&0)
-        || std::str::from_utf8(prefix).is_err_and(|err| err.error_len().is_some());
-    let mut preview = if binary {
-        Preview::new(i18n::tr("File preview"))
+    let mut bytes = Vec::new();
+    file.take(TEXT_LIMIT as u64).read_to_end(&mut bytes)?;
+    let text = preview_text(&bytes, length > bytes.len() as u64);
+    let mut preview = Preview::new(if text.is_some() {
+        i18n::tr("Text preview")
     } else {
-        Preview::new(i18n::tr("Text preview"))
-    };
+        i18n::tr("File preview")
+    });
     preview.lines.push(i18n::format("{0} bytes", &[&length]));
-    if !binary {
-        let mut text = Vec::new();
-        file.take(TEXT_LIMIT as u64).read_to_end(&mut text)?;
-        preview
-            .lines
-            .extend(text_lines(&String::from_utf8_lossy(&text)));
+    if let Some(text) = text {
+        preview.lines.extend(text_lines(&text));
     }
     Ok(preview)
+}
+
+fn preview_text(mut bytes: &[u8], truncated: bool) -> Option<std::borrow::Cow<'_, str>> {
+    let mut encoding = Encoding::detect(bytes);
+    if encoding == Encoding::Utf8 {
+        // A partial final scalar is not evidence for a legacy encoding.
+        if truncated
+            && let Err(err) = std::str::from_utf8(bytes)
+            && err.error_len().is_none()
+        {
+            bytes = &bytes[..err.valid_up_to()];
+        }
+        encoding = Encoding::guess_without_bom(bytes);
+    }
+    let text = if truncated {
+        encoding.display(bytes, 0)
+    } else {
+        encoding.strict(bytes)?
+    };
+    if text
+        .chars()
+        .any(|ch| ch.is_control() && !matches!(ch, '\t' | '\r' | '\n' | '\x0c'))
+    {
+        return None;
+    }
+    Some(text)
 }
 
 fn still_image(
@@ -246,7 +270,8 @@ fn dimensions(width: u32, height: u32) -> String {
 
 fn text_lines(text: &str) -> Vec<String> {
     text.trim_end_matches(['\r', '\n', '\u{c}'])
-        .lines()
+        .replace("\r\n", "\n")
+        .split(['\r', '\n'])
         .take(160)
         .map(|line| {
             line.chars().take(512).map(|ch| match ch {
@@ -360,6 +385,25 @@ impl<R: Seek> Seek for LimitedFile<'_, R> {
 mod tests {
     use super::*;
     use image::{ImageBuffer, Rgba};
+
+    #[test]
+    fn quick_view_preserves_text_encoding_and_split_utf8() -> io::Result<()> {
+        let text = "Привет мир\r\nА\rБ";
+        for encoding in [
+            Encoding::Utf16Le,
+            Encoding::Utf16BeRaw,
+            Encoding::Cp866,
+            Encoding::Windows1251,
+        ] {
+            let mut bytes = encoding.bom().to_owned();
+            bytes.extend_from_slice(&encoding.encode(text)?);
+            let preview = preview_text(&bytes, false).unwrap();
+            assert_eq!(text_lines(&preview), ["Привет мир", "А", "Б"]);
+        }
+        assert_eq!(preview_text(b"ok\xe2\x82", true).unwrap(), "ok");
+        assert!(preview_text(b"binary\0data", false).is_none());
+        Ok(())
+    }
 
     #[test]
     fn still_images_preserve_detail_and_composite_transparency() -> io::Result<()> {

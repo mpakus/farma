@@ -156,6 +156,8 @@ def verify_install(args):
                 suites.append("pty_sftp.py")
             if major_minor >= (0, 35):
                 suites.append("pty_working_sets.py")
+            if major_minor >= (0, 36):
+                suites.append("doctor.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:
