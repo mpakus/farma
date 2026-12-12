@@ -59,6 +59,7 @@ const PANELS: &[Action] = &[
     ),
     ("complete_command", "Complete command line", &["Ctrl+Space"]),
     ("user_menu", "User menu", &["F2"]),
+    ("record_macro", "Record macro", &["Ctrl+."]),
     ("menu", "Menu bar", &["F9"]),
     ("console", "Show or hide panels", &["Ctrl+O"]),
     ("left_volumes", "Left panel volumes", &["Alt+F1"]),
@@ -116,6 +117,13 @@ const PANELS: &[Action] = &[
     ("cancel", "Cancel operation", &["Esc"]),
 ];
 
+pub(crate) fn panel_action_label(id: &str) -> &str {
+    PANELS
+        .iter()
+        .find(|a| a.0 == id)
+        .map_or(id, |a| i18n::tr(a.1))
+}
+
 const EDITOR: &[Action] = &[
     ("save", "Save", &["F2", "Ctrl+S"]),
     ("save_as", "Save as", &["Shift+F2", "Ctrl+Shift+S"]),
@@ -125,6 +133,7 @@ const EDITOR: &[Action] = &[
     ("replace", "Replace", &["Ctrl+R", "Ctrl+H", "Ctrl+F7"]),
     ("undo", "Undo", &["Ctrl+Z"]),
     ("redo", "Redo", &["Ctrl+Y", "Ctrl+Shift+Z"]),
+    ("editor_actions", "Editor actions", &["F11"]),
     ("complete", "Completion", &["Ctrl+N", "Ctrl+Space"]),
     ("go_to_line", "Go to line", &["Alt+F8", "Ctrl+G"]),
     ("block_left", "Extend block left", &["Alt+Shift+Left"]),
@@ -454,6 +463,7 @@ struct RawSettings {
     remember_commands: bool,
     remember_documents: bool,
     quick_view: bool,
+    macro_keys: BTreeMap<String, String>,
     user_menu: Option<BTreeMap<String, String>>,
     associations: Vec<crate::associations::Association>,
     panels: Bindings,
@@ -470,6 +480,7 @@ impl Default for RawSettings {
             remember_commands: true,
             remember_documents: true,
             quick_view: false,
+            macro_keys: BTreeMap::new(),
             user_menu: None,
             associations: Vec::new(),
             panels: Bindings::new(),
@@ -491,8 +502,45 @@ pub(crate) struct Settings {
     pub(crate) remember_documents: bool,
     pub(crate) quick_view: bool,
     pub(crate) keymap: Keymap,
+    pub(crate) macro_keys: MacroKeys,
     pub(crate) associations: Vec<crate::associations::Association>,
     user_menu: Option<BTreeMap<String, String>>,
+}
+
+pub(crate) struct MacroKeys(HashMap<Chord, (String, String)>);
+
+impl MacroKeys {
+    fn compile(map: &Keymap, entries: &BTreeMap<String, String>) -> io::Result<Self> {
+        let mut keys = HashMap::new();
+        for (name, text) in entries {
+            let chord = Chord::parse(text)?;
+            if chord.reserved()
+                || map.0[Context::Panels.index()]
+                    .effective
+                    .contains_key(&chord)
+                || !(chord.1.contains(KeyModifiers::CONTROL) || matches!(chord.0, KeyCode::F(_)))
+                || keys.insert(chord, (name.clone(), text.clone())).is_some()
+            {
+                return Err(invalid(i18n::format(
+                    "Invalid macro shortcut: {0}",
+                    &[text],
+                )));
+            }
+        }
+        Ok(Self(keys))
+    }
+
+    pub(crate) fn lookup(&self, key: KeyEvent) -> Option<&str> {
+        self.0
+            .get(&Chord::from_event(key))
+            .map(|(name, _)| name.as_str())
+    }
+    pub(crate) fn label(&self, name: &str) -> &str {
+        self.0
+            .values()
+            .find(|(id, _)| id == name)
+            .map_or("", |(_, label)| label.as_str())
+    }
 }
 
 impl Settings {
@@ -511,6 +559,7 @@ impl Settings {
     }
 
     fn compile(raw: &RawSettings) -> io::Result<Self> {
+        let keymap = Keymap::compile(raw)?;
         Ok(Self {
             remember_panels: raw.remember_panels,
             use_trash: raw.use_trash,
@@ -518,7 +567,8 @@ impl Settings {
             remember_commands: raw.remember_commands,
             remember_documents: raw.remember_documents,
             quick_view: raw.quick_view,
-            keymap: Keymap::compile(raw)?,
+            macro_keys: MacroKeys::compile(&keymap, &raw.macro_keys)?,
+            keymap,
             user_menu: raw.user_menu.clone(),
             associations: raw.associations.clone(),
         })
@@ -799,6 +849,9 @@ mod tests {
             "[editor]\nsave = 'X'",
             "[panels]\ncopy = 'F11'\nmove = 'F11'",
             "[panels]\nmissing = 'Alt+P'",
+            "[macro_keys]\nPick = 'F8'",
+            "[macro_keys]\nPick = 'X'",
+            "[macro_keys]\nPick = 'Ctrl+Alt+K'\nSecond = 'Ctrl+Alt+K'",
         ] {
             assert!(Settings::from_bytes(source.as_bytes()).is_err(), "{source}");
         }

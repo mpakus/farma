@@ -1,6 +1,6 @@
 # Plugin API and format support
 
-Farma 0.32.0 discovers file-panel and Quick View providers by manifest. Editor highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
+Farma 0.33.0 discovers file-panel and Quick View providers by manifest. External editor actions, highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
 
 ## Editor plugins in Farma
 
@@ -17,6 +17,24 @@ An external colorizer can be set with `FARMA_HIGHLIGHTER` and optional `FARMA_HI
 F4 colors editable documents up to the editor's 8 MiB limit. It parses in the background and reuses earlier line states after edits. Both screens display individual lines over 8 KiB in plain text. F3 streams the file and keeps recent parser states. After a distant jump it looks back up to 128 display rows. A multiline string or comment that starts farther back can show approximate colors until the viewer recovers its context.
 
 External highlighting and LSP completion accept snapshots up to 256 KiB. A valid external response overrides built-in editor colors for the current revision and viewport. The fixture implements the protocol above. [Test colorizer](../tests/highlight_fixture.py)
+
+### Editor actions
+
+F4 → F11 offers built-in [text actions](../README.md#editor-actions). To add **Run extension on selection**, set `FARMA_EDITOR_ACTION` to an absolute executable path. Optional `FARMA_EDITOR_ACTION_ARGS` takes a JSON array of strings. The panels’ F11 registry shows the configured program. The editor launches it only when you explicitly choose the action on a linear selection of up to 256 KiB. The process runs with your account’s permissions.
+
+Use the same framing and `hello` exchange as the highlighter. A fresh process has two seconds for the exchange, with a 1 MiB limit per frame. **Esc** cancels the request. The host supplies only the selected text, the revision and its half-open byte range in the UTF-8 buffer. For example, selecting `雪` inside `[雪]` sends a request like this.
+
+```json
+{"method":"editor.action","revision":7,"start_byte":1,"end_byte":4,"text":"雪"}
+```
+
+Reply with the same revision and an absolute range inside that selection. This example replaces the selection with `snow`.
+
+```json
+{"revision":7,"start_byte":1,"end_byte":4,"replacement":"snow"}
+```
+
+Omit `replacement` to select the returned range or move the cursor to an empty range. An empty replacement string deletes the range. The [editor](../src/editor/actions.rs) rejects stale revisions, invalid offsets, split characters and split CRLF pairs. Replacements follow normal editor character and size checks and undo as a single edit. [Provider and terminal fixtures](../tests/pty_actions.py)
 
 ## Install a Quick View plugin
 

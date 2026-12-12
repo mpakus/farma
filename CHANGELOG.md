@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.33.0 · 2026-12-12
+
+- **F4 → F11** matches or selects paired brackets, changes Unicode case and reflows paragraphs. Each change undoes in one step. An optional editor extension can propose an edit to selected text.
+- **F2 → Record macro** saves up to 64 panel actions. Replay from F2 or bind a shortcut in `[macro_keys]`. Playback respects key remapping and stops at a dialog or unavailable action.
+
 ## v0.32.0 · 2026-12-11
 
 - F11 → Batch rename previews changes to marked local files and folders or the cursor item. Use F4 for lowercase, uppercase, literal replacement or a two-name swap. F6 selects the full name, stem or extension. Press F2 to check for conflicts and apply, or Esc to cancel the preview.

@@ -151,6 +151,13 @@ impl Registry {
             i18n::tr("Server-defined languages"),
             &LSP_STATUS,
         );
+        registry.editor(
+            "FARMA_EDITOR_ACTION",
+            i18n::tr("Run extension on selection"),
+            "editor.action",
+            i18n::tr("UTF-8 text"),
+            &crate::editor_plugins::ACTION_STATUS,
+        );
         registry
     }
 

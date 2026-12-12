@@ -1,19 +1,17 @@
 # Farma roadmap
 
-**35 of 42 items shipped** as of [Farma v0.32.0][farma]. One item is partial and six are planned. The IDs stay fixed across releases. Last reviewed on 2026-12-12.
+**37 of 42 items shipped** as of [Farma v0.33.0][farma]. One item is partial and four are planned. The IDs stay fixed across releases. Last reviewed on 2026-12-12.
 
 | Track | Shipped | Partial | Planned | Total |
 | --- | ---: | ---: | ---: | ---: |
 | [Core features](#core-roadmap) | 29 | 1 | 0 | 30 |
-| [Plugins and host features](#plugin-roadmap) | 6 | 0 | 6 | 12 |
-| **Total** | **35** | **1** | **6** | **42** |
+| [Plugins and host features](#plugin-roadmap) | 8 | 0 | 4 | 12 |
+| **Total** | **37** | **1** | **4** | **42** |
 
 ## Remaining work
 
 - **Core 2 · Preview diagnostics** is the only unfinished core item. Quick View names missing tools. The proposed `farma --doctor` command, resolved paths and repair hints are still missing.
-- **P07 · Editor actions** is next in plugin order. Bracket matching, case conversion and paragraph reflow need a way to apply a proposed edit to the correct document revision. P12 will reuse that check.
-- **P08 · Named commands and macros** would record and replay panel actions across keymap changes.
-- **P09 · SFTP workspace** would browse remote folders and read files using existing SSH profiles.
+- **P09 · SFTP workspace** is next in plugin order. Browse remote folders and read files using existing SSH profiles.
 - **P10 · Saved working sets** would restore named temporary panels and their marks after a restart.
 - **P11 · Interactive AI agent** would send approved input to a local agent and support cancellation. P03 currently reads local exports only.
 - **P12 · Review and apply an agent patch** would apply selected hunks from P03 or P11 to an open buffer with one-step undo.
@@ -61,7 +59,7 @@ Original estimates for items 1–10 ranged from small (2) to medium (3–7, 9), 
 
 ## Plugin roadmap
 
-P01–P06 are built in and enabled by default. Docker and Kubernetes use the installed command-line clients. P07–P12 describe proposed workflows and their acceptance checks. [Plugin registry](../src/plugins.rs) · [Plugin guide](plugins.md)
+P01–P08 are built in and enabled by default. Docker and Kubernetes use the installed command-line clients. P09–P12 describe proposed workflows and their acceptance checks. [Plugin registry](../src/plugins.rs) · [Plugin guide](plugins.md)
 
 | ID | Status | Release | Feature | Workflow | Dependencies and checks |
 | --- | --- | --- | --- | --- | --- |
@@ -71,8 +69,8 @@ P01–P06 are built in and enabled by default. Docker and Kubernetes use the ins
 | P04 | Shipped | v0.30.0 | Process inspector | F11 → Processes lists local processes. Filter by name or PID, press F3 to inspect ownership, elapsed time and resource use, or F5 to refresh. | [Native collectors](plugins.md#process-inspector) check PID and start time around each read. [Tests](../tests/pty_processes.py) exercise a live exit and simulated PID reuse. Container processes remain a future Docker view. Inspired by [ProcList][proclist]. |
 | P05 | Shipped | v0.31.0 | Recursive comparison panel | F11 → Recursive comparison lists left-only, right-only and changed relative paths. Reveal either side with ← or →. | The [worker](../src/panels/compare/recursive.rs) pins both root identities and compares file bytes and symlink targets. [Terminal tests](../tests/pty_recursive.py) cover nested paths, repeated names, loops, stale entries and cancellation. |
 | P06 | Shipped | v0.32.0 | Batch rename | F11 → Batch rename previews the marked entries or cursor item. F4 chooses a rule, F6 changes its scope and F2 applies it. | The [worker](../src/file_ops/batch.rs) checks collisions on the active volume and stages swaps and case-only renames. [Terminal tests](../tests/pty_batch.py) cover cancellation, an occupied target, duplicate outputs and a replaced source. Inspired by [FileCase][filecase]. |
-| P07 | **Planned** | — | Editor actions | Offer bracket match/select, change case and paragraph reflow in F4. An extension returns a proposed selection or replacement against a document revision. | Extend the [editor interface](../src/editor_plugins.rs) beyond highlighting and completion. Test multibyte text, reject stale revisions and restore the original block with one undo. Reuse the edit checks in P12. |
-| P08 | **Planned** | — | Named commands and macros | Record and replay a short sequence of existing panel actions, then bind it in F2 or the keymap. | Use the [keymap action IDs](../src/settings.rs) and check focus at each step. Replay three actions after remapping their keys. Stop where a dialog or archive makes an action unavailable. |
+| P07 | Shipped | v0.33.0 | Editor actions | F4 → F11 matches brackets, selects their contents, converts case or reflows text. A configured extension can propose a selection or replacement. | The [editor](../src/editor/actions.rs) checks the revision and UTF-8 range before applying a [proposal](../src/editor_plugins/actions.rs). [Terminal tests](../tests/pty_actions.py) cover Unicode, undo, stale and out-of-range replies and cancellation. |
+| P08 | Shipped | v0.33.0 | Named commands and macros | F2 or Ctrl+. records a sequence of panel actions. Name it and replay from F2 or a [configured shortcut](../README.md#panel-macros). | [Playback](../src/macros.rs) checks the active panel and dispatches [action IDs](../src/settings.rs). [Terminal tests](../tests/pty_actions.py) replay three actions after restart and remapping, and check dialog and archive stops. |
 | P09 | **Planned** | — | SFTP workspace | Choose an SSH profile, list a remote directory and view a remote file. | Reuse system SSH configuration and known-host verification. Measure connection setup against the current two-second request budget. If connection reuse is needed, add cancellable provider sessions. Test a changed host key and a dropped connection. Add transfers separately once the host supports staged writes. |
 | P10 | **Planned** | — | Saved working sets | Save a temporary panel to a named collection and reopen it tomorrow with its marks. | Persist [temporary panel](../src/temp_panel.rs) paths and member identities losslessly. Reopen a non-UTF-8 name after restart. Flag moved files and changed archives individually and keep the other entries usable. |
 | P11 | **Planned** | — | Interactive AI agent | In the panel or editor, ask a configured local agent to explain marked files or a selected block. Show the proposed input, accept streamed progress and cancel a run. Store an opted-in transcript for P03. | Add contextual commands, explicit input selection and cancellable long-lived sessions. An ACP adapter is one option. A fixture agent must receive only the approved text through the host, handle cancellation and leave the editor unchanged. Keep filesystem and terminal tool grants explicit. [Agent Client Protocol][acp] |
@@ -85,31 +83,31 @@ P01–P06 are built in and enabled by default. Docker and Kubernetes use the ins
 | F11 → provider → Enter → F3 | A discovered executable lists directories and serves file bytes using opaque IDs. A fresh process handles each list or read operation. IDs must survive a restart. The host pages up to 128 rows at a time, caps each directory at 10,000 rows and each file at 64 MiB, and reads in 64 KiB chunks. Requests normally have a two-second deadline. Kubernetes calls allow 12 seconds. The operation budget is 30 seconds. Use finite snapshots for logs. `panel.write` is an advertised capability only. [Protocol](plugins.md#panel-protocol-10) · [Host implementation](../src/panel_provider.rs) |
 | F11 → Recursive comparison or Batch rename | Farma handles these [built-in commands](../src/provider_browser.rs) directly. P05 compares both local trees. P06 uses host file operations after preview and confirmation. They do not grant external providers write access. |
 | Alt+F7 results → F6 | A bundled provider orders a snapshot of search hits. Farma retains the source paths and archive identities, so F3, F4 and F5 can act on the originals. Those operations are specific to this integration. The general provider browser supports navigation and reading. [Temporary panel](../src/temp_panel.rs) · [Generic browser](../src/provider_browser.rs) · [Terminal test](../tests/pty_temp_panel.py) |
-| Ctrl+Q, F3 and F4 | A discovered previewer receives a bounded file prefix and returns text. The bundled example handles CSV/TSV. F3/F4 share built-in syntax coloring. F4 also accepts an explicitly configured highlighter and Rust LSP completion. These interfaces do not deliver arbitrary editor commands or changes to a buffer. [Preview and editor contracts](plugins.md) · [Packaged examples](../examples/plugins/) |
-| F2 user menu and associations | Users can already run configured commands over selected local files. A plugin that needs the current unsaved selection, a previewable edit or a new host action needs an API for that workflow. External executables run with the user’s OS permissions. [Command substitutions](../src/command_template.rs) · [Registry](../src/plugins.rs) |
+| Ctrl+Q, F3 and F4 | A discovered previewer receives a bounded file prefix and returns text. The bundled example handles CSV/TSV. F3/F4 share built-in syntax coloring. F4 also accepts an explicitly configured highlighter and Rust LSP completion. F4 → F11 runs built-in editor actions and lets a configured extension propose one change to selected text. [Preview and editor contracts](plugins.md) · [Packaged examples](../examples/plugins/) |
+| F2 user menu and associations | F2 runs configured commands over selected local files and records named sequences of panel actions. Macros exclude shell commands and prompt responses. External executables run with the user’s OS permissions. [Command substitutions](../src/command_template.rs) · [Registry](../src/plugins.rs) |
 
 Far exposes separate entry points for plugin metadata, panel listings, file transfers and editor input. For example, Find Files passes a list to a plugin, and TmpPanel stores the group for subsequent panel operations. [Far SDK][sdk] · [Find results handler][find] · [TmpPanel implementation][tmpcpp]
 
 ## Far Manager plugin inventory
 
-The original inventory compared Farma v0.26.0 with Far Group revision `70bbc268`. The coverage column reflects Farma v0.32.0. The first 16 rows follow the pinned nightly build. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
+The original inventory compared Farma v0.26.0 with Far Group revision `70bbc268`. The coverage column reflects Farma v0.33.0. The first 16 rows follow the pinned nightly build. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
 
 **Partial** means Farma covers part of the Far workflow. **Planned** points to a numbered proposal for the main workflow. **Open** means no numbered item covers it yet. **Deferred** identifies a possible later addition. These comparisons do not add tasks to the 42-item count.
 
 | Far plugin | Coverage | Far workflow | Farma support and gaps |
 | --- | --- | --- | --- |
-| [Align][align] | Planned · P07 | Reflow or justify a selected editor block to a margin. | F4 supports block selection. P07 proposes undoable paragraph reflow. |
+| [Align][align] | Partial · P07 | Reflow or justify a selected editor block to a margin. | P07 reflows a paragraph or linear selection at 72 columns. Justification and configurable margins remain open. |
 | [ArcLite][arclite] | Partial | Browse archives, extract files and configure archive creation or updates. | Farma already browses several formats, creates archives and updates ZIP. Extend the existing archive worker when a particular format or operation is needed. [Formats and limits](plugins.md#archive-semantics) |
 | [AutoWrap][autowrap] | Open | Insert line breaks while typing past a margin, with per-file masks. | F3 wraps displayed text. Automatic hard breaks in F4 by file mask remain a separate follow-up to P07. |
-| [Brackets][brackets] | Planned · P07 | Jump to a matching delimiter or select the enclosed text. | P07 covers matching and selecting paired delimiters in F4. |
+| [Brackets][brackets] | Partial · P07 | Jump to a matching delimiter or select the enclosed text. | P07 matches five fixed pairs in F4. Configurable delimiters remain open. |
 | [Compare][compare] | Partial | Compare panels with options such as recursion and maximum depth. | Ctrl+Alt+D compares one level. P05 compares full local trees. Depth limits, whitespace options and selection-only recursion remain open. [Comparison worker](../src/panels/compare.rs) |
-| [DrawLine][drawline] | Deferred | Draw intersecting single or double box lines inside the editor. | A niche candidate for an editor-action example after P07. Prioritize reflow and bracket selection. |
-| [EditCase][editcase] | Planned · P07 | Change case on the current word or selected text. | P07 covers editor text, including Unicode expansion and undo. P06 changes filenames. |
+| [DrawLine][drawline] | Deferred | Draw intersecting single or double box lines inside the editor. | Drawing would require interactive movement beyond the single selection in P07. |
+| [EditCase][editcase] | Partial · P07 | Change case on the current word or selected text. | P07 handles upper and lower case, including Unicode expansion and undo. Title case remains open. P06 changes filenames. |
 | [EMenu][emenu] | Partial | Invoke Explorer’s context menu for marked files or folders. | Enter already opens a local file externally and associations supply per-mask commands. Consider native macOS/Linux “Open with” choices if users need more than those hooks. |
 | [FarCmds][farcmds] | Partial | Use prefixes for operations such as opening a viewer, editing, navigating or creating links. | Farma has a shell prompt, associations and F2 substitutions. P08 covers replaying actions. Far-style command prefixes remain open. |
 | [FileCase][filecase] | Partial | Change filename and extension case independently for marked entries. | P06 previews a rule for the full name, stem or extension. Independent simultaneous rules, title case and recursive renaming remain open. [Rules and limits](plugins.md#batch-rename) |
 | [HlfViewer][hlfviewer] | Deferred | Preview Far help files and topics while editing them. | F1 already shows Farma help. Defer an HLF-specific renderer until importing Far help becomes a goal. |
-| [LuaMacro][luamacro] | Partial | Bind and run context-sensitive macros through Lua. | Farma supports key bindings and F2 commands. P08 proposes recording and replay of named actions. Running existing Lua macros would require a separate compatibility layer. |
+| [LuaMacro][luamacro] | Partial | Bind and run context-sensitive macros through Lua. | Farma supports key bindings and F2 commands. P08 records and replays named sequences on local panels. Running existing Lua macros would require a separate compatibility layer. |
 | [Network][network] | Partial | Browse a Windows network and map or unmap shares. | Alt+F1/F2 already lists mounted volumes. For unmounted resources, start with an SSH/SFTP provider (P09). Windows drive-letter mapping has no direct Unix equivalent. |
 | [ProcList][proclist] | Partial | Browse running processes, inspect them in F3 and terminate selected processes. | P04 provides a read-only F11 process list and F3 details. A signal action needs a fresh identity check and a host confirmation. |
 | [SameFolder][samefolder] | Open | Point the opposite panel at the current panel’s directory. | A small core navigation action could reuse the folder loader and retain focus. A separate provider would add little value. |
@@ -118,7 +116,7 @@ The original inventory compared Farma v0.26.0 with Far Group revision `70bbc268`
 | [NetBox][netbox] | Planned · P09 | Browse remote files over SFTP, SCP, FTP, WebDAV or S3 through a separately distributed network client. The nightly fetches its release. | P09 starts with SFTP listing and reads. Transfers and other protocols are outside that milestone. [NetBox project][netbox-project] |
 | [FTP][ftp] | Deferred | Treat an FTP server as a file panel, including transfers and directory operations. | The older packaging script builds it separately. Follow up on FTP if protocol compatibility is required after the SFTP workflow. |
 | [MultiArc][multiarc] | Partial | Browse archives through format definitions and external archivers. | Separately packaged by the older script. Farma already confines archive reads and staged extraction. Evaluate a new adapter per missing format. |
-| [MacroView][macroview] | Deferred | Browse, edit, export and organize Far macros. | Its build invocation is commented out in the older packaging script. Revisit a macro browser once Farma has saved macros. |
+| [MacroView][macroview] | Deferred | Browse, edit, export and organize Far macros. | Its build invocation is commented out in the older packaging script. P08 lists saved macros in F2. Editing and exporting them remain open. |
 | [NewArc][newarc] and [NewArc.Ex][newarcex] | Deferred | Explore alternative archive-module APIs and format backends. | Source projects outside the main nightly plugin list. Useful references if Farma later exposes a public archive-provider API. |
 | [HelloWorld][hello] | Partial | Build a minimal Far plugin as a developer example. | Farma ships [two examples](../examples/plugins/) and an [independent test provider](../tests/pty_temp_panel.py). A standalone minimal panel tutorial remains open. |
 
@@ -176,7 +174,7 @@ The [Git tests](../tests/pty_git.py) cover search by hash and message, detached 
 [tree]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins
 [newarc]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc
 [newarcex]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc.ex
-[farma]: https://github.com/mpakus/farma/tree/v0.32.0
+[farma]: https://github.com/mpakus/farma/tree/v0.33.0
 [netbox-project]: https://github.com/michaellukashov/Far-NetBox
 [docker]: https://docs.docker.com/reference/cli/docker/context/
 [dockerlogs]: https://docs.docker.com/reference/cli/docker/container/logs/

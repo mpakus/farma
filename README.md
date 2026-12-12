@@ -2,7 +2,7 @@
 
 Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-**New in v0.32.0** · Choose **F11 → Batch rename** to preview case changes, replace text or swap two names. [How to rename a group](#batch-rename)
+**New in v0.33.0** · Press **F11** in F4 to [match brackets, change case or reflow text](#editor-actions). Use **F2** in a local panel to [record and replay a macro](#panel-macros).
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.32.0
+## Download prebuilt binaries · v0.33.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.32.0/farma-0.32.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.32.0/farma-0.32.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.32.0/farma-0.32.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.32.0/farma-0.32.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.32.0/farma-0.32.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.32.0/farma-0.32.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.32.0/farma-0.32.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.32.0/farma-0.32.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.33.0/farma-0.33.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.33.0/farma-0.33.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.33.0/farma-0.33.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.33.0/farma-0.33.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.33.0/farma-0.33.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.33.0/farma-0.33.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.33.0/farma-0.33.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.33.0/farma-0.33.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.32.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.32.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.33.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.33.0) · [Changelog](CHANGELOG.md)
 
 ## Feature guide
 
@@ -69,7 +69,7 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | --- | --- |
 | F1 or Alt+H | Open help for the panels, editor or viewer. Select a command and press Enter to run it. In the panels, ? also opens help. |
 | Alt+F1 / Alt+F2 | Choose a mounted volume for the left / right panel. |
-| F2 | Open the user menu. Commands can prompt for input and use the cursor file or marked names. |
+| F2 | Open the user menu to record or replay a macro. Commands can prompt for input and use the cursor file or marked names. |
 | F9 | Open the top menu. Left and Right switch menus, Up and Down select an item, Enter runs it, and Esc closes the menu. |
 | Ctrl+O | Switch between the panels and command output. |
 | F3 | View the current file. Shift+F8 chooses the text encoding. F4 or X toggles text and hex. Arrow keys, Page Up/Down, Home and End navigate the view. Esc or F3 returns to the panels. |
@@ -226,6 +226,22 @@ Archive search examines one archive level and uses the same format readers as ar
 **Working in the temporary panel.** Use **Tab** to switch to the opposite panel and choose a destination. Back in the results, **F3** views the cursor file, **F4** edits a local file and **F5** copies the marks or the cursor item. **Enter** reveals the selected entry in its original folder or archive. **Esc** closes the temporary panel and restores the original listing. The list is a snapshot taken when you press **F6**. [Terminal tests](tests/pty_temp_panel.py)
 
 ![Temporary panel with stations/north.csv and a CSV inside winter.zip marked for copying to the Delivery panel](docs/screenshots/search-results-panel.png)
+
+### Panel macros
+
+1. In a local folder choose **F2 → Record macro**. **Ctrl+.** also works on terminals that send it.
+2. Press **Home**, **Down**, then **Insert** to mark the first entry below the parent row and advance. Actions take effect while you record.
+3. Press **F2** or **Ctrl+.**, type `Pick` and press **Enter**. **Esc** discards the recording and leaves the panel as it is.
+4. Choose **F2 → Macro · Pick** to repeat the actions in the active local panel. Insert toggles a mark, so repeating the example on a marked entry clears that mark.
+
+For a shortcut, add this table to `config.toml` and restart Farma.
+
+```toml
+[macro_keys]
+Pick = "Ctrl+Alt+K"
+```
+
+Choose a unique name of up to 80 UTF-8 bytes using letters, digits, spaces, dashes, underscores or periods. Use a free Ctrl combination or function key. Farma saves up to 64 steps per macro in `macros.json` beside the settings. It remembers actions by name, so changing a key binding leaves the sequence intact. You can move, switch panels, mark entries, sort, toggle hidden files and open a filter or mask prompt. Replay stops at a prompt, an archive context or an unavailable action. It never supplies dialog answers, runs shell commands or performs destructive file operations.
 
 ### Menus and command line
 
@@ -457,6 +473,18 @@ In the viewer, press **F7** or **Ctrl+F**, enter case-sensitive text and press *
 | --- | --- |
 | ![F3 code-page menu with Windows-1251 selected for stations.ini](docs/screenshots/viewer-code-pages.png) | ![F3 highlighting the matching station register text and showing its byte offset](docs/screenshots/viewer-encoded-search.png) |
 
+### Editor actions
+
+Open a file with **F4**, then press **F11**. The built-in actions work offline.
+
+| Action | Where to put the cursor |
+| --- | --- |
+| Match bracket or select inside brackets | On or just after either delimiter in `()`, `[]`, `{}`, `<>` or `«»`. Matching counts nested pairs of the same kind. |
+| Uppercase or lowercase | On a word, or select a continuous range. Unicode conversions can change the length of a word. |
+| Reflow paragraph | In a paragraph, or select text. Farma joins lines and wraps at word boundaries at 72 columns, keeping the first line’s indentation. |
+
+Use **Ctrl+Z** to undo a change in one step and **F2** to save. Rectangular selections need to be cleared first. For custom transformations, [configure an editor extension](docs/plugins.md#editor-actions). Only run programs you trust.
+
 ### Advanced viewing and editing
 
 | In the F3 viewer | Keys |
@@ -543,7 +571,7 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature and plugin roadmap](docs/PLAN.md) | 35 of 42 items shipped through v0.32.0. [Remaining work](docs/PLAN.md#remaining-work) covers preview diagnostics and P07–P12. |
+| [Feature and plugin roadmap](docs/PLAN.md) | 37 of 42 items shipped through v0.33.0. [Remaining work](docs/PLAN.md#remaining-work) covers preview diagnostics and P09–P12. |
 | [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | Shipped panel and preview protocols, editor integrations, archive formats and proposed API extensions |

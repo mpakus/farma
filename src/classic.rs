@@ -72,6 +72,7 @@ const SCREENS: usize = RIGHT_VOLUMES + 1;
 const DOCUMENTS: usize = SCREENS + 1;
 const ASSOCIATIONS: usize = DOCUMENTS + 1;
 const COMPLETIONS: usize = ASSOCIATIONS + 1;
+const ACTIONS: usize = COMPLETIONS + 1;
 
 fn initial_matches(label: &str, ch: char) -> bool {
     label
@@ -265,6 +266,8 @@ pub(crate) enum Command {
     RunLine,
     Swap,
     User(usize),
+    EditorAction(crate::editor_plugins::actions::Action),
+    Macro(String),
     Recall(usize),
     Complete(usize, String),
     Screen(usize),
@@ -398,6 +401,12 @@ impl Menu {
                     .enumerate()
                     .map(|(i, label)| (super::status_line(&label), String::new(), User(i))),
             );
+            let shortcut = keys
+                .actions(Context::Panels)
+                .find(|b| b.id == "record_macro")
+                .map(|b| b.keys.clone())
+                .unwrap_or_default();
+            items.push((tr("Record macro").into(), shortcut, Binding("record_macro")));
         }
         Self {
             group,
@@ -428,8 +437,35 @@ impl Menu {
         }
     }
 
+    pub(crate) fn add_macro(&mut self, name: String, shortcut: &str) {
+        self.items.push((
+            crate::i18n::format("Macro · {0}", &[&name]),
+            shortcut.into(),
+            Command::Macro(name),
+        ));
+    }
+
+    pub(crate) fn editor_actions() -> Self {
+        Self {
+            group: ACTIONS,
+            row: 0,
+            items: crate::editor_plugins::actions::available()
+                .map(|(action, label)| {
+                    (
+                        tr(label).to_owned(),
+                        String::new(),
+                        Command::EditorAction(action),
+                    )
+                })
+                .collect(),
+        }
+    }
+
     pub(crate) fn is_modal_list(&self) -> bool {
-        matches!(self.group, SCREENS | DOCUMENTS | ASSOCIATIONS | COMPLETIONS)
+        matches!(
+            self.group,
+            SCREENS | DOCUMENTS | ASSOCIATIONS | COMPLETIONS | ACTIONS
+        )
     }
 
     pub(crate) fn screens(rows: Vec<String>, active: usize) -> Self {
@@ -525,6 +561,7 @@ impl Menu {
     }
     fn title(&self) -> &'static str {
         tr(match self.group {
+            ACTIONS => "Editor actions",
             COMPLETIONS => "Command completions",
             SCREENS => "Open screens",
             DOCUMENTS => "Document history",

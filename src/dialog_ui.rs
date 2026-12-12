@@ -550,18 +550,14 @@ impl crate::Dialog {
                 )
             }
             Dialog::Name { action, input } => (
-                match action {
-                    NamedAction::Link(_) => i18n::tr("Create links"),
-                    NamedAction::EditFile(_) => i18n::tr("Open or create file"),
-                    NamedAction::CopyCursor(_) => i18n::tr("Copy current item"),
-                    NamedAction::Rename { .. } => i18n::tr("Rename selection"),
-                    NamedAction::Shortcut(_) => i18n::tr("Edit folder shortcut"),
-                    NamedAction::Directory(_) => i18n::tr("Create directory"),
-                    NamedAction::CreateArchive { .. } => i18n::tr("Create archive"),
-                },
+                action.title(),
                 match action {
                     NamedAction::CreateArchive { format, .. } =>
                         i18n::format("New name · {0}", &[&format.label()]),
+                    NamedAction::Macro(steps) => {
+                        let labels = steps.iter().map(|id| crate::settings::panel_action_label(id)).collect::<Vec<_>>();
+                        i18n::format("New name · {0}", &[&labels.join(" → ")])
+                    },
                     NamedAction::Link(plan) => plan.body(),
                     NamedAction::CopyCursor(source) => i18n::format("Copy {0} to", &[&display_path(source)]),
                     NamedAction::Shortcut(_) => i18n::tr("Enter an absolute folder path").to_owned(),
@@ -602,6 +598,22 @@ impl crate::Dialog {
             ),
         };
         draw(frame, title, &body, field, warning, self.controls(), state);
+    }
+}
+
+impl crate::NamedAction {
+    fn title(&self) -> &'static str {
+        use crate::NamedAction;
+        match self {
+            NamedAction::Macro(_) => i18n::tr("Save macro"),
+            NamedAction::Link(_) => i18n::tr("Create links"),
+            NamedAction::EditFile(_) => i18n::tr("Open or create file"),
+            NamedAction::CopyCursor(_) => i18n::tr("Copy current item"),
+            NamedAction::Rename { .. } => i18n::tr("Rename selection"),
+            NamedAction::Shortcut(_) => i18n::tr("Edit folder shortcut"),
+            NamedAction::Directory(_) => i18n::tr("Create directory"),
+            NamedAction::CreateArchive { .. } => i18n::tr("Create archive"),
+        }
     }
 }
 

@@ -42,7 +42,14 @@ quick_view = false
 # compare = "Ctrl+Alt+D"
 # plugins = "F11"
 
+# record_macro = "Ctrl+."
+
+# Record Pick via F2 before using this optional shortcut.
+# [macro_keys]
+# Pick = "Ctrl+Alt+K"
+
 [editor]
+# editor_actions = "F11"
 # encoding = "Shift+F8"
 # save_as = ["Shift+F2", "Ctrl+Shift+S"]
 # save = ["F2", "Ctrl+S"]

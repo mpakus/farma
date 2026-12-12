@@ -21,6 +21,7 @@ mod help;
 mod i18n;
 mod kubernetes;
 mod links;
+mod macros;
 mod masks;
 mod panels;
 mod plugin_menu;
@@ -167,6 +168,7 @@ impl Operation {
 }
 
 enum NamedAction {
+    Macro(Vec<String>),
     Link(links::Plan),
     EditFile(PathBuf),
     CopyCursor(PathBuf),
@@ -276,6 +278,7 @@ struct App {
     console_panel: usize,
     dialog_state: dialog_ui::State,
     help: Option<Help>,
+    recording: Option<Vec<String>>,
     plugins: Option<plugin_menu::PluginMenu>,
     provider_browser: Option<provider_browser::Browser>,
     comparing: Option<CompareJob>,
@@ -523,6 +526,9 @@ impl App {
     }
 
     fn paste(&mut self, text: &str) {
+        if self.recording.is_some() && self.dialog.is_none() {
+            return;
+        }
         if let Some(batch) = &mut self.batch {
             batch.paste(text);
             return;
@@ -565,6 +571,10 @@ impl App {
 
     fn key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
+            return true;
+        }
+        if self.recording.is_some() && self.dialog.is_none() {
+            self.record_key(key);
             return true;
         }
         if let Some(keep_running) = self.overlay_key(key) {
@@ -632,6 +642,10 @@ impl App {
             };
             return self.dispatch(key);
         }
+        self.mapped_key(context, key)
+    }
+
+    fn mapped_key(&mut self, context: Context, key: KeyEvent) -> bool {
         if context == Context::Panels
             && key.modifiers == KeyModifiers::ALT
             && let KeyCode::Char(ch) = key.code
@@ -643,6 +657,18 @@ impl App {
         }
         if self.menu.is_some() {
             return self.menu_key(key);
+        }
+        if context == Context::Panels
+            && !self.panel_console_active()
+            && let Some(name) = self
+                .profile
+                .settings
+                .macro_keys
+                .lookup(key)
+                .map(str::to_owned)
+        {
+            self.play_macro(&name);
+            return true;
         }
         if context == Context::Panels && self.panel_console_active() && self.console_key(key) {
             return true;
@@ -768,6 +794,13 @@ impl App {
             && !self.editor.as_ref().is_some_and(|e| e.has_prompt())
         {
             self.show_screens();
+            return true;
+        }
+        if key.code == KeyCode::F(11)
+            && key.modifiers.is_empty()
+            && self.editor.as_ref().is_some_and(|e| !e.has_prompt())
+        {
+            self.menu = Some(classic::Menu::editor_actions());
             return true;
         }
         let quit = key.code == KeyCode::F(10) || control_c(key);
@@ -1021,6 +1054,9 @@ impl App {
 
     fn panel_options(&mut self, key: KeyEvent) -> bool {
         use panels::SortBy;
+        if self.macro_command(key) {
+            return true;
+        }
         let panel = &mut self.panels[self.active];
         let ctrl_alt = KeyModifiers::CONTROL | KeyModifiers::ALT;
         let result = match (key.code, key.modifiers) {
@@ -1112,7 +1148,7 @@ impl App {
     }
 
     fn open_menu(&mut self, group: usize) {
-        self.menu = Some(classic::Menu::new(
+        let mut menu = classic::Menu::new(
             group,
             self.updates.enabled,
             &self.profile.settings.keymap,
@@ -1121,7 +1157,11 @@ impl App {
                 .user_menu()
                 .into_iter()
                 .map(|(name, _)| name.to_owned()),
-        ));
+        );
+        if group == classic::USER {
+            self.add_macros(&mut menu);
+        }
+        self.menu = Some(menu);
     }
 
     fn menu_key(&mut self, key: KeyEvent) -> bool {
@@ -1158,6 +1198,23 @@ impl App {
         }
     }
 
+    fn set_language(&mut self, language: i18n::Language) {
+        match settings::save_language(language) {
+            Ok(()) => {
+                language.activate();
+                self.footers = Footers::new(&self.profile.settings.keymap);
+                self.quick_view.reload_plugins();
+                self.status.clear();
+            }
+            Err(error) => {
+                self.status = i18n::format(
+                    "Could not save language: {0}",
+                    &[&status_line(&error.to_string())],
+                );
+            }
+        }
+    }
+
     fn choose_menu(&mut self) -> bool {
         use classic::Command;
         let Some(menu) = self.menu.take() else {
@@ -1170,20 +1227,7 @@ impl App {
             Some(Command::Language) => {
                 self.menu = Some(classic::Menu::languages(i18n::Language::active()));
             }
-            Some(Command::SetLanguage(language)) => match settings::save_language(language) {
-                Ok(()) => {
-                    language.activate();
-                    self.footers = Footers::new(&self.profile.settings.keymap);
-                    self.quick_view.reload_plugins();
-                    self.status.clear();
-                }
-                Err(error) => {
-                    self.status = i18n::format(
-                        "Could not save language: {0}",
-                        &[&status_line(&error.to_string())],
-                    );
-                }
-            },
+            Some(Command::SetLanguage(language)) => self.set_language(language),
             Some(Command::Volume(side, path)) => self.choose_volume(side, path),
             Some(Command::Binding(id @ ("tree_panel" | "info_panel" | "preview"))) => {
                 if self.temp_panels.iter().any(Option::is_some) {
@@ -1252,6 +1296,12 @@ impl App {
             Some(Command::Association(path, command)) => self.execute_association(&path, &command),
             Some(Command::Complete(start, word)) => self.apply_completion(start, &word),
             Some(Command::Recall(index)) => self.console.recall(index),
+            Some(Command::EditorAction(action)) => {
+                if let Some(editor) = &mut self.editor {
+                    editor.run_action(action);
+                }
+            }
+            Some(Command::Macro(name)) => self.play_macro(&name),
             Some(Command::User(index)) => self.run_user_command(index),
             None => {}
         }
@@ -1259,7 +1309,7 @@ impl App {
     }
 
     fn mouse(&mut self, event: MouseEvent, screen: Rect) -> bool {
-        if self.batch.is_some() {
+        if self.batch.is_some() || (self.recording.is_some() && self.dialog.is_none()) {
             return true;
         }
         let MouseEventKind::Down(MouseButton::Left) = event.kind else {
@@ -2239,6 +2289,7 @@ impl App {
 
     fn apply_name(&mut self, action: NamedAction, input: String) {
         match action {
+            NamedAction::Macro(steps) => self.save_macro(input, steps),
             NamedAction::Link(plan) => self.start_job(Operation::Links, plan.start(&input)),
             NamedAction::EditFile(directory) => {
                 if input.is_empty() || input.ends_with('/') {
@@ -2661,6 +2712,7 @@ async fn run_ui(
         console_panel: 0,
         dialog_state: dialog_ui::State::default(),
         help: None,
+        recording: None,
         plugins: None,
         provider_browser: None,
         comparing: None,

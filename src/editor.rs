@@ -1,3 +1,4 @@
+mod actions;
 mod advanced;
 use crate::i18n;
 use advanced::{LineEnding, Query};
@@ -130,6 +131,7 @@ pub(crate) struct Editor {
     revision: u64,
     state: u64,
     saved: u64,
+    action: Option<actions::Pending>,
     prompt: Option<Prompt>,
     picker: Option<Picker>,
     save_encoding: Encoding,
@@ -181,6 +183,7 @@ impl Editor {
             revision: 0,
             state: 0,
             saved: 0,
+            action: None,
             prompt: None,
             prompt_state: dialog_ui::State::default(),
             input: String::new(),
@@ -258,11 +261,21 @@ impl Editor {
     }
 
     pub(crate) fn has_prompt(&self) -> bool {
-        self.picker.is_some() || self.prompt.is_some() || !self.completions.is_empty()
+        self.action.is_some()
+            || self.picker.is_some()
+            || self.prompt.is_some()
+            || !self.completions.is_empty()
     }
 
     pub(crate) fn key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
+            return true;
+        }
+        if self.action.is_some() {
+            if key.code == KeyCode::Esc {
+                self.action = None;
+                self.status = i18n::tr("operation cancelled").into();
+            }
             return true;
         }
         if let Some(mut picker) = self.picker.take() {
@@ -350,7 +363,7 @@ impl Editor {
     }
 
     pub(crate) fn paste(&mut self, text: &str) {
-        if self.picker.is_some() {
+        if self.action.is_some() || self.picker.is_some() {
             return;
         }
         self.typing = false;
@@ -712,10 +725,11 @@ impl Editor {
     }
 
     pub(crate) fn has_pending(&self) -> bool {
-        self.plugins.has_pending()
+        self.action.is_some() || self.plugins.has_pending()
     }
 
     pub(crate) fn poll(&mut self) {
+        self.poll_action();
         if let Some(reply) = self.plugins.poll()
             && self.completion_request == Some((reply.revision, reply.offset))
             && (self.revision, self.cursor) == (reply.revision, reply.offset)
@@ -854,7 +868,9 @@ impl Editor {
         );
         keys.draw(frame, help);
         if self.has_prompt() {
-            self.draw_popup(frame);
+            if self.action.is_none() {
+                self.draw_popup(frame);
+            }
         } else if !inside.is_empty() {
             let visual_col = self.cursor_column(line).min(usize::from(inside.width - 1));
             frame.set_cursor_position(Position::new(
@@ -1225,6 +1241,51 @@ mod tests {
         editor.edit(0..editor.buffer.line_to_byte(1), "# plain text\n", false);
         assert!(editor.plugins.syntax_name().is_none());
         assert!(colored_row(&mut editor, 2).spans[0].style.fg.is_none());
+    }
+
+    #[test]
+    fn editor_action_rejects_stale_reversed_and_split_ranges_even_after_undo() {
+        use crate::editor_plugins::actions::Proposal;
+        let (_scratch, mut editor) = fixture("雪\r\n".as_bytes());
+        let original = editor.revision;
+        type_text(&mut editor, "x");
+        press(&mut editor, KeyCode::Char('z'), KeyModifiers::CONTROL);
+        let current = editor.revision;
+        assert_ne!(original, current);
+        for (revision, start_byte, end_byte) in [
+            (original, 0, 3),
+            (current, 3, 0),
+            (current, 1, 3),
+            (current, 0, 4),
+            (current, 3, usize::MAX),
+        ] {
+            editor.apply_proposal(Proposal {
+                revision,
+                start_byte,
+                end_byte,
+                replacement: Some("oops".into()),
+            });
+            assert_eq!(editor.buffer, "雪\r\n");
+            assert_eq!(editor.revision, current);
+            assert!(!editor.dirty());
+        }
+        press(&mut editor, KeyCode::Char('y'), KeyModifiers::CONTROL);
+        assert_eq!(editor.buffer, "x雪\r\n");
+    }
+
+    #[test]
+    fn nested_brackets_and_unicode_word_actions_work_in_both_directions() {
+        use crate::editor_plugins::actions::Action;
+        let (_scratch, mut editor) = fixture("((x < y) Straße)".as_bytes());
+        editor.run_action(Action::Match);
+        assert_eq!(editor.cursor, editor.buffer.len_bytes() - 1);
+        editor.run_action(Action::Match);
+        assert_eq!(editor.cursor, 0);
+        editor.move_to(9, None);
+        editor.run_action(Action::Upper);
+        assert_eq!(editor.buffer, "((x < y) STRASSE)");
+        press(&mut editor, KeyCode::Char('z'), KeyModifiers::CONTROL);
+        assert_eq!(editor.buffer, "((x < y) Straße)");
     }
 
     #[test]

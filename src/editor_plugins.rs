@@ -1,4 +1,5 @@
 use crate::i18n;
+pub(crate) mod actions;
 mod lsp;
 mod syntax;
 pub(crate) mod wire;
@@ -26,9 +27,10 @@ const MAX_SPANS: usize = 4096;
 
 pub(crate) type ServiceStatus = Arc<Mutex<Option<String>>>;
 pub(crate) static HIGHLIGHT_STATUS: LazyLock<ServiceStatus> = LazyLock::new(Arc::default);
+pub(crate) static ACTION_STATUS: LazyLock<ServiceStatus> = LazyLock::new(Arc::default);
 pub(crate) static LSP_STATUS: LazyLock<ServiceStatus> = LazyLock::new(Arc::default);
 
-fn remember(slot: &ServiceStatus, outcome: Result<(), &io::Error>) {
+pub(crate) fn remember(slot: &ServiceStatus, outcome: Result<(), &io::Error>) {
     let status = match outcome {
         Ok(()) => i18n::tr("Last request succeeded").into(),
         Err(e) if e.kind() == io::ErrorKind::Interrupted => return,
