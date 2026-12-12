@@ -149,6 +149,40 @@ def save_as(term, index, path="", cancel=False):
     term.send(ESC if cancel else ENTER)
 
 
+def automatic_editor(binary, root):
+    left = root / "auto"
+    left.mkdir()
+    path = left / "notes.txt"
+    path.touch()
+    with launch(binary, left, root, env=ENV) as term:
+        for codec, bom, label, text in [
+            ("utf-8", b"", "UTF-8", ""),
+            ("utf-8", b"", "UTF-8", "日本語"),
+            ("utf-8", codecs.BOM_UTF8, "UTF-8 + BOM", "Été"),
+            ("utf-16le", b"", "UTF-16LE", "Привет мир"),
+            ("utf-16be", b"", "UTF-16BE", "Hello world"),
+            ("utf-16be", codecs.BOM_UTF16_BE, "UTF-16BE + BOM", "日本語"),
+            ("cp866", b"", "CP866", "Архив"),
+            ("cp1252", b"", "Windows-1252", "Café déjà vu — naïve"),
+        ]:
+            data = (text + "\r\n" if text else "").encode(codec)
+            path.write_bytes(bom + data)
+            term.wait_for(path.name)
+            term.send(HOME + DOWN + F4)
+            screen = term.wait_for("Ln 1, Col 1", absent="Select source encoding")
+            assert label in screen.splitlines()[0] and text in screen, screen
+            term.send(b"!" + F2)
+            term.wait_for("Saved")
+            assert path.read_bytes() == bom + "!".encode(codec) + data
+            term.send(ESC)
+            term.wait_panels(absent="Ln 1")
+        path.write_bytes(b"binary\x00")
+        term.send(HOME + DOWN + F4)
+        term.wait_for("unsupported control characters", absent="UTF-16BE + BOM")
+        term.send(F10)
+    assert path.read_bytes() == b"binary\x00"
+
+
 def editor(binary, root):
     left = root / "editor"
     left.mkdir()
@@ -159,10 +193,17 @@ def editor(binary, root):
     with launch(binary, left, root, env=ENV) as term:
         term.wait_for(sibling.name)
         term.send(HOME + DOWN * 2 + INSERT + HOME + DOWN + F4)
+        screen = term.wait_for("Старый", absent="UTF-16BE + BOM")
+        assert "Windows-1251" in screen.splitlines()[0]
+        term.send(SHIFT_F8)
         picker(term)
         term.send(ESC)
-        term.wait_panels(absent="UTF-16BE + BOM")
-        term.send(F4)
+        term.wait_for("Старый", absent="UTF-16BE + BOM")
+        term.send(SHIFT_F8)
+        choose(term, 0)
+        screen = term.wait_for("Reload failed", absent="UTF-16BE + BOM")
+        assert "Старый" in screen
+        term.send(SHIFT_F8)
         choose(term, 5)
         term.wait_for(text.splitlines()[0].encode("cp1251").decode("cp866"))
         term.send(SHIFT_F8)
@@ -217,9 +258,15 @@ def narrow_japanese(binary, root):
     ) as term:
         term.wait_for("jp.txt")
         term.send(HOME + DOWN + F4)
+        screen = term.wait_for("Привет", absent="UTF-16BE + BOM")
+        assert "Windows-1251" in screen.splitlines()[0]
+        term.send(SHIFT_F8)
+        choose(term, 5)
+        term.wait_for("Привет".encode("cp1251").decode("cp866"), absent="UTF-16BE + BOM")
+        term.send(SHIFT_F8)
         rows = picker(term).splitlines()
         # The English identifier is inside the list; use its ASCII cells to click the row.
-        row = next(i for i, line in enumerate(rows, 1) if "Windows-1251" in line)
+        row = next(i for i, line in enumerate(rows, 1) if i > 1 and "Windows-1251" in line)
         term.send(f"\x1b[<0;21;{row}M\x1b[<0;21;{row}m".encode())
         term.wait_for("Привет", absent="UTF-16BE + BOM")
         term.send(ESC)
@@ -237,6 +284,7 @@ if __name__ == "__main__":
         archive_view(binary, root)
         utf16_view(binary, root, "utf-16le", codecs.BOM_UTF16_LE)
         utf16_view(binary, root, "utf-16be", codecs.BOM_UTF16_BE)
+        automatic_editor(binary, root)
         editor(binary, root)
         narrow_japanese(binary, root)
-    print("F3 source encodings, byte offsets and archive members; F4 conversion, safe saves and Japanese picker passed.")
+    print("F3 source encodings, byte offsets and archive members; F4 automatic detection, reopening, conversion, safe saves and Japanese picker passed.")

@@ -131,7 +131,7 @@ fn source_prefix(encoding: Encoding, bytes: &[u8], decoded: &str, used: usize) -
         Encoding::Utf16Le | Encoding::Utf16Be | Encoding::Utf16LeRaw | Encoding::Utf16BeRaw => {
             (2 * prefix.encode_utf16().count()).min(bytes.len())
         }
-        Encoding::Windows1251 | Encoding::Cp866 => prefix.chars().count(),
+        Encoding::Windows1251 | Encoding::Cp866 | Encoding::Windows1252 => prefix.chars().count(),
         Encoding::Utf8 | Encoding::Utf8Bom => {
             let mut remaining = used;
             let mut raw = 0;

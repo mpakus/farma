@@ -60,6 +60,7 @@ impl Document {
         let detected = Encoding::detect(&bytes);
         // Reopening chooses a decoder. Only Save As changes the file's signature.
         let encoding = match selected.unwrap_or(detected) {
+            Encoding::Utf8 if selected.is_none() => Encoding::guess_without_bom(&bytes),
             Encoding::Utf8 | Encoding::Utf8Bom if detected == Encoding::Utf8Bom => detected,
             Encoding::Utf8Bom => Encoding::Utf8,
             Encoding::Utf16Le | Encoding::Utf16LeRaw if detected == Encoding::Utf16Le => detected,
@@ -68,19 +69,12 @@ impl Document {
             Encoding::Utf16Be => Encoding::Utf16BeRaw,
             other => other,
         };
-        let undecided = selected.is_none() && detected == Encoding::Utf8;
         let text = if matches!(encoding, Encoding::Utf8 | Encoding::Utf8Bom) {
             bytes.drain(..encoding.bom().len());
             String::from_utf8(bytes).ok()
         } else {
             encoding.strict(&bytes).map(std::borrow::Cow::into_owned)
         };
-        if undecided && text.as_ref().is_none_or(|text| text.contains('\0')) {
-            return Err(io::Error::new(
-                io::ErrorKind::Unsupported,
-                i18n::tr("Select source encoding"),
-            ));
-        }
         let text = text.ok_or_else(|| invalid(i18n::tr("Invalid text for this encoding")))?;
         check_text(&text)?;
         Ok(Self {
@@ -655,11 +649,31 @@ mod tests {
     }
 
     #[test]
+    fn guesses_legacy_text_after_long_ascii_prefix_and_honors_manual_override() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("legacy.txt");
+        let text = format!("{}\r\nПривет мир\n", "a".repeat(70_000));
+        for encoding in [Encoding::Windows1251, Encoding::Cp866] {
+            let bytes = encoding.encode(&text)?;
+            fs::write(&path, &bytes)?;
+            let mut document = Document::open(path.clone())?;
+            assert_eq!(document.encoding, encoding);
+            assert_eq!(document.take_text(), text);
+            document.save(&text)?;
+            assert_eq!(fs::read(&path)?, bytes.as_ref());
+            assert!(Document::open_as(path.clone(), Some(Encoding::Utf8)).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn rejects_invalid_and_oversized_input() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("invalid");
         for bytes in [
             &b"binary\x00"[..],
+            b"bad\x00data",
+            b"\x00\x00\x00\x00",
             &[0xff],
             &[0xff, 0xfe, 0x00],
             &[0xfe, 0xff, 0xd8, 0x00],

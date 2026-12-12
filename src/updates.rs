@@ -368,7 +368,6 @@ impl App {
             && self.batch.is_none()
             && self.folder_menu.is_none()
             && self.opening.is_none()
-            && self.source_picker.is_none()
             && self.editor.is_none()
             && self.viewer.is_none()
             && self.fast_find.is_none()

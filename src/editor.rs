@@ -218,7 +218,7 @@ impl Editor {
         for ch in self.buffer.chars() {
             let width = match encoding {
                 Encoding::Utf8 | Encoding::Utf8Bom => ch.len_utf8(),
-                Encoding::Windows1251 | Encoding::Cp866 => 1,
+                Encoding::Windows1251 | Encoding::Cp866 | Encoding::Windows1252 => 1,
                 _ => ch.len_utf16() * 2,
             } as u64;
             if remaining < width {
@@ -288,9 +288,6 @@ impl Editor {
                     match Self::open_as(self.document.path().to_owned(), Some(picker.selected())) {
                         Ok(editor) => *self = editor,
                         Err(error) => {
-                            if error.kind() == io::ErrorKind::InvalidData {
-                                self.picker = Some(picker);
-                            }
                             self.status = i18n::format("Reload failed: {0}", &[&error]);
                         }
                     }
@@ -679,14 +676,7 @@ impl Editor {
             KeyCode::Char('r' | 'R') => {
                 let path = self.document.path().to_owned();
                 // A replacement from another program can have a new Unicode signature.
-                let reopened = Self::open(path.clone()).or_else(|error| {
-                    if error.kind() == io::ErrorKind::Unsupported {
-                        Self::open_as(path, Some(self.document.encoding))
-                    } else {
-                        Err(error)
-                    }
-                });
-                match reopened {
+                match Self::open(path) {
                     Ok(editor) => *self = editor,
                     Err(error) => self.status = i18n::format("Reload failed: {0}", &[&error]),
                 }
@@ -843,14 +833,14 @@ impl Editor {
             Constraint::Length(u16::try_from(location.width()).unwrap_or(24)),
         ])
         .areas(title);
+        let label = format!(" {}{marker}  ", i18n::tr("Editor"));
+        let encoding = self.document.encoding.name();
+        let path = display_path(self.document.path());
+        let available =
+            usize::from(filename.width).saturating_sub(label.width() + encoding.width() + 2);
+        let path = crate::panels::tail(&path, available);
         frame.render_widget(
-            Paragraph::new(format!(
-                " {}{marker}  {}  {}",
-                i18n::tr("Editor"),
-                display_path(self.document.path()),
-                self.document.encoding.name()
-            ))
-            .style(SELECT),
+            Paragraph::new(format!("{label}{path}  {encoding}")).style(SELECT),
             filename,
         );
         frame.render_widget(Paragraph::new(location).style(SELECT), position);

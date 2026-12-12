@@ -19,10 +19,11 @@ pub(crate) enum Encoding {
     Cp866,
     Utf16LeRaw,
     Utf16BeRaw,
+    Windows1252,
 }
 
 impl Encoding {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Utf8,
         Self::Utf8Bom,
         Self::Utf16Le,
@@ -31,6 +32,7 @@ impl Encoding {
         Self::Cp866,
         Self::Utf16LeRaw,
         Self::Utf16BeRaw,
+        Self::Windows1252,
     ];
 
     pub(crate) fn name(self) -> &'static str {
@@ -43,6 +45,7 @@ impl Encoding {
             Self::Utf16BeRaw => "UTF-16BE",
             Self::Windows1251 => "Windows-1251",
             Self::Cp866 => "CP866",
+            Self::Windows1252 => "Windows-1252",
         }
     }
 
@@ -51,6 +54,52 @@ impl Encoding {
             .into_iter()
             .find(|e| bytes.starts_with(e.bom()))
             .unwrap_or(Self::Utf8)
+    }
+
+    // Only the editor has the full file. F3 still probes a small window and
+    // can switch to hex, so keep its signature detection independent.
+    pub(crate) fn guess_without_bom(bytes: &[u8]) -> Self {
+        // A lone high byte could be a truncated Unicode signature.
+        if bytes.len() < 2 {
+            return Self::Utf8;
+        }
+        let sample = &bytes[..bytes.len().min(64 * 1024)];
+        if bytes.len().is_multiple_of(2) && sample.iter().any(|b| matches!(b, 0 | 4)) {
+            // ASCII and Cyrillic have high bytes 00 and 04 in UTF-16. Require
+            // evidence on one side of the pairs, not just a stray NUL.
+            let mut high = [0usize; 2];
+            for pair in sample.chunks_exact(2) {
+                for i in 0..2 {
+                    if matches!(pair[i], 0 | 4) && !matches!(pair[1 - i], 0 | 4) {
+                        high[i] += 1;
+                    }
+                }
+            }
+            let required = (sample.len() / 2).div_ceil(3).max(2);
+            if high[1] >= required && high[1] > high[0] * 2 {
+                return Self::Utf16LeRaw;
+            }
+            if high[0] >= required && high[0] > high[1] * 2 {
+                return Self::Utf16BeRaw;
+            }
+        }
+        let Err(error) = std::str::from_utf8(bytes) else {
+            return Self::Utf8;
+        };
+        // Skip an arbitrarily long ASCII preamble without missing the first
+        // non-UTF-8 line. The chosen decoder must still accept the entire file.
+        let start = error.valid_up_to().saturating_sub(1024);
+        let end = bytes.len().min(start + 64 * 1024);
+        let mut detector = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Deny);
+        detector.feed(&bytes[start..end], end == bytes.len());
+        let candidate = detector.guess(None, chardetng::Utf8Detection::Deny);
+        if candidate == encoding_rs::IBM866 {
+            Self::Cp866
+        } else if candidate == encoding_rs::WINDOWS_1251 {
+            Self::Windows1251
+        } else {
+            Self::Windows1252
+        }
     }
 
     pub(crate) fn bom(self) -> &'static [u8] {
@@ -84,6 +133,7 @@ impl Encoding {
             Self::Utf16Be | Self::Utf16BeRaw => encoding_rs::UTF_16BE,
             Self::Windows1251 => encoding_rs::WINDOWS_1251,
             Self::Cp866 => encoding_rs::IBM866,
+            Self::Windows1252 => encoding_rs::WINDOWS_1252,
         }
     }
 
@@ -176,7 +226,7 @@ impl Picker {
         false
     }
     pub(crate) fn draw(&mut self, frame: &mut Frame, title: &'static str) {
-        self.area = dialog_ui::surface(frame, i18n::tr(title), 46, 12, dialog_ui::NORMAL);
+        self.area = dialog_ui::surface(frame, i18n::tr(title), 46, 13, dialog_ui::NORMAL);
         self.first = (self.index + 1).saturating_sub(usize::from(self.area.height));
         for (row, enc) in Encoding::ALL
             .iter()

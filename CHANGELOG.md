@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.35.1 · 2026-12-12
+
+- **F4** opens text directly and shows the detected encoding in the title bar. This fixes a loop that could leave the encoding menu on screen.
+- **Shift+F8** changes the source encoding inside the editor before you edit. If decoding fails, the editor keeps your text visible and explains the error.
+- **F2** preserves the current encoding and line endings. **Shift+F2 → F8** chooses the output encoding. Windows-1252 is now available in both F3 and F4.
+
 ## v0.35.0 · 2026-12-12
 
 - Save temporary search panels with **F2** or **Alt+Shift+F2** and reopen them with **F11 → Working sets**. The display order, cursor and marks survive restarts.

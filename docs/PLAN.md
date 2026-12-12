@@ -1,6 +1,6 @@
 # Farma roadmap
 
-**39 of 42 items shipped** as of [Farma v0.35.0][farma]. One item is partial and two are planned. The IDs stay fixed across releases. Last reviewed on 2026-12-12.
+**39 of 42 items shipped** as of [Farma v0.35.1][farma]. One item is partial and two are planned. The IDs stay fixed across releases. Last reviewed on 2026-12-12.
 
 | Track | Shipped | Partial | Planned | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -34,8 +34,8 @@ The release column records when the first complete workflow shipped. The descrip
 | 10 | Shipped | v0.7.0 | F11 plugin menu and discovery | Inspect installed preview providers, editor services, supported formats, paths and startup failures. F5 reloads the registry. Item 30 adds external panel navigation. [Test](../tests/pty_compare_plugins.py) |
 | 11 | Shipped | v0.9.0 | Open a local file with Enter | Launches the default desktop application with a single absolute path and reports launcher failures. Directories and supported archives open in the panel. [Test](../tests/pty_panel_open.py) |
 | 12 | Shipped | v0.9.0 | Confirm deletion with Delete | F8, Delete and Backspace share the confirmation for the marked local entries or ZIP members, falling back to the cursor. Since v0.26.1, Backspace and Delete erase to the left when editing a command. [Test](../tests/pty_panel_open.py) |
-| 13 | Shipped | v0.10.0 | Select the F3 text encoding | Shift+F8 chooses UTF-8, UTF-16 LE/BE, Windows-1251 or CP866. Searches use the selected encoding. Text and hex share original byte positions. [Test](../tests/pty_encoding.py) |
-| 14 | Shipped | v0.10.0 | Convert and save from F4 | Shift+F2 opens Save As. F8 selects the output encoding. Convert the current file or write a new copy, preserving line endings and rejecting lossy conversions. [Test](../tests/pty_encoding.py) |
+| 13 | Shipped | v0.10.0 | Select the F3 text encoding | Shift+F8 chooses UTF-8, UTF-16 LE/BE, Windows-1251, Windows-1252 or CP866. Searches use the selected encoding. Text and hex share original byte positions. [Test](../tests/pty_encoding.py) |
+| 14 | Shipped | v0.10.0 | Convert and save from F4 | F4 [detects the encoding](../src/encoding.rs) on open. Shift+F8 reopens clean text. F2 preserves the encoding. Shift+F2 → F8 converts in place or to a copy and rejects lossy conversions. [Test](../tests/pty_encoding.py) |
 | 15 | Shipped | v0.11.0 | Create ZIP, TGZ or RAR archives | Shift+F1 packs marked files and directory trees, or the cursor item, into the opposite local folder. F6 selects the writer. ZIP and TGZ are built in. RAR uses the installed `rar` command. Esc cancels the job and existing destinations are preserved. [Test](../tests/pty_pack.py) [Writers](plugins.md#archive-creation) |
 | 16 | Shipped | v0.12.0 | Browse and extract popular archive formats | Enter opens 7z, single-volume RAR4/5, TAR.XZ and TAR.BZ2 in a read-only panel. F3 reads a member and F5 extracts selections with the existing collision prompts and cancellation. The worker reports encryption and unsupported variants. [Test](../tests/pty_archive_formats.py) [Formats](../README.md#create-an-archive) |
 | 17 | Shipped | v0.13.0 | Preview Git repositories, browse branches and search commits | Ctrl+Q previews a selected repository. Ctrl+G focuses its read-only history. B selects a branch, / searches by commit message or hash, and Enter opens commit details. History pages stay on the selected tip while browsing. [Test](../tests/pty_git.py) [Backend](benchmark-gates.md#git-preview-backend) |
@@ -90,7 +90,7 @@ Far exposes separate entry points for plugin metadata, panel listings, file tran
 
 ## Far Manager plugin inventory
 
-The original inventory compared Farma v0.26.0 with Far Group revision `70bbc268`. The coverage column reflects Farma v0.35.0. The first 16 rows follow the pinned nightly build. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
+The original inventory compared Farma v0.26.0 with Far Group revision `70bbc268`. The coverage column reflects Farma v0.35.1. The first 16 rows follow the pinned nightly build. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
 
 **Partial** means Farma covers part of the Far workflow. **Planned** points to a numbered proposal for the main workflow. **Open** means no numbered item covers it yet. **Deferred** identifies a possible later addition. These comparisons do not add tasks to the 42-item count.
 
@@ -174,7 +174,7 @@ The [Git tests](../tests/pty_git.py) cover search by hash and message, detached 
 [tree]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins
 [newarc]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc
 [newarcex]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc.ex
-[farma]: https://github.com/mpakus/farma/tree/v0.35.0
+[farma]: https://github.com/mpakus/farma/tree/v0.35.1
 [netbox-project]: https://github.com/michaellukashov/Far-NetBox
 [docker]: https://docs.docker.com/reference/cli/docker/context/
 [dockerlogs]: https://docs.docker.com/reference/cli/docker/container/logs/
