@@ -2,7 +2,7 @@
 
 Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-**New in v0.34.0** · Choose **F11 → SFTP** to browse a remote folder and view files with **F3**. Use SSH keys or save a password in the [encrypted Farma Safe](#sftp-and-farma-safe).
+**New in v0.35.0** · Save a temporary panel with **F2**. Reopen it from **F11 → Working sets** with the same cursor, order and marks. [Save a working set](#saved-working-sets)
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.34.0
+## Download prebuilt binaries · v0.35.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.34.0/farma-0.34.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.34.0/farma-0.34.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.34.0/farma-0.34.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.34.0/farma-0.34.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.34.0/farma-0.34.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.34.0/farma-0.34.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.34.0/farma-0.34.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.34.0/farma-0.34.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.35.0/farma-0.35.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.35.0/farma-0.35.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.35.0/farma-0.35.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.35.0/farma-0.35.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.35.0/farma-0.35.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.35.0/farma-0.35.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.35.0/farma-0.35.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.35.0/farma-0.35.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.34.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.34.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.35.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.35.0) · [Changelog](CHANGELOG.md)
 
 ## Feature guide
 
@@ -226,6 +226,16 @@ Archive search examines one archive level and uses the same format readers as ar
 **Working in the temporary panel.** Use **Tab** to switch to the opposite panel and choose a destination. Back in the results, **F3** views the cursor file, **F4** edits a local file and **F5** copies the marks or the cursor item. **Enter** reveals the selected entry in its original folder or archive. **Esc** closes the temporary panel and restores the original listing. The list is a snapshot taken when you press **F6**. [Terminal tests](tests/pty_temp_panel.py)
 
 ![Temporary panel with stations/north.csv and a CSV inside winter.zip marked for copying to the Delivery panel](docs/screenshots/search-results-panel.png)
+
+### Saved working sets
+
+1. Search with **Alt+F7**, then press **F6** in the results to open a temporary panel.
+2. Mark entries with **Insert** or **Space**. Press **F2** or **Alt+Shift+F2**, type a name and press **Enter**. Farma saves every row, including the unmarked ones.
+3. After a restart, choose **F11 → Working sets**, highlight the name and press **Enter**. The set opens on the active side. **Esc** restores the panel underneath.
+
+Farma flags missing files, replacements and changed archives when the set opens. If an unavailable entry is marked, unmark it before copying the group with **F5**. **Shift+F5** copies just the cursor item. Other entries remain usable.
+
+Press **F2** again to update the saved marks or cursor. Confirm replacement, or use **Ctrl+U** to clear the name and save another set. **Delete** in the working sets list asks before forgetting a set. All source files stay in place. [Storage and limits](docs/plugins.md#saved-working-sets)
 
 ### Panel macros
 
@@ -581,7 +591,7 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature and plugin roadmap](docs/PLAN.md) | 38 of 42 items shipped through v0.34.0. [Remaining work](docs/PLAN.md#remaining-work) covers preview diagnostics and P10–P12. |
+| [Feature and plugin roadmap](docs/PLAN.md) | 39 of 42 items shipped through v0.35.0. [Remaining work](docs/PLAN.md#remaining-work) covers preview diagnostics and P11–P12. |
 | [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | Shipped panel and preview protocols, editor integrations, archive formats and proposed API extensions |

@@ -1,6 +1,7 @@
 //! A temporary panel maps provider rows back to the exact search hits. Paths never round-trip
 //! through a display label or an external provider.
-use std::collections::BTreeSet;
+pub(crate) mod working_sets;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::sync::{Arc, atomic::AtomicBool};
 
@@ -93,6 +94,7 @@ fn navigate(key: KeyEvent, cursor: &mut usize, last: usize, page: usize) -> bool
     true
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Snapshot {
     root: Location,
     hits: Vec<SearchHit>,
@@ -127,6 +129,8 @@ impl Snapshot {
             .unwrap_or_default();
         Ok(Panel {
             snapshot: self,
+            saved: None,
+            stale: BTreeMap::new(),
             order,
             cursor,
             first: 0,
@@ -137,6 +141,8 @@ impl Snapshot {
 
 pub(crate) struct Panel {
     snapshot: Snapshot,
+    saved: Option<String>,
+    stale: BTreeMap<usize, &'static str>,
     order: Vec<usize>,
     cursor: usize,
     first: usize,
@@ -163,12 +169,14 @@ impl Panel {
     }
 
     pub(crate) fn draw(&mut self, frame: &mut Frame, area: Rect, active: bool) {
+        let title = self.saved.as_ref().map_or_else(
+            || tr("Temporary panel").to_owned(),
+            |name| i18n::format("Working set · {0}", &[name]),
+        );
         let border = Block::bordered()
             .border_type(BorderType::Double)
             .style(PANEL)
-            .title(
-                Line::styled(tr("Temporary panel"), if active { SELECT } else { PANEL }).centered(),
-            );
+            .title(Line::styled(title, if active { SELECT } else { PANEL }).centered());
         let inner = border.inner(area);
         frame.render_widget(border, area);
         let [rows, status] =
@@ -197,8 +205,15 @@ impl Panel {
                 FILE
             };
             let name = result_name(&self.snapshot.root, hit);
-            let name = tail(&name, usize::from(rows.width.saturating_sub(2)));
-            let text = format!("{} {name}", if marked { '*' } else { ' ' });
+            let flag = self
+                .stale
+                .get(&id)
+                .map_or_else(String::new, |reason| format!("[{}] ", tr(reason)));
+            let name = tail(
+                &name,
+                usize::from(rows.width.saturating_sub(2)).saturating_sub(flag.width()),
+            );
+            let text = format!("{} {flag}{name}", if marked { '*' } else { ' ' });
             let row = Rect::new(
                 rows.x,
                 rows.y + u16::try_from(line).unwrap_or_default(),
@@ -350,8 +365,10 @@ impl App {
         self.tree = None;
         self.quick_view.set_mode(ViewMode::Hidden);
         self.active = side;
+        if panel.saved.is_none() {
+            self.find = None;
+        }
         self.temp_panels[side] = Some(panel);
-        self.find = None;
         self.console.visible = false;
         self.status.clear();
     }
@@ -390,6 +407,15 @@ impl App {
             tr("Choose a local destination folder.").clone_into(&mut self.status);
             return true;
         }
+        let far_save = key.code == F(2) && key.modifiers == KeyModifiers::ALT | KeyModifiers::SHIFT;
+        if far_save
+            || (self.temp_panels[self.active].is_some()
+                && key.code == F(2)
+                && key.modifiers.is_empty())
+        {
+            self.prompt_working_set();
+            return true;
+        }
         let Some(panel) = &mut self.temp_panels[self.active] else {
             return false;
         };
@@ -404,6 +430,9 @@ impl App {
                 self.status.clear();
             }
             (F(9 | 11), KeyModifiers::NONE) => return false,
+            _ if panel.stale_target(key) => {
+                self.status = tr("Unavailable result. Unmark it or choose another file.").into();
+            }
             (_, _) => {
                 if let Some(action) = panel.key(key) {
                     self.status.clear();

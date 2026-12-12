@@ -190,6 +190,7 @@ impl App {
                         self.start_comparison(crate::panels::compare::Mode::Recursive);
                     }
                     crate::batch::ID => self.batch_rename(),
+                    crate::working_sets::ID => self.show_sets(),
                     _ => {}
                 }
             }

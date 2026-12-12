@@ -73,6 +73,7 @@ const DOCUMENTS: usize = SCREENS + 1;
 const ASSOCIATIONS: usize = DOCUMENTS + 1;
 const COMPLETIONS: usize = ASSOCIATIONS + 1;
 const ACTIONS: usize = COMPLETIONS + 1;
+const SETS: usize = ACTIONS + 1;
 
 fn initial_matches(label: &str, ch: char) -> bool {
     label
@@ -223,7 +224,13 @@ impl KeyBar {
         let mut bar = Self::new(Context::Panels, map);
         for index in 1..10_u8 {
             let event = KeyEvent::from(KeyCode::F(index + 1));
-            if !map.resolve(Context::Panels, event).is_some_and(|k| {
+            if map.resolve(Context::Panels, event).is_some_and(|k| {
+                k.code == KeyCode::F(2)
+                    && (k.modifiers.is_empty()
+                        || k.modifiers == KeyModifiers::ALT | KeyModifiers::SHIFT)
+            }) {
+                tr("Save").clone_into(&mut bar.0[usize::from(index)]);
+            } else if !map.resolve(Context::Panels, event).is_some_and(|k| {
                 matches!(k.code, KeyCode::F(3..=5 | 9..=11)) || k.code == KeyCode::Esc
             }) {
                 bar.0[usize::from(index)].clear();
@@ -267,6 +274,7 @@ pub(crate) enum Command {
     Swap,
     User(usize),
     EditorAction(crate::editor_plugins::actions::Action),
+    Sets(crate::working_sets::Action),
     Macro(String),
     Recall(usize),
     Complete(usize, String),
@@ -461,10 +469,18 @@ impl Menu {
         }
     }
 
+    pub(crate) fn working_sets(items: Vec<(String, String, Command)>) -> Self {
+        Self {
+            group: SETS,
+            row: 0,
+            items,
+        }
+    }
+
     pub(crate) fn is_modal_list(&self) -> bool {
         matches!(
             self.group,
-            SCREENS | DOCUMENTS | ASSOCIATIONS | COMPLETIONS | ACTIONS
+            SCREENS | DOCUMENTS | ASSOCIATIONS | COMPLETIONS | ACTIONS | SETS
         )
     }
 
@@ -561,6 +577,7 @@ impl Menu {
     }
     fn title(&self) -> &'static str {
         tr(match self.group {
+            SETS => "Working sets",
             ACTIONS => "Editor actions",
             COMPLETIONS => "Command completions",
             SCREENS => "Open screens",

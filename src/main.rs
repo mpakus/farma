@@ -42,6 +42,7 @@ mod settings;
 mod sftp;
 mod syntax;
 mod temp_panel;
+use temp_panel::working_sets;
 mod trash;
 mod tree;
 mod updates;
@@ -170,6 +171,7 @@ impl Operation {
 }
 
 enum NamedAction {
+    WorkingSet,
     Macro(Vec<String>),
     Link(links::Plan),
     EditFile(PathBuf),
@@ -231,6 +233,7 @@ enum Dialog {
 }
 
 enum Opened {
+    Sets(working_sets::Reply),
     Batch(copy::batch::Batch),
     ProviderDirectory(Vec<provider_browser::Level>, Vec<plugins::PanelItem>),
     ProviderView(ViewerFile),
@@ -1170,6 +1173,12 @@ impl App {
     fn menu_key(&mut self, key: KeyEvent) -> bool {
         let menu = self.menu.as_mut().expect("open menu");
         let group = menu.group;
+        if key.code == KeyCode::Delete
+            && let Some(classic::Command::Sets(working_sets::Action::Open(item))) = menu.command()
+        {
+            self.confirm_set(working_sets::Action::Forget(item));
+            return true;
+        }
         match key.code {
             KeyCode::Esc | KeyCode::F(9 | 10) => self.menu = None,
             KeyCode::Left | KeyCode::Right if group < classic::USER => {
@@ -1304,6 +1313,7 @@ impl App {
                     editor.run_action(action);
                 }
             }
+            Some(Command::Sets(action)) => self.set_action(action),
             Some(Command::Macro(name)) => self.play_macro(&name),
             Some(Command::User(index)) => self.run_user_command(index),
             None => {}
@@ -1740,7 +1750,8 @@ impl App {
 
     fn finish_open(&mut self, opened: io::Result<Opened>) {
         let opening = self.opening.take();
-        if opening.is_some_and(|opening| opening.cancel.load(Relaxed)) {
+        let committed = matches!(&opened, Ok(Opened::Sets(reply)) if reply.committed());
+        if !committed && opening.is_some_and(|opening| opening.cancel.load(Relaxed)) {
             self.status = i18n::tr("Open cancelled.").into();
             return;
         }
@@ -1754,6 +1765,7 @@ impl App {
                     browser.enter(levels, entries);
                 }
             }
+            Ok(Opened::Sets(reply)) => self.finish_sets(reply),
             Ok(Opened::SafeChanged) => self.status = i18n::tr("Safe updated.").into(),
             Ok(Opened::ProviderView(file)) => {
                 if let Some(browser) = &mut self.provider_browser {
@@ -2290,6 +2302,7 @@ impl App {
 
     fn apply_name(&mut self, action: NamedAction, input: String) {
         match action {
+            NamedAction::WorkingSet => self.save_set(&input, None),
             NamedAction::Macro(steps) => self.save_macro(input, steps),
             NamedAction::Link(plan) => self.start_job(Operation::Links, plan.start(&input)),
             NamedAction::EditFile(directory) => {

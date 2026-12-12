@@ -19,7 +19,7 @@ use std::thread;
 use walkdir::WalkDir;
 
 const QUEUE_SIZE: usize = 128;
-const RESULT_LIMIT: usize = 10_000;
+pub(crate) const RESULT_LIMIT: usize = 10_000;
 
 // Independent search-dialog controls; several options can be combined.
 #[allow(clippy::struct_excessive_bools)]
@@ -46,29 +46,43 @@ impl Default for SearchOptions {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct SearchHit {
     pub(crate) location: Location,
     pub(crate) directory: bool,
     pub(crate) archive_stamp: Option<Stamp>,
     local_id: Option<(u64, u64)>,
+    // Filesystems can reuse an inode between sessions.
+    born: Option<std::time::Duration>,
+}
+
+fn birth(metadata: &std::fs::Metadata) -> Option<std::time::Duration> {
+    metadata
+        .created()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
 }
 
 impl SearchHit {
     pub(crate) fn local(path: &Path, directory: bool) -> Self {
+        let metadata = std::fs::symlink_metadata(path).ok();
         Self {
             location: Location::new(path, None),
             directory,
             archive_stamp: None,
-            local_id: std::fs::symlink_metadata(path)
-                .ok()
-                .map(|m| (m.dev(), m.ino())),
+            local_id: metadata.as_ref().map(|m| (m.dev(), m.ino())),
+            born: metadata.as_ref().and_then(birth),
         }
     }
 
     pub(crate) fn follow_save(&mut self, path: &Path, before: (u64, u64), after: (u64, u64)) {
         if self.local_id == Some(before) && self.location.parts() == (path, None) {
             self.local_id = Some(after);
+            self.born = std::fs::symlink_metadata(path)
+                .ok()
+                .as_ref()
+                .and_then(birth);
         }
     }
 
@@ -88,7 +102,14 @@ impl SearchHit {
                     e
                 }
             })?;
-            if self.local_id != Some((metadata.dev(), metadata.ino())) {
+            if self.local_id != Some((metadata.dev(), metadata.ino()))
+                || (self.born.is_some() && self.born != birth(&metadata))
+                || !(if self.directory {
+                    metadata.is_dir()
+                } else {
+                    metadata.is_file()
+                })
+            {
                 return Err(io::Error::other(crate::i18n::format(
                     "Search result changed: {0}",
                     &[&crate::panels::display_path(path)],
@@ -246,6 +267,7 @@ impl Scan<'_> {
                 directory,
                 archive_stamp: Some(stamp),
                 local_id: None,
+                born: None,
             });
         }
         Ok(())

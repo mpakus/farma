@@ -119,6 +119,7 @@ impl Registry {
                 i18n::tr("Recursive comparison"),
             ),
             (crate::batch::ID, i18n::tr("Batch rename")),
+            (crate::working_sets::ID, i18n::tr("Working sets")),
         ] {
             if !registry
                 .entries
@@ -383,7 +384,7 @@ fn package_dirs(root: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(packages)
 }
 
-fn clean_line(text: &str, limit: usize) -> bool {
+pub(crate) fn clean_line(text: &str, limit: usize) -> bool {
     text.chars().count() <= limit && !text.chars().any(|c| c.is_control() || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
 }
 
@@ -427,7 +428,8 @@ fn load_package(dir: &Path) -> io::Result<(PluginInfo, Option<Provider>)> {
     }
     let path = dir.join("plugin.toml");
     let manifest = read_manifest(&path)?;
-    if manifest.id == crate::sftp::ID
+    if manifest.id == crate::working_sets::ID
+        || manifest.id == crate::sftp::ID
         || manifest.id.is_empty()
         || manifest.id.len() > 128
         || !manifest

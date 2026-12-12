@@ -459,7 +459,10 @@ impl crate::Dialog {
             Self::Mask { input, .. }
             | Self::CommandParameter { input, .. }
             | Self::Name {
-                action: crate::NamedAction::CopyCursor(_) | crate::NamedAction::Link(_),
+                action:
+                    crate::NamedAction::WorkingSet
+                    | crate::NamedAction::CopyCursor(_)
+                    | crate::NamedAction::Link(_),
                 input,
             } if key.code == KeyCode::Char('u') && key.modifiers == KeyModifiers::CONTROL => {
                 input.clear();
@@ -605,6 +608,7 @@ impl crate::NamedAction {
     fn title(&self) -> &'static str {
         use crate::NamedAction;
         match self {
+            NamedAction::WorkingSet => i18n::tr("Save working set"),
             NamedAction::Macro(_) => i18n::tr("Save macro"),
             NamedAction::Link(_) => i18n::tr("Create links"),
             NamedAction::EditFile(_) => i18n::tr("Open or create file"),

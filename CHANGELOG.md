@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.35.0 · 2026-12-12
+
+- Save temporary search panels with **F2** or **Alt+Shift+F2** and reopen them with **F11 → Working sets**. The display order, cursor and marks survive restarts.
+- Missing files, replacements and changed archives are flagged individually. Other results remain available. Replacing or forgetting a saved set requires confirmation and checks for changes in other sessions.
+
 ## v0.34.0 · 2026-12-12
 
 - **F11 → SFTP** browses named OpenSSH profiles and opens remote files with F3. One read-only connection stays open across folder changes. Unknown or changed host keys are refused.

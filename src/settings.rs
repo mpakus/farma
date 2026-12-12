@@ -59,6 +59,7 @@ const PANELS: &[Action] = &[
     ),
     ("complete_command", "Complete command line", &["Ctrl+Space"]),
     ("user_menu", "User menu", &["F2"]),
+    ("save_working_set", "Save working set", &["Alt+Shift+F2"]),
     ("record_macro", "Record macro", &["Ctrl+."]),
     ("menu", "Menu bar", &["F9"]),
     ("console", "Show or hide panels", &["Ctrl+O"]),

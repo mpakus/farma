@@ -41,6 +41,7 @@ quick_view = false
 # filter = "Ctrl+Alt+F"
 # compare = "Ctrl+Alt+D"
 # plugins = "F11"
+# save_working_set = "Alt+Shift+F2"
 
 # record_macro = "Ctrl+."
 

@@ -1,6 +1,6 @@
 # Plugin API and format support
 
-Farma 0.34.0 discovers file-panel and Quick View providers by manifest. External editor actions, highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
+Farma 0.35.0 discovers file-panel and Quick View providers by manifest. External editor actions, highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
 
 ## Editor plugins in Farma
 
@@ -213,6 +213,16 @@ Open `docs/agent-runs` to try the bundled sample. [Sample manifest](agent-runs/e
 The release includes `org.farma.search-results`. From the Alt+F7 results, **Panel** exports a snapshot. The host sends the provider pages of `panel.list` requests with an additional `sources` array containing the search results' opaque IDs, display labels and directory flags. The provider returns all IDs on each page exactly once, in display order. Farma retains the original Unix paths and archive versions for subsequent reads, copies and navigation. In a source build without an installed search provider, the host keeps the same search order.
 
 The bundled shell launcher uses `FARMA_PANEL_HOST` to run the Rust implementation in the installed Farma executable. It requires only `/bin/sh`. To install it separately, copy the `search-results` example directory under your user plugin root, preserve execute permission on `panel.sh` and press **F5** in F11. [Provider package](../examples/plugins/search-results/) · [Rust protocol](../src/panel_provider.rs) · [Provider browser](../src/provider_browser.rs)
+
+### Saved working sets
+
+The built-in **F11 → Working sets** command (`org.farma.working-sets`) reopens a saved temporary panel on the active side. In the temporary panel, **F2** or **Alt+Shift+F2** saves its current contents. The latter binding is configurable as `save_working_set` in `[panels]`. The F2 alternative follows the panel user-menu binding. [Keyboard walkthrough](../README.md#saved-working-sets)
+
+Farma writes `working-sets.json` beside `state.json` with owner-only permissions. It contains names, Unix path bytes, source identities, directory flags, cursor and marks in display order. It contains no file contents. These paths are readable to the profile owner. A set can hold up to 10,000 results. The combined file is limited to 32 MiB. The host restores it without running the original search or provider.
+
+Opening a set checks local device and inode, file type and creation time where available. Archive members retain their relative paths and the container’s identity, size and timestamps. A missing or changed result stays visible with a flag. Unmark unavailable entries to copy the remaining marks. If you edit a file with F4, save the working set again after saving the file so the stored identity follows the editor’s atomic replacement.
+
+Saving under an existing name and forgetting a set both require confirmation. **Cancel** is selected first. A profile lock and an atomic write protect concurrent saves. If another session changes a set after you open the list or a confirmation, reopen the list before retrying. Forgetting a set removes only its saved record. [Implementation](../src/temp_panel/working_sets.rs) · [Restart and concurrency tests](../tests/pty_working_sets.py)
 
 The following sections describe a proposed extension to the shipped editor and preview protocols.
 

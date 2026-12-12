@@ -54,7 +54,7 @@ impl PluginMenu {
     }
 
     pub(crate) fn draw(&mut self, frame: &mut Frame, plugins: &[PluginInfo]) {
-        let rows = u16::try_from(plugins.len().clamp(1, 9)).expect("at most nine rows");
+        let rows = u16::try_from(plugins.len().clamp(1, 10)).expect("at most ten rows");
         let inner =
             dialog_ui::surface(frame, i18n::tr("Plugins"), 84, rows + 12, dialog_ui::NORMAL);
         let full_hints = crate::classic::action_hints(
