@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.32.0 · 2026-12-11
+
+- F11 → Batch rename previews changes to marked local files and folders or the cursor item. Use F4 for lowercase, uppercase, literal replacement or a two-name swap. F6 selects the full name, stem or extension. Press F2 to check for conflicts and apply, or Esc to cancel the preview.
+
 ## v0.31.0 · 2026-12-11
 
 - F11 → Recursive comparison compares two local folder trees by contents. Browse left-only, right-only and changed paths, then use the left or right arrow to reveal a result in that panel. Esc cancels the scan or closes the list. The comparison preserves existing marks and checks the source identities before revealing a result.

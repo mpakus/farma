@@ -148,6 +148,8 @@ def verify_install(args):
                 suites.append("pty_processes.py")
             if major_minor >= (0, 31):
                 suites.append("pty_recursive.py")
+            if major_minor >= (0, 32):
+                suites.append("pty_batch.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:

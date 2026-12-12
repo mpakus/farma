@@ -20,7 +20,7 @@ mod file_ops;
 mod search_copy;
 pub(crate) use search_copy::{LocalSources, TransferSources};
 
-pub(crate) use file_ops::{RemovalTarget, mkdir, start_delete, start_move};
+pub(crate) use file_ops::{RemovalTarget, batch, mkdir, start_delete, start_move};
 
 const CHUNK_SIZE: usize = 128 * 1024;
 

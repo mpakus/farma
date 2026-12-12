@@ -364,6 +364,7 @@ impl App {
             && self.dialog.is_none()
             && self.help.is_none()
             && self.plugins.is_none()
+            && self.batch.is_none()
             && self.folder_menu.is_none()
             && self.opening.is_none()
             && self.source_picker.is_none()

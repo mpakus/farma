@@ -1,6 +1,6 @@
 # Plugin API and format support
 
-Farma 0.31.0 discovers file-panel and Quick View providers by manifest. Editor highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
+Farma 0.32.0 discovers file-panel and Quick View providers by manifest. Editor highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
 
 ## Editor plugins in Farma
 
@@ -109,6 +109,16 @@ Each pod row carries its UID. F3 shows condition types, statuses and reasons. Th
 Kubernetes panel requests have a 12-second deadline within the 30-second operation budget, allowing for credential helper startup and the two identity checks. Its compound IDs allow up to 4,096 characters for qualified context and resource names. [Implementation](../src/kubernetes.rs) · [Terminal and snapshot tests](../tests/pty_kubernetes.py)
 
 To repeat the live check, use a ready test pod whose selected container has restarted once. Its previous logs must contain `farma-p02-previous` and its current logs must contain `farma-p02-current`. Run `python3 tests/pty_kubernetes.py target/debug/farma --live CONTEXT NAMESPACE POD CONTAINER` with a kubeconfig that can read that workload.
+
+### Batch rename
+
+**F11 → Batch rename** opens the built-in `org.farma.batch-rename` command, enabled by default. Farma takes the active local panel’s marked entries, falling back to the current item. The host keeps the directory open and records each source’s identity without following symlinks. Previewing and cancelling with Esc leave the directory untouched. Archive members, search results and non-UTF-8 names are excluded. [Preview keys](../README.md#batch-rename)
+
+F4 selects Unicode lowercase, uppercase, case-sensitive literal replacement of all matches, or a two-entry swap. F6 scopes a conversion to the full name, stem or final extension. A leading dot alone does not introduce an extension. A swap always exchanges complete names. Empty names, `.`, `..` and paths containing `/` are invalid.
+
+On F2 the file worker tests names using exclusive creation of empty markers in a private directory on the same filesystem. Its lookup rules determine whether names collide. Existing targets must belong to entries that will move. Unchanged entries keep their names. Farma rechecks the folder and source identities, stages the moving entries under their old names, then publishes without overwriting targets.
+
+The operation spans multiple filesystem calls. If cancelled or interrupted by an error, the worker tries to restore the old names. If a new occupant prevents restoration, check the reported `.farma-move-…` directory for retained originals. A crash or power loss can also leave staged entries there. [Host worker](../src/file_ops/batch.rs) · [Preview](../src/batch.rs) · [Terminal checks](../tests/pty_batch.py)
 
 ### Recursive comparison
 

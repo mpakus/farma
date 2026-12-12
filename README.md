@@ -2,7 +2,7 @@
 
 Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-**New in v0.31.0** · Choose **F11 → Recursive comparison** to compare local folder trees by contents and reveal a difference in either panel. [How to compare trees](#recursive-comparison)
+**New in v0.32.0** · Choose **F11 → Batch rename** to preview case changes, replace text or swap two names. [How to rename a group](#batch-rename)
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.31.0
+## Download prebuilt binaries · v0.32.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.31.0/farma-0.31.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.31.0/farma-0.31.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.31.0/farma-0.31.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.31.0/farma-0.31.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.31.0/farma-0.31.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.31.0/farma-0.31.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.31.0/farma-0.31.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.31.0/farma-0.31.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.32.0/farma-0.32.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.32.0/farma-0.32.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.32.0/farma-0.32.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.32.0/farma-0.32.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.32.0/farma-0.32.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.32.0/farma-0.32.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.32.0/farma-0.32.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.32.0/farma-0.32.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.31.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.31.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.32.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.32.0) · [Changelog](CHANGELOG.md)
 
 ## Feature guide
 
@@ -85,7 +85,7 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | Ctrl+Alt+R | Restore the previous group selection in this panel. Press again to switch back. |
 | Alt+F7 | Find files, folders and archive members, or return to a background search. Also available under F9 → Commands → Find files. |
 | Ctrl+Alt+D | Compare the visible entries in both panels. Also available under F9 → Commands → Compare folders. |
-| F11 | List plugins, supported formats, installation paths and errors. Enter opens a panel provider. F5 reloads the list. |
+| F11 | List plugins, supported formats, installation paths and errors. Enter runs a built-in command or opens a panel provider. F5 reloads the list. |
 | F8 / Delete / Backspace | With the panels active and the command line empty, confirm moving marked entries (or the cursor item) to Trash, or removing them from a writable ZIP. |
 | Shift+F5 | Copy only the cursor item. Between local panels, edit the proposed filename to make a sibling copy, or enter a destination path. Ctrl+U clears the field. With an archive panel, copy the cursor item through the usual add/extract dialog. |
 | Shift+F8 | Delete only the cursor item, using the same Trash setting as F8. |
@@ -127,6 +127,23 @@ Counts include hidden files and count each regular file entry at its logical len
 Press **Alt+F1** for the left panel or **Alt+F2** for the right. If your desktop intercepts these keys, open **F9 → Left → Mounted volumes** or **F9 → Right → Mounted volumes**. The menu highlights the mount containing that panel’s current folder. Inside an archive, it uses the location of the archive file.
 
 Choose a mount path with **↑ / ↓**, **Home** or **End**, then press **Enter** or click its row. The chosen panel opens the volume root. The other panel keeps its folder, cursor and marks, and keyboard focus stays on the previously active side. **Esc** cancels. Reopen the menu to see newly mounted volumes. If a volume is unmounted while the menu is open, Farma reports it and keeps the current folder.
+
+### Batch rename
+
+Mark files or folders with **Insert**, then choose **F11 → Batch rename**. The preview shows each old name beside its proposed name. With no marks, Farma uses the cursor item.
+
+| Key | In the preview |
+| --- | --- |
+| **F4** | Cycle through lowercase, uppercase, literal replacement and, for two entries, swap names. |
+| **F6** | Choose the full name, the part before the last extension, or the extension alone. |
+| **Tab** | Switch between the find and replacement fields. Leave the replacement empty to remove matching text. |
+| **↑/↓**, **PageUp/PageDown** | Browse the preview. |
+| **F2** | Check the entire batch and apply the changes. |
+| **Esc** | Close the preview without changing anything. |
+
+For example, to change `Trip.JPG` to `Trip.jpg`, leave **F4** on lowercase and press **F6** twice. Review the preview, then press **F2**. A conflict stops the batch before any selected entry moves.
+
+The command works on UTF-8 names in one local folder. It renames folders and links themselves and leaves their contents and targets alone. [Checks and recovery](docs/plugins.md#batch-rename)
 
 ### Recursive comparison
 
@@ -526,9 +543,9 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature plan](docs/PLAN.md) | 29 of 30 numbered items shipped through v0.31.0. Preview diagnostics are partial. |
+| [Feature plan](docs/PLAN.md) | 29 of 30 numbered items shipped through v0.32.0. Preview diagnostics are partial. |
 | [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
-| [Plugin roadmap](docs/PLAN-PLUGINS.md) | Upstream plugin inventory and the Docker, Kubernetes, AI agent, process and comparison panels plus seven proposals, with dependencies and acceptance checks |
+| [Plugin roadmap](docs/PLAN-PLUGINS.md) | Upstream plugin inventory and the Docker, Kubernetes, AI agent, process and comparison panels, batch rename and six proposals, with dependencies and acceptance checks |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | Shipped panel and preview protocols, editor integrations, archive formats and proposed API extensions |
 | [Delivery and performance tests](docs/delivery.md) | Feature scope by milestone, the first implementation slice, platform tests and the comparison that would justify a speed or memory claim |

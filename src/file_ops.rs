@@ -16,6 +16,8 @@ use rustix::io::Errno;
 use super::{Job, Worker, metadata_if_exists, start_job};
 use crate::panels::display_path;
 
+#[path = "file_ops/batch.rs"]
+pub(crate) mod batch;
 #[path = "file_ops/directory_move.rs"]
 mod directory_move;
 
@@ -509,7 +511,7 @@ mod tests {
     use std::os::unix::fs::{PermissionsExt, symlink};
     use std::time::Duration;
 
-    fn finish(job: Job) -> Report {
+    pub(super) fn finish(job: Job) -> Report {
         let Event::Finished(report) = job.events.recv_timeout(Duration::from_secs(5)).unwrap()
         else {
             panic!("expected job to finish");

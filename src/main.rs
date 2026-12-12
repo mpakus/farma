@@ -2,6 +2,7 @@ mod agent_runs;
 mod archive;
 mod associations;
 mod attributes;
+mod batch;
 mod classic;
 mod cli_panel;
 mod command_template;
@@ -84,6 +85,7 @@ const JOB_REFRESH: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Copy)]
 enum Operation {
+    Batch,
     Links,
     Attributes,
     Copy,
@@ -96,6 +98,7 @@ enum Operation {
 impl Operation {
     fn label(self) -> &'static str {
         match self {
+            Self::Batch => i18n::tr("Batch rename"),
             Self::Links => i18n::tr("Create links"),
             Self::Attributes => i18n::tr("File attributes"),
             Self::Copy => i18n::tr("Copy"),
@@ -108,6 +111,7 @@ impl Operation {
 
     fn progress(self) -> &'static str {
         match self {
+            Self::Batch => i18n::tr("Batch rename"),
             Self::Links => i18n::tr("Creating links"),
             Self::Attributes => i18n::tr("Updating attributes"),
             Self::Copy => i18n::tr("Copying"),
@@ -120,7 +124,7 @@ impl Operation {
 
     fn cancelling(self) -> &'static str {
         i18n::tr(match self {
-            Self::Links | Self::Attributes => "Cancelling operation",
+            Self::Batch | Self::Links | Self::Attributes => "Cancelling operation",
             Self::Copy => "Cancelling copy",
             Self::Move => "Cancelling move",
             Self::Trash => "Cancelling trash",
@@ -143,10 +147,10 @@ impl Operation {
             (Self::Delete, true) => "Delete cancelled · {0} deleted · {1} skipped · {2} errors",
             (Self::Links, false) => "Links finished · {0} created · {2} errors",
             (Self::Links, true) => "Links cancelled · {0} created · {2} errors",
-            (Self::Attributes | Self::Archive(_), false) => {
+            (Self::Batch | Self::Attributes | Self::Archive(_), false) => {
                 "{3} finished · {0} changed · {1} skipped · {2} errors"
             }
-            (Self::Attributes | Self::Archive(_), true) => {
+            (Self::Batch | Self::Attributes | Self::Archive(_), true) => {
                 "{3} cancelled · {0} changed · {1} skipped · {2} errors"
             }
         };
@@ -223,6 +227,7 @@ enum Dialog {
 }
 
 enum Opened {
+    Batch(copy::batch::Batch),
     ProviderDirectory(Vec<provider_browser::Level>, Vec<plugins::PanelItem>),
     ProviderView(ViewerFile),
     CommandCompletions(usize, Vec<String>),
@@ -274,6 +279,7 @@ struct App {
     plugins: Option<plugin_menu::PluginMenu>,
     provider_browser: Option<provider_browser::Browser>,
     comparing: Option<CompareJob>,
+    batch: Option<batch::Form>,
     differences: Option<temp_panel::Differences>,
     find: Option<FindSession>,
     temp_panels: [Option<temp_panel::Panel>; 2],
@@ -356,6 +362,9 @@ impl App {
             help.draw(frame);
         }
         let status_height = self.status_height();
+        if let Some(batch) = &mut self.batch {
+            batch.draw(frame);
+        }
         if let Some(differences) = &mut self.differences {
             let [_, body, _, _, _] = panel_layout(frame.area(), status_height);
             differences.draw(frame, body);
@@ -371,6 +380,7 @@ impl App {
 
     fn panels_unobstructed(&self) -> bool {
         self.provider_browser.is_none()
+            && self.batch.is_none()
             && self.differences.is_none()
             && self.source_picker.is_none()
             && self.menu.is_none()
@@ -422,6 +432,7 @@ impl App {
                 } else if matches!(
                     operation,
                     Operation::Links
+                        | Operation::Batch
                         | Operation::Attributes
                         | Operation::Trash
                         | Operation::Delete
@@ -512,6 +523,10 @@ impl App {
     }
 
     fn paste(&mut self, text: &str) {
+        if let Some(batch) = &mut self.batch {
+            batch.paste(text);
+            return;
+        }
         if self.differences.is_some() {
             return;
         }
@@ -650,6 +665,10 @@ impl App {
     }
 
     fn overlay_key(&mut self, key: KeyEvent) -> Option<bool> {
+        if self.batch.is_some() {
+            self.batch_key(key);
+            return Some(true);
+        }
         if self.differences.is_some() {
             if let Some(opening) = &self.opening {
                 if key.code == KeyCode::Esc || control_c(key) {
@@ -1240,6 +1259,9 @@ impl App {
     }
 
     fn mouse(&mut self, event: MouseEvent, screen: Rect) -> bool {
+        if self.batch.is_some() {
+            return true;
+        }
         let MouseEventKind::Down(MouseButton::Left) = event.kind else {
             return true;
         };
@@ -1673,6 +1695,10 @@ impl App {
             return;
         }
         match opened {
+            Ok(Opened::Batch(batch)) => {
+                self.batch = Some(batch::Form::new(batch));
+                self.status.clear();
+            }
             Ok(Opened::ProviderDirectory(levels, entries)) => {
                 if let Some(browser) = &mut self.provider_browser {
                     browser.enter(levels, entries);
@@ -2638,6 +2664,7 @@ async fn run_ui(
         plugins: None,
         provider_browser: None,
         comparing: None,
+        batch: None,
         differences: None,
         panels,
         active: 0,

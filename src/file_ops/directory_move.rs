@@ -182,6 +182,26 @@ pub(super) fn run(
     cleanup.map_err(|error| io::Error::new(error.kind(), crate::i18n::format("destination published at {0}; {1} source entries removed; remaining source retained: {2}", &[&display_path(target), &removed, &error])))
 }
 
+// Never recursively delete a stage that may still contain user data.
+pub(super) fn with_stage<T>(
+    parent: &File,
+    target: PathBuf,
+    work: impl FnOnce(&File) -> io::Result<T>,
+) -> io::Result<T> {
+    let (scratch, staging) = open_stage(&Entry {
+        parent,
+        path: target,
+    })?;
+    let result = work(&staging);
+    if let Err(error) = remove_empty_stage(&scratch, &staging) {
+        return Err(io::Error::other(crate::i18n::format(
+            "Check rename recovery folder {0}: {1}",
+            &[&display_path(&scratch.path), &error],
+        )));
+    }
+    result
+}
+
 fn open_stage<'a>(dst: &Entry<'a>) -> io::Result<(Entry<'a>, File)> {
     let scratch = Entry {
         parent: dst.parent,
