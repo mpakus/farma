@@ -144,7 +144,9 @@ def check_japanese_media(binary, root):
         term.send(b"\x1b[23~")  # F11
         term.wait_for("プラグイン")
         term.send(ESC)
-        term.wait_for("テキストプレビュー")
+        # The preview can remain visible above F11. Wait for Esc to dismiss
+        # the plugin menu before sending the escape sequence for Down.
+        term.wait_for("テキストプレビュー", absent="プラグイン")
         term.send(DOWN)
         term.wait_screen("both Japanese image controls fit the narrow preview", lambda screen:
                          "Alt+=/- ズーム" in screen and "Alt+0 全体表示" in screen)
