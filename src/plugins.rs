@@ -111,6 +111,26 @@ impl Registry {
             i18n::tr("Processes"),
             crate::processes::FLAG,
         );
+        // The host owns both panels and their raw paths. This panel command
+        // runs on the comparison worker without sending paths to a subprocess.
+        let id = crate::panels::compare::recursive::ID;
+        if !registry
+            .entries
+            .iter()
+            .any(|e| e.info.id == id && e.provider.is_some())
+        {
+            registry.push(
+                PluginInfo {
+                    id: id.into(),
+                    name: i18n::tr("Recursive comparison").into(),
+                    role: "panel.list".into(),
+                    formats: String::new(),
+                    source: "Farma".into(),
+                    status: i18n::tr("Ready").into(),
+                },
+                None,
+            );
+        }
         registry.editor(
             "FARMA_HIGHLIGHTER",
             i18n::tr("External highlighter"),

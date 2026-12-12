@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.31.0 · 2026-12-11
+
+- F11 → Recursive comparison compares two local folder trees by contents. Browse left-only, right-only and changed paths, then use the left or right arrow to reveal a result in that panel. Esc cancels the scan or closes the list. The comparison preserves existing marks and checks the source identities before revealing a result.
+
 ## v0.30.0 · 2026-12-11
 
 - F11 → Processes opens the built-in read-only process inspector on macOS and Linux. Type a PID or name to filter, press F3 to inspect the executable, owner, elapsed time, CPU time, resident memory and threads, or press F5 to refresh. Farma checks each process’s start time before showing details.

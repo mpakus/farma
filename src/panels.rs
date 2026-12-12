@@ -325,6 +325,16 @@ impl Panel {
         self.entries = Arc::new(entries);
     }
 
+    pub(crate) fn local_snapshot(&self) -> Self {
+        debug_assert!(self.mount.is_none());
+        let mut panel = Self::at(self.path.clone(), self.listing.clone(), Vec::new());
+        panel.entries = Arc::clone(&self.entries);
+        panel.marks = Arc::clone(&self.marks);
+        panel.previous_marks.clone_from(&self.previous_marks);
+        panel.names_only = self.names_only;
+        panel
+    }
+
     pub(crate) fn reveal(&mut self, file: &Path) -> io::Result<()> {
         let parent = file
             .parent()

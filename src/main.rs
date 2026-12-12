@@ -72,7 +72,7 @@ use archive::Archive;
 use copy::{Decision, Event as CopyEvent, Job, Report};
 use editor::Editor;
 use help::{Help, MenuAction};
-use panels::compare::{CompareJob, Mode};
+use panels::compare::{CompareJob, Comparison, Mode};
 use panels::{Panel, TargetScope, display_path};
 use quick_view::{QuickView, ViewMode};
 use settings::{Context, Keymap, Profile};
@@ -274,6 +274,7 @@ struct App {
     plugins: Option<plugin_menu::PluginMenu>,
     provider_browser: Option<provider_browser::Browser>,
     comparing: Option<CompareJob>,
+    differences: Option<temp_panel::Differences>,
     find: Option<FindSession>,
     temp_panels: [Option<temp_panel::Panel>; 2],
     fast_find: Option<String>,
@@ -355,6 +356,10 @@ impl App {
             help.draw(frame);
         }
         let status_height = self.status_height();
+        if let Some(differences) = &mut self.differences {
+            let [_, body, _, _, _] = panel_layout(frame.area(), status_height);
+            differences.draw(frame, body);
+        }
         if let Some(browser) = &mut self.provider_browser {
             let [_, body, _, _, _] = panel_layout(frame.area(), status_height);
             browser.draw(frame, split_panels(body)[self.active], &self.footers.viewer);
@@ -366,6 +371,7 @@ impl App {
 
     fn panels_unobstructed(&self) -> bool {
         self.provider_browser.is_none()
+            && self.differences.is_none()
             && self.source_picker.is_none()
             && self.menu.is_none()
             && self.dialog.is_none()
@@ -506,6 +512,9 @@ impl App {
     }
 
     fn paste(&mut self, text: &str) {
+        if self.differences.is_some() {
+            return;
+        }
         if let Some(browser) = &mut self.provider_browser {
             browser.paste(text);
             return;
@@ -641,6 +650,16 @@ impl App {
     }
 
     fn overlay_key(&mut self, key: KeyEvent) -> Option<bool> {
+        if self.differences.is_some() {
+            if let Some(opening) = &self.opening {
+                if key.code == KeyCode::Esc || control_c(key) {
+                    opening.cancel.store(true, Relaxed);
+                }
+            } else {
+                self.difference_key(key);
+            }
+            return Some(true);
+        }
         if self.source_picker.is_some() {
             self.source_picker_key(key);
             return Some(true);
@@ -1226,6 +1245,10 @@ impl App {
         };
         self.fast_find = None;
         let point = (event.column, event.row).into();
+        if let Some(differences) = &mut self.differences {
+            differences.click(point);
+            return true;
+        }
         if let Some((_, picker)) = &mut self.source_picker {
             if picker.click(point) {
                 self.source_picker_key(KeyCode::Enter.into());
@@ -2147,6 +2170,13 @@ impl App {
     }
 
     fn start_comparison(&mut self, mode: Mode) {
+        if mode == Mode::Recursive
+            && (self.temp_panels.iter().any(Option::is_some)
+                || self.panels.iter().any(|p| p.local_directory().is_none()))
+        {
+            self.status = i18n::tr("Open a local folder in each panel.").into();
+            return;
+        }
         match CompareJob::start(&self.panels, mode) {
             Ok(comparison) => {
                 self.comparing = Some(comparison);
@@ -2282,10 +2312,17 @@ impl App {
         {
             self.comparing = None;
             self.status = match result {
-                Ok([left, right]) => i18n::format(
+                Ok(Comparison::Marked([left, right])) => i18n::format(
                     "Compare finished · {0} left marked · {1} right marked",
                     &[&left, &right],
                 ),
+                Ok(Comparison::Differences(tree)) if tree.len() == 0 => {
+                    i18n::tr("No differences found.").into()
+                }
+                Ok(Comparison::Differences(tree)) => {
+                    self.differences = Some(temp_panel::Differences::new(tree));
+                    String::new()
+                }
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {
                     i18n::tr("Comparison cancelled").into()
                 }
@@ -2601,6 +2638,7 @@ async fn run_ui(
         plugins: None,
         provider_browser: None,
         comparing: None,
+        differences: None,
         panels,
         active: 0,
         dialog: None,

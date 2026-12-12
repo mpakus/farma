@@ -2,7 +2,7 @@
 
 Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-**New in v0.30.0** · Open **F11 → Processes** to find a process by name or PID and inspect its resource use with **F3**. [Process inspector](#process-inspector)
+**New in v0.31.0** · Choose **F11 → Recursive comparison** to compare local folder trees by contents and reveal a difference in either panel. [How to compare trees](#recursive-comparison)
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.30.0
+## Download prebuilt binaries · v0.31.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.30.0/farma-0.30.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.30.0/farma-0.30.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.30.0/farma-0.30.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.30.0/farma-0.30.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.30.0/farma-0.30.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.30.0/farma-0.30.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.30.0/farma-0.30.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.30.0/farma-0.30.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.31.0/farma-0.31.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.31.0/farma-0.31.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.31.0/farma-0.31.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.31.0/farma-0.31.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.31.0/farma-0.31.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.31.0/farma-0.31.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.31.0/farma-0.31.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.31.0/farma-0.31.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.30.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.30.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.31.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.31.0) · [Changelog](CHANGELOG.md)
 
 ## Feature guide
 
@@ -127,6 +127,14 @@ Counts include hidden files and count each regular file entry at its logical len
 Press **Alt+F1** for the left panel or **Alt+F2** for the right. If your desktop intercepts these keys, open **F9 → Left → Mounted volumes** or **F9 → Right → Mounted volumes**. The menu highlights the mount containing that panel’s current folder. Inside an archive, it uses the location of the archive file.
 
 Choose a mount path with **↑ / ↓**, **Home** or **End**, then press **Enter** or click its row. The chosen panel opens the volume root. The other panel keeps its folder, cursor and marks, and keyboard focus stays on the previously active side. **Esc** cancels. Reopen the menu to see newly mounted volumes. If a volume is unmounted while the menu is open, Farma reports it and keeps the current folder.
+
+### Recursive comparison
+
+Open one local folder in each panel and choose **F11 → Recursive comparison**. The built-in plugin scans both trees, including hidden files, regardless of panel filters or marks. It compares exact relative names and file contents. Symlinks are compared by target without following them.
+
+The temporary list shows **Left only**, **Right only** and **Changed** entries. Use **↑/↓**, **PageUp/PageDown** or **Home/End** to navigate. Press **←** or **→** to open the containing folder and select the entry on that side. **Enter** uses the active panel when possible and otherwise goes to the side containing the entry.
+
+**Esc** cancels the scan or dismisses the list with both panels and their marks intact. To mark differences for copying or compare archive contents, use **Ctrl+Alt+D**. [Comparison rules and limits](docs/plugins.md#recursive-comparison)
 
 ### Compare two folders
 
@@ -498,6 +506,7 @@ python3 tests/pty_settings.py
 python3 tests/pty_search.py
 python3 tests/pty_panel_viewer.py
 python3 tests/pty_compare_plugins.py
+python3 tests/pty_recursive.py target/debug/farma
 python3 tests/pty_classic.py
 python3 tests/pty_foreground.py target/debug/farma
 python3 tests/pty_advanced_documents.py target/debug/farma
@@ -517,9 +526,9 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature plan](docs/PLAN.md) | 29 of 30 numbered items shipped through v0.30.0. Preview diagnostics are partial. |
+| [Feature plan](docs/PLAN.md) | 29 of 30 numbered items shipped through v0.31.0. Preview diagnostics are partial. |
 | [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
-| [Plugin roadmap](docs/PLAN-PLUGINS.md) | Upstream plugin inventory and the Docker, Kubernetes, AI agent and process panels plus eight proposals, with dependencies and acceptance checks |
+| [Plugin roadmap](docs/PLAN-PLUGINS.md) | Upstream plugin inventory and the Docker, Kubernetes, AI agent, process and comparison panels plus seven proposals, with dependencies and acceptance checks |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | Shipped panel and preview protocols, editor integrations, archive formats and proposed API extensions |
 | [Delivery and performance tests](docs/delivery.md) | Feature scope by milestone, the first implementation slice, platform tests and the comparison that would justify a speed or memory claim |

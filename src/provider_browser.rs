@@ -156,6 +156,12 @@ impl App {
 
     pub(crate) fn open_plugin(&mut self, index: usize) {
         let Some(mut provider) = self.quick_view.panel_provider(index) else {
+            if self.quick_view.plugin_list().get(index).is_some_and(|p| {
+                p.id == crate::panels::compare::recursive::ID && p.role == "panel.list"
+            }) {
+                self.plugins = None;
+                self.start_comparison(crate::panels::compare::Mode::Recursive);
+            }
             return;
         };
         self.plugins = None;

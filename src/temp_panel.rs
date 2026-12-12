@@ -2,7 +2,7 @@
 //! through a display label or an external provider.
 use std::collections::BTreeSet;
 use std::io;
-use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, atomic::AtomicBool};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
@@ -13,9 +13,85 @@ use ratatui::widgets::{Block, BorderType, Paragraph};
 use crate::classic::{FILE, FOLDER, MARK, PANEL, SELECT};
 use crate::folders::Location;
 use crate::i18n::{self, tr};
+use crate::panels::compare::recursive::Tree;
 use crate::search_ui::{Action, result_name};
 use crate::search_worker::SearchHit;
 use crate::{App, Opened, ViewMode, panels::tail, plugins, status_line};
+use ratatui::layout::Position;
+use ratatui::widgets::Clear;
+use unicode_width::UnicodeWidthStr;
+
+pub(crate) struct Differences {
+    tree: Arc<Tree>,
+    cursor: usize,
+    first: usize,
+    area: Rect,
+}
+
+impl Differences {
+    pub(crate) fn new(tree: Arc<Tree>) -> Self {
+        Self {
+            tree,
+            cursor: 0,
+            first: 0,
+            area: Rect::default(),
+        }
+    }
+
+    pub(crate) fn draw(&mut self, frame: &mut Frame, area: Rect) {
+        let title = i18n::format("Differences · {0}", &[&self.tree.len()]);
+        let border = Block::bordered()
+            .border_type(BorderType::Double)
+            .style(PANEL)
+            .title(Line::styled(title, SELECT).centered());
+        self.area = border.inner(area);
+        frame.render_widget(Clear, area);
+        frame.render_widget(border, area);
+        let page = usize::from(self.area.height).max(1);
+        self.first = self
+            .first
+            .min(self.cursor)
+            .max((self.cursor + 1).saturating_sub(page));
+        for (index, rect) in (self.first..self.tree.len()).zip(self.area.rows()) {
+            let (kind, path) = self.tree.label(index);
+            let width = usize::from(rect.width).saturating_sub(kind.width() + 3);
+            let label = i18n::format("{0} · {1}", &[&kind, &tail(&path, width)]);
+            let style = if index == self.cursor { SELECT } else { FILE };
+            frame.render_widget(Paragraph::new(label).style(style), rect);
+        }
+        let footer = frame.area().rows().next_back().unwrap_or_default();
+        frame.render_widget(
+            Paragraph::new(tr("← Left  → Right  Enter Reveal  Esc Close")).style(SELECT),
+            footer,
+        );
+    }
+
+    pub(crate) fn click(&mut self, point: Position) {
+        if self.area.contains(point) {
+            let index = self.first + usize::from(point.y - self.area.y);
+            if index < self.tree.len() {
+                self.cursor = index;
+            }
+        }
+    }
+}
+
+fn navigate(key: KeyEvent, cursor: &mut usize, last: usize, page: usize) -> bool {
+    match (key.code, key.modifiers) {
+        (KeyCode::Home, KeyModifiers::NONE) => *cursor = 0,
+        (KeyCode::End, KeyModifiers::NONE) => *cursor = last,
+        (KeyCode::Up, KeyModifiers::NONE) => *cursor = cursor.saturating_sub(1),
+        (KeyCode::Down, KeyModifiers::NONE) => *cursor = (*cursor + 1).min(last),
+        (KeyCode::PageUp, KeyModifiers::NONE) => {
+            *cursor = cursor.saturating_sub(page);
+        }
+        (KeyCode::PageDown, KeyModifiers::NONE) => {
+            *cursor = (*cursor + page).min(last);
+        }
+        _ => return false,
+    }
+    true
+}
 
 pub(crate) struct Snapshot {
     root: Location,
@@ -149,18 +225,11 @@ impl Panel {
 
     fn key(&mut self, key: KeyEvent) -> Option<Action> {
         let last = self.order.len().saturating_sub(1);
+        if navigate(key, &mut self.cursor, last, self.page) {
+            return Some(Action::None);
+        }
         let id = self.order.get(self.cursor).copied();
         match (key.code, key.modifiers) {
-            (KeyCode::Home, KeyModifiers::NONE) => self.cursor = 0,
-            (KeyCode::End, KeyModifiers::NONE) => self.cursor = last,
-            (KeyCode::Up, KeyModifiers::NONE) => self.cursor = self.cursor.saturating_sub(1),
-            (KeyCode::Down, KeyModifiers::NONE) => self.cursor = (self.cursor + 1).min(last),
-            (KeyCode::PageUp, KeyModifiers::NONE) => {
-                self.cursor = self.cursor.saturating_sub(self.page);
-            }
-            (KeyCode::PageDown, KeyModifiers::NONE) => {
-                self.cursor = (self.cursor + self.page).min(last);
-            }
             (KeyCode::Insert | KeyCode::Char(' '), KeyModifiers::NONE) => {
                 if let Some(id) = id {
                     if !self.snapshot.marked.remove(&id) {
@@ -200,6 +269,43 @@ impl Panel {
 }
 
 impl App {
+    pub(crate) fn difference_key(&mut self, key: KeyEvent) {
+        let panel = self.differences.as_mut().expect("difference list");
+        let page = usize::from(panel.area.height).max(1);
+        self.status.clear();
+        if navigate(key, &mut panel.cursor, panel.tree.len() - 1, page) {
+            return;
+        }
+        let requested = match key.code {
+            KeyCode::Left => Some(0),
+            KeyCode::Right => Some(1),
+            KeyCode::Enter => None,
+            KeyCode::Esc | KeyCode::F(10 | 11) => {
+                self.differences = None;
+                return;
+            }
+            _ if crate::control_c(key) => {
+                self.differences = None;
+                return;
+            }
+            _ => return,
+        };
+        let index = panel.cursor;
+        let tree = Arc::clone(&panel.tree);
+        let side = match tree.side(index, requested, self.active) {
+            Ok(side) => side,
+            Err(error) => {
+                self.status = error.to_string();
+                return;
+            }
+        };
+        let mut target = self.panels[side].local_snapshot();
+        self.open(move |cancel| {
+            tree.reveal(index, side, &mut target, cancel)?;
+            Ok(Opened::SearchPanel(side, Box::new(target)))
+        });
+    }
+
     // A successful save replaces the inode atomically. Keep that exact replacement usable
     // from existing results while still refusing a different occupant supplied externally.
     pub(crate) fn with_editor(&mut self, update: impl FnOnce(&mut crate::Editor) -> bool) -> bool {
@@ -251,7 +357,11 @@ impl App {
     }
 
     pub(crate) fn finish_reveal(&mut self, side: usize) {
-        if self.temp_panels[side].take().is_none() {
+        if self.differences.take().is_some() {
+            self.tree = None;
+            self.quick_view.set_mode(ViewMode::Hidden);
+            self.console.visible = false;
+        } else if self.temp_panels[side].take().is_none() {
             self.find = None;
         }
         self.status.clear();

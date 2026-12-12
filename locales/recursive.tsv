@@ -1,0 +1,10 @@
+Recursive comparison	Рекурсивное сравнение	Рекурсивне порівняння	再帰比較	Comparación recursiva	Rekursiver Vergleich	Confronto ricorsivo	Rekursiv jämförelse
+Left only	Только слева	Лише ліворуч	左のみ	Solo izquierda	Nur links	Solo a sinistra	Endast vänster
+Right only	Только справа	Лише праворуч	右のみ	Solo derecha	Nur rechts	Solo a destra	Endast höger
+Changed	Изменено	Змінено	変更あり	Modificado	Geändert	Modificato	Ändrad
+Differences · {0}	Различия · {0}	Відмінності · {0}	相違点 · {0}	Diferencias · {0}	Unterschiede · {0}	Differenze · {0}	Skillnader · {0}
+← Left  → Right  Enter Reveal  Esc Close	← Слева  → Справа  Enter Показать  Esc Закрыть	← Ліворуч  → Праворуч  Enter Показати  Esc Закрити	← 左  → 右  Enter 表示  Esc 閉じる	← Izq.  → Der.  Enter Mostrar  Esc Cerrar	← Links  → Rechts  Enter Zeigen  Esc Schließen	← Sinistra  → Destra  Enter Mostra  Esc Chiudi	← Vänster  → Höger  Enter Visa  Esc Stäng
+No entry on that side.	На этой стороне объекта нет.	На цьому боці об’єкта немає.	こちら側に項目がありません。	No hay ninguna entrada en ese lado.	Auf dieser Seite ist kein Eintrag vorhanden.	Nessun elemento su questo lato.	Ingen post på den sidan.
+No differences found.	Различий не найдено.	Відмінностей не знайдено.	相違点はありません。	No se encontraron diferencias.	Keine Unterschiede gefunden.	Nessuna differenza trovata.	Inga skillnader hittades.
+Open a local folder in each panel.	Откройте локальную папку в каждой панели.	Відкрийте локальну теку в кожній панелі.	両方のパネルでローカルフォルダーを開いてください。	Abre una carpeta local en cada panel.	Öffnen Sie in beiden Fenstern einen lokalen Ordner.	Apri una cartella locale in ciascun pannello.	Öppna en lokal mapp i varje panel.
+More than 10,000 differences. Compare smaller folders.	Более 10 000 различий. Сравните папки поменьше.	Понад 10 000 відмінностей. Порівняйте менші теки.	相違点が 10,000 件を超えました。小さなフォルダーに分けて比較してください。	Hay más de 10 000 diferencias. Compara carpetas más pequeñas.	Mehr als 10.000 Unterschiede. Vergleichen Sie kleinere Ordner.	Oltre 10.000 differenze. Confronta cartelle più piccole.	Fler än 10 000 skillnader. Jämför mindre mappar.

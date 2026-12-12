@@ -1,6 +1,6 @@
 # Plugin API and format support
 
-Farma 0.30.0 discovers file-panel and Quick View providers by manifest. Editor highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
+Farma 0.31.0 discovers file-panel and Quick View providers by manifest. Editor highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
 
 ## Editor plugins in Farma
 
@@ -109,6 +109,14 @@ Each pod row carries its UID. F3 shows condition types, statuses and reasons. Th
 Kubernetes panel requests have a 12-second deadline within the 30-second operation budget, allowing for credential helper startup and the two identity checks. Its compound IDs allow up to 4,096 characters for qualified context and resource names. [Implementation](../src/kubernetes.rs) · [Terminal and snapshot tests](../tests/pty_kubernetes.py)
 
 To repeat the live check, use a ready test pod whose selected container has restarted once. Its previous logs must contain `farma-p02-previous` and its current logs must contain `farma-p02-current`. Run `python3 tests/pty_kubernetes.py target/debug/farma --live CONTEXT NAMESPACE POD CONTAINER` with a kubeconfig that can read that workload.
+
+### Recursive comparison
+
+**F11 → Recursive comparison** runs the built-in `org.farma.compare` command. The host passes the two local roots to its comparison worker and keeps Unix paths and file identities in memory. Archive and temporary search panels require switching back to local folders first.
+
+The scan includes hidden entries and ignores display masks and selections. It pairs exact relative names, lists one-sided folders and their children, and reports changes in file type, file bytes or symlink target. Matching directories are traversed. Special files are compared by type and device without reading their contents. Timestamps and permissions alone do not count as differences. Esc cancels the worker. If there are more than 10,000 differences or an input cannot be read, the scan reports an error and discards the partial list.
+
+Use **←** and **→** to reveal the chosen side. **Enter** prefers the active side and falls back to the other side for a one-sided result. Farma checks both roots and the selected pair before and after loading the target panel. If the file has been replaced or a missing counterpart has appeared, rerun the comparison. Closing the list preserves the original selections. Revealing a result follows normal panel navigation, which clears marks when changing folders. [Worker](../src/panels/compare/recursive.rs) · [Temporary list](../src/temp_panel.rs) · [Terminal checks](../tests/pty_recursive.py)
 
 ### Process inspector
 

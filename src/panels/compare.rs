@@ -1,4 +1,4 @@
-//! Compare the two visible listings. Only the UI thread commits the two sets of marks.
+//! Compare visible listings or full local trees. Only the UI thread commits marks.
 use super::{Archive, Entry, EntryKind, Listing, Panel, display_path};
 use crate::archive::MemberTime;
 use crate::i18n::tr;
@@ -19,10 +19,18 @@ use std::thread;
 
 type Marks = HashMap<OsString, u64>;
 
+pub(crate) mod recursive;
+
+pub(crate) enum Comparison<T> {
+    Marked(T),
+    Differences(Arc<recursive::Tree>),
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mode {
     Metadata,
     Contents,
+    Recursive,
 }
 
 struct View {
@@ -53,7 +61,7 @@ impl View {
 pub(crate) struct CompareJob {
     views: Arc<[View; 2]>,
     cancel: Arc<AtomicBool>,
-    result: Receiver<io::Result<[Marks; 2]>>,
+    result: Receiver<io::Result<Comparison<[Marks; 2]>>>,
 }
 
 impl CompareJob {
@@ -79,7 +87,10 @@ impl CompareJob {
         self.cancel.store(true, Relaxed);
     }
 
-    pub(crate) fn poll(&mut self, panels: &mut [Panel; 2]) -> Option<io::Result<[usize; 2]>> {
+    pub(crate) fn poll(
+        &mut self,
+        panels: &mut [Panel; 2],
+    ) -> Option<io::Result<Comparison<[usize; 2]>>> {
         let result = match self.result.try_recv() {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return None,
@@ -98,12 +109,16 @@ impl CompareJob {
                     "panels or marks changed; compare again",
                 )));
             }
+            let marks = match marks {
+                Comparison::Marked(marks) => marks,
+                Comparison::Differences(tree) => return Ok(Comparison::Differences(tree)),
+            };
             let counts = marks.each_ref().map(Marks::len);
             for (panel, marks) in panels.iter_mut().zip(marks) {
                 panel.previous_marks = Some(Arc::clone(&panel.marks));
                 panel.marks = Arc::new(marks);
             }
-            Ok(counts)
+            Ok(Comparison::Marked(counts))
         }))
     }
 }
@@ -132,16 +147,27 @@ fn changed(path: &Path) -> io::Error {
     ))
 }
 
-fn compare(views: &[View; 2], mode: Mode, cancel: &AtomicBool) -> io::Result<[Marks; 2]> {
+fn compare(
+    views: &[View; 2],
+    mode: Mode,
+    cancel: &AtomicBool,
+) -> io::Result<Comparison<[Marks; 2]>> {
+    if mode == Mode::Recursive {
+        let roots = views.each_ref().map(|view| view.path.clone());
+        return recursive::scan(roots, cancel)
+            .map(Arc::new)
+            .map(Comparison::Differences);
+    }
     let left = Side::scan(&views[0], cancel)?;
     let right = Side::scan(&views[1], cancel)?;
     let marks = match mode {
         Mode::Metadata => metadata_marks(&left, &right, cancel)?,
         Mode::Contents => content_marks(&left, &right, cancel)?,
+        Mode::Recursive => unreachable!(),
     };
     left.validate(cancel)?;
     right.validate(cancel)?;
-    Ok(marks)
+    Ok(Comparison::Marked(marks))
 }
 
 // Prefer exact Unix names. Pair a case-only difference only when unambiguous on both sides.
@@ -363,17 +389,26 @@ impl<'a> Side<'a> {
             return archive.read(&self.view.path.join(name), cancel);
         }
         let dir = &self.local.as_ref().expect("local listing").0;
-        let file = File::from(openat(
+        regular(
             dir,
             name,
-            OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK,
-            FileMode::empty(),
-        )?);
-        if !same_version(item.stat.as_ref().expect("local entry"), &fstat(&file)?) {
-            return Err(changed(&self.view.path.join(name)));
-        }
-        Ok(file)
+            item.stat.as_ref().expect("local entry"),
+            &self.view.path,
+        )
     }
+}
+
+fn regular(dir: &File, name: &OsStr, expected: &Stat, parent: &Path) -> io::Result<File> {
+    let file = File::from(openat(
+        dir,
+        name,
+        OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK,
+        FileMode::empty(),
+    )?);
+    if !same_version(expected, &fstat(&file)?) {
+        return Err(changed(&parent.join(name)));
+    }
+    Ok(file)
 }
 
 fn same_version(a: &Stat, b: &Stat) -> bool {
@@ -423,20 +458,32 @@ fn equivalent(
             {
                 return Ok(true);
             }
-            let mut left_file = left.file(name, left_item, cancel)?;
-            let mut right_file = right.file(name, right_item, cancel)?;
-            let (first, second) = buffer.split_at_mut(buffer.len() / 2);
-            loop {
-                check_cancel(cancel)?;
-                let count = left_file.read(first)?;
-                if count == 0 {
-                    return Ok(right_file.read(&mut second[..1])? == 0);
-                }
-                right_file.read_exact(&mut second[..count])?;
-                if first[..count] != second[..count] {
-                    return Ok(false);
-                }
-            }
+            equal_bytes(
+                left.file(name, left_item, cancel)?,
+                right.file(name, right_item, cancel)?,
+                buffer,
+                cancel,
+            )
+        }
+    }
+}
+
+fn equal_bytes(
+    mut left_file: File,
+    mut right_file: File,
+    buffer: &mut [u8],
+    cancel: &AtomicBool,
+) -> io::Result<bool> {
+    let (first, second) = buffer.split_at_mut(buffer.len() / 2);
+    loop {
+        check_cancel(cancel)?;
+        let count = left_file.read(first)?;
+        if count == 0 {
+            return Ok(right_file.read(&mut second[..1])? == 0);
+        }
+        right_file.read_exact(&mut second[..count])?;
+        if first[..count] != second[..count] {
+            return Ok(false);
         }
     }
 }
@@ -493,7 +540,10 @@ mod tests {
         let until = Instant::now() + Duration::from_secs(5);
         loop {
             if let Some(done) = job.poll(panels) {
-                return done;
+                return done.map(|report| match report {
+                    Comparison::Marked(counts) => counts,
+                    Comparison::Differences(_) => panic!("expected a shallow comparison"),
+                });
             }
             assert!(Instant::now() < until, "comparison timed out");
             thread::sleep(Duration::from_millis(1));
