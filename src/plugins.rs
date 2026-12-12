@@ -99,6 +99,7 @@ impl Registry {
                 i18n::tr("Installed plugins"),
             );
         }
+        registry.builtin(crate::sftp::ID, "SFTP", crate::sftp::FLAG);
         registry.builtin(crate::docker::ID, "Docker", "--docker-provider");
         registry.builtin(crate::kubernetes::ID, "Kubernetes", "--kubernetes-provider");
         registry.builtin(
@@ -426,7 +427,8 @@ fn load_package(dir: &Path) -> io::Result<(PluginInfo, Option<Provider>)> {
     }
     let path = dir.join("plugin.toml");
     let manifest = read_manifest(&path)?;
-    if manifest.id.is_empty()
+    if manifest.id == crate::sftp::ID
+        || manifest.id.is_empty()
         || manifest.id.len() > 128
         || !manifest
             .id

@@ -29,11 +29,15 @@ pub(crate) struct Browser {
     cursor: ListState,
     listing: Rect,
     viewer: Option<Viewer>,
+    sftp: Option<crate::sftp::Workspace>,
+    safe: Option<crate::safe::Prompt>,
 }
 
 impl Browser {
     fn new(provider: PanelProvider) -> Self {
         Self {
+            sftp: provider.is_sftp().then(crate::sftp::Workspace::default),
+            safe: None,
             provider,
             levels: Vec::new(),
             entries: Vec::new(),
@@ -84,16 +88,28 @@ impl Browser {
         frame.render_widget(
             Paragraph::new(if self.provider.is_process_inspector() {
                 i18n::tr("Type to filter  F3 View  F5 Refresh  Esc Close")
+            } else if self.sftp.is_some() && self.levels.len() == 1 {
+                i18n::tr("Enter Connect  F4 Save password  F8 Forget password  Esc Close")
             } else {
                 i18n::tr("Enter Open  F3 View  Ctrl+PageUp Parent  Esc Close")
             })
             .style(classic::SELECT),
             footer,
         );
+        if let Some(prompt) = &self.safe {
+            let area =
+                crate::dialog_ui::surface(frame, "Farma Safe", 62, 8, crate::dialog_ui::NORMAL);
+            frame.render_widget(
+                Paragraph::new(format!("{}\n{}", prompt.label(), prompt.masked()))
+                    .wrap(ratatui::widgets::Wrap { trim: false })
+                    .style(crate::dialog_ui::NORMAL),
+                area,
+            );
+        }
     }
 
     pub(crate) fn click(&mut self, point: Position) {
-        if self.viewer.is_none() && self.listing.contains(point) {
+        if self.safe.is_none() && self.viewer.is_none() && self.listing.contains(point) {
             self.select(self.cursor.offset() + usize::from(point.y - self.listing.y));
         }
     }
@@ -108,6 +124,10 @@ impl Browser {
             self.processes = entries;
             self.filter_processes();
             return;
+        }
+        let mut levels = levels;
+        if self.sftp.is_some() && levels.len() == 2 {
+            levels[1].id = ".".into();
         }
         self.entries = entries;
         let cursor = levels.last().map_or(0, |level| level.cursor);
@@ -136,7 +156,9 @@ impl Browser {
     }
 
     pub(crate) fn paste(&mut self, text: &str) {
-        if let Some(viewer) = &mut self.viewer {
+        if let Some(prompt) = &mut self.safe {
+            prompt.paste(text);
+        } else if let Some(viewer) = &mut self.viewer {
             viewer.paste(text);
         }
     }
@@ -187,15 +209,21 @@ impl App {
     }
 
     fn load_provider_dir(&mut self, levels: Vec<Level>) {
-        let provider = self
-            .provider_browser
-            .as_ref()
-            .expect("active provider")
-            .provider
-            .clone();
+        self.provider_list(levels, None);
+    }
+
+    fn provider_list(&mut self, levels: Vec<Level>, master: Option<crate::safe::Secret>) {
+        let browser = self.provider_browser.as_ref().expect("active provider");
+        let provider = browser.provider.clone();
+        let sftp = browser.sftp.clone();
         self.status.clear();
         self.open(move |cancel| {
-            let entries = provider.list(&levels.last().expect("root level").id, cancel)?;
+            let id = &levels.last().expect("root level").id;
+            let entries = if let Some(workspace) = sftp {
+                workspace.list(id, master, cancel)?
+            } else {
+                provider.list(id, cancel)?
+            };
             Ok(Opened::ProviderDirectory(levels, entries))
         });
     }
@@ -221,6 +249,10 @@ impl App {
             }
             return;
         }
+        if browser.sftp.is_some() && browser.levels.len() == 1 && self.safe_key(key) {
+            return;
+        }
+        let browser = self.provider_browser.as_mut().expect("active provider");
         if browser.provider.is_process_inspector() {
             match key.code {
                 KeyCode::F(5) => return self.load_provider_dir(vec![Level::default()]),
@@ -242,6 +274,64 @@ impl App {
             return;
         }
         self.navigate_provider(key);
+    }
+
+    fn safe_key(&mut self, key: KeyEvent) -> bool {
+        use crate::safe::{Mode, Prompt, Task};
+        let browser = self.provider_browser.as_mut().expect("active provider");
+        let index = browser.cursor.selected().unwrap_or_default();
+        let Some(item) = browser.entries.get(index) else {
+            return false;
+        };
+        let name = item.name.clone();
+        if let Some(prompt) = &mut browser.safe {
+            if key.code == KeyCode::Esc || control_c(key) {
+                browser.safe = None;
+                return true;
+            }
+            let task = prompt.key(key);
+            if matches!(task, Ok(None)) {
+                return true;
+            }
+            browser.safe = None;
+            match task {
+                Ok(Some(Task::Unlock(master))) => {
+                    let mut levels = browser.levels.clone();
+                    levels[0].cursor = index;
+                    levels.push(Level {
+                        id: name.clone(),
+                        name,
+                        cursor: 0,
+                    });
+                    self.provider_list(levels, Some(master));
+                }
+                Ok(Some(task)) => {
+                    self.open(move |cancel| {
+                        task.change("sftp", &name, cancel)?;
+                        Ok(Opened::SafeChanged)
+                    });
+                }
+                Err(e) => self.status = e.to_string(),
+                Ok(None) => unreachable!(),
+            }
+            return true;
+        }
+        let mode = match key.code {
+            KeyCode::F(4) => Mode::Set,
+            KeyCode::F(8) => Mode::Remove,
+            KeyCode::Enter => match crate::safe::contains(&name) {
+                Ok(true) => Mode::Unlock,
+                Ok(false) => return false,
+                Err(e) => {
+                    self.status = e.to_string();
+                    return true;
+                }
+            },
+            _ => return false,
+        };
+        self.status.clear();
+        browser.safe = Some(Prompt::new(mode));
+        true
     }
 
     fn navigate_provider(&mut self, key: KeyEvent) {
@@ -281,9 +371,14 @@ impl App {
                     }
                 } else if !item.directory {
                     let provider = browser.provider.clone();
+                    let sftp = browser.sftp.clone();
                     self.status.clear();
                     self.open(move |cancel| {
-                        let file = provider.read(&item.id, cancel)?;
+                        let file = if let Some(workspace) = sftp {
+                            workspace.read(&item.id, cancel)?
+                        } else {
+                            provider.read(&item.id, cancel)?
+                        };
                         let label =
                             Location::new(Path::new(&provider.name), Some(Path::new(&item.name)));
                         Ok(Opened::ProviderView(ViewerFile::from_file(file, label)?))

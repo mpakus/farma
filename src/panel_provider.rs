@@ -129,6 +129,10 @@ impl<'a> Session<'a> {
 }
 
 impl PanelProvider {
+    pub(crate) fn is_sftp(&self) -> bool {
+        self.id == crate::sftp::ID && self.program.args == [crate::sftp::FLAG]
+    }
+
     pub(crate) fn is_process_inspector(&self) -> bool {
         self.program.args == [crate::processes::FLAG]
     }

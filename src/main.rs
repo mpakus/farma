@@ -33,11 +33,13 @@ mod provider_browser;
 mod quick_view;
 #[cfg(target_os = "macos")]
 mod resident_memory;
+mod safe;
 mod screens;
 mod search_matcher;
 mod search_ui;
 mod search_worker;
 mod settings;
+mod sftp;
 mod syntax;
 mod temp_panel;
 mod trash;
@@ -232,6 +234,7 @@ enum Opened {
     Batch(copy::batch::Batch),
     ProviderDirectory(Vec<provider_browser::Level>, Vec<plugins::PanelItem>),
     ProviderView(ViewerFile),
+    SafeChanged,
     CommandCompletions(usize, Vec<String>),
     TreeChildren(Vec<PathBuf>),
     Folder(usize, Option<Box<Panel>>),
@@ -1736,11 +1739,8 @@ impl App {
     }
 
     fn finish_open(&mut self, opened: io::Result<Opened>) {
-        if self
-            .opening
-            .take()
-            .is_some_and(|opening| opening.cancel.load(Relaxed))
-        {
+        let opening = self.opening.take();
+        if opening.is_some_and(|opening| opening.cancel.load(Relaxed)) {
             self.status = i18n::tr("Open cancelled.").into();
             return;
         }
@@ -1754,6 +1754,7 @@ impl App {
                     browser.enter(levels, entries);
                 }
             }
+            Ok(Opened::SafeChanged) => self.status = i18n::tr("Safe updated.").into(),
             Ok(Opened::ProviderView(file)) => {
                 if let Some(browser) = &mut self.provider_browser {
                     browser.show_viewer(file);
@@ -2589,7 +2590,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
                 Some(Event::Mouse(mouse)) => {
                     if !app.mouse(mouse, terminal.get_frame().area()) && !app.guard_unsaved() {return Ok(());}
                 }
-                Some(Event::Paste(text)) => app.paste(&text),
+                Some(Event::Paste(text)) => app.paste(&zeroize::Zeroizing::new(text)),
                 Some(_) => {},
                 None => return Ok(()),
             },
@@ -2625,6 +2626,9 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> io::Result<()> {
+    if let Some(socket) = env::var_os("FARMA_ASKPASS_SOCKET") {
+        return sftp::askpass(socket);
+    }
     let mut args = env::args_os().skip(1).peekable();
     if !matches!(
         args.peek().and_then(|arg| arg.to_str()),
@@ -2641,12 +2645,14 @@ async fn main() -> io::Result<()> {
                 i18n::tr("Set FARMA_HOME to choose the profile directory."),
                 i18n::tr("Run farma --version to print the installed version.")
             );
+            println!("{}", i18n::tr(safe::USAGE));
             return Ok(());
         }
         Some("-V" | "--version") => {
             println!("farma {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
+        Some("--safe") => return safe::command(),
         Some("--") => {
             args.next();
         }

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.34.0 · 2026-12-12
+
+- **F11 → SFTP** browses named OpenSSH profiles and opens remote files with F3. One read-only connection stays open across folder changes. Unknown or changed host keys are refused.
+- **Farma Safe** encrypts passwords by protocol and profile. Use F4 to save or F8 to forget an SFTP password. The terminal command also supports separate SSH, FTP and FTPS entries. Only SFTP browsing is available in this release.
+
 ## v0.33.0 · 2026-12-12
 
 - **F4 → F11** matches or selects paired brackets, changes Unicode case and reflows paragraphs. Each change undoes in one step. An optional editor extension can propose an edit to selected text.

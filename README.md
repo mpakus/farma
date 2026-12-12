@@ -2,7 +2,7 @@
 
 Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-**New in v0.33.0** · Press **F11** in F4 to [match brackets, change case or reflow text](#editor-actions). Use **F2** in a local panel to [record and replay a macro](#panel-macros).
+**New in v0.34.0** · Choose **F11 → SFTP** to browse a remote folder and view files with **F3**. Use SSH keys or save a password in the [encrypted Farma Safe](#sftp-and-farma-safe).
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.33.0
+## Download prebuilt binaries · v0.34.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.33.0/farma-0.33.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.33.0/farma-0.33.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.33.0/farma-0.33.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.33.0/farma-0.33.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.33.0/farma-0.33.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.33.0/farma-0.33.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.33.0/farma-0.33.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.33.0/farma-0.33.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.34.0/farma-0.34.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.34.0/farma-0.34.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.34.0/farma-0.34.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.34.0/farma-0.34.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.34.0/farma-0.34.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.34.0/farma-0.34.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.34.0/farma-0.34.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.34.0/farma-0.34.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.33.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.33.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.34.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.34.0) · [Changelog](CHANGELOG.md)
 
 ## Feature guide
 
@@ -374,6 +374,16 @@ To add another provider, install its directory under `plugins/` beside your `con
 
 ![A CSV file rendered by the Delimited table plugin in Quick View](docs/screenshots/table-preview.png)
 
+### SFTP and Farma Safe
+
+1. Add a named profile to `~/.ssh/config`. Verify the server’s host key through a trusted channel and register it with OpenSSH before connecting. Farma rejects unknown or changed keys.
+2. Choose **F11 → SFTP**, select the profile and press **Enter**. By default Farma uses your OpenSSH keys or SSH agent.
+3. Press **Enter** to open a folder and **F3** to view a file. **Ctrl+PageUp** goes back. **Esc** cancels a pending read or closes the current view.
+
+For a password login, select the profile and press **F4** before connecting. Type the remote password, then enter and confirm a separate Safe passphrase of at least 12 characters. When you open that profile again, enter its Safe passphrase. **F8** on the profile asks for the passphrase and forgets the saved password. It leaves the remote account and files untouched.
+
+Farma Safe encrypts each saved password. Keep the passphrase somewhere safe. Farma cannot recover it. The panel is read-only and supports regular files up to 64 MiB. [SSH profile example, Safe commands and limits](docs/plugins.md#sftp-workspace-and-farma-safe)
+
 ### Docker explorer
 
 Docker is built into Farma and enabled by default. Install the Docker CLI on your PATH and configure a context. Press **F11**, select **Docker**, then press **Enter** on a context and a container. **F3** on **Container status** shows its image, state and ports. **F3** on **Recent logs** captures up to 200 lines and keeps the last 1 MiB of output. Close and reopen the file to refresh it. **Esc** cancels a pending request.
@@ -571,7 +581,7 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature and plugin roadmap](docs/PLAN.md) | 37 of 42 items shipped through v0.33.0. [Remaining work](docs/PLAN.md#remaining-work) covers preview diagnostics and P09–P12. |
+| [Feature and plugin roadmap](docs/PLAN.md) | 38 of 42 items shipped through v0.34.0. [Remaining work](docs/PLAN.md#remaining-work) covers preview diagnostics and P10–P12. |
 | [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | Shipped panel and preview protocols, editor integrations, archive formats and proposed API extensions |

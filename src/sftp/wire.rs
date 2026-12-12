@@ -1,0 +1,230 @@
+//! SFTP v3. The only OPEN flag emitted is `SSH_FXF_READ`.
+use super::{MAX_ENTRIES, PanelItem, Secret, invalid, transport::Transport};
+use crate::i18n::tr;
+use std::{
+    collections::HashSet,
+    fs::File,
+    io::{self, Seek, Write},
+    sync::atomic::AtomicBool,
+    time::{Duration, Instant},
+};
+
+const STATUS: u8 = 101;
+const HANDLE: u8 = 102;
+const DATA: u8 = 103;
+const NAME: u8 = 104;
+const EOF: u32 = 1;
+const MAX_SIZE: u64 = 64 * 1024 * 1024;
+const CHUNK: u32 = 32 * 1024;
+
+struct Cursor<'a>(&'a [u8]);
+
+impl<'a> Cursor<'a> {
+    fn take(&mut self, n: usize) -> io::Result<&'a [u8]> {
+        let (v, rest) = self.0.split_at_checked(n).ok_or_else(invalid)?;
+        self.0 = rest;
+        Ok(v)
+    }
+    fn int(&mut self) -> io::Result<u32> {
+        Ok(u32::from_be_bytes(self.take(4)?.try_into().unwrap()))
+    }
+    fn string(&mut self) -> io::Result<&'a [u8]> {
+        let n = self.int()? as usize;
+        self.take(n)
+    }
+    fn attrs(&mut self) -> io::Result<(u32, Option<u64>)> {
+        let flags = self.int()?;
+        if flags & !0x8000_000f != 0 {
+            return Err(invalid());
+        }
+        let size = if flags & 1 != 0 {
+            Some(u64::from_be_bytes(self.take(8)?.try_into().unwrap()))
+        } else {
+            None
+        };
+        if flags & 2 != 0 {
+            self.take(8)?;
+        }
+        let mode = if flags & 4 != 0 { self.int()? } else { 0 };
+        if flags & 8 != 0 {
+            self.take(8)?;
+        }
+        if flags & 0x8000_0000 != 0 {
+            for _ in 0..self.int()? {
+                self.string()?;
+                self.string()?;
+            }
+        }
+        Ok((mode & 0o170_000, size))
+    }
+}
+
+fn path_error() -> io::Error {
+    io::Error::other(tr("Cannot read this remote path."))
+}
+
+pub(super) struct Client {
+    channel: Transport,
+    seq: u32,
+}
+
+impl Client {
+    pub fn connect(name: &str, master: Option<Secret>, cancel: &AtomicBool) -> io::Result<Self> {
+        let mut channel = Transport::connect(name, master)?;
+        let reply = channel.exchange(&[0, 0, 0, 5, 1, 0, 0, 0, 3], cancel)?;
+        if !reply.starts_with(&[2, 0, 0, 0, 3]) {
+            return Err(invalid());
+        }
+        Ok(Self { channel, seq: 0 })
+    }
+
+    fn call(
+        &mut self,
+        kind: u8,
+        param: &[u8],
+        extra: &[u8],
+        expected: u8,
+        cancel: &AtomicBool,
+    ) -> io::Result<Option<Vec<u8>>> {
+        self.seq = self.seq.wrapping_add(1);
+        let len = u32::try_from(param.len()).map_err(|_| invalid())?;
+        let mut packet = (9 + len + u32::try_from(extra.len()).map_err(|_| invalid())?)
+            .to_be_bytes()
+            .to_vec();
+        packet.push(kind);
+        packet.extend_from_slice(&self.seq.to_be_bytes());
+        packet.extend_from_slice(&len.to_be_bytes());
+        packet.extend_from_slice(param);
+        packet.extend_from_slice(extra);
+        let reply = self.channel.exchange(&packet, cancel)?;
+        if reply[1..5] != self.seq.to_be_bytes() {
+            return Err(invalid());
+        }
+        if reply[0] == STATUS {
+            return match Cursor(&reply[5..]).int()? {
+                EOF if matches!(expected, NAME | DATA) => Ok(None),
+                0 if expected == STATUS => Ok(None),
+                _ => Err(path_error()),
+            };
+        }
+        if reply[0] != expected || expected == STATUS {
+            return Err(invalid());
+        }
+        Ok(Some(reply))
+    }
+
+    fn open(
+        &mut self,
+        kind: u8,
+        path: &str,
+        extra: &[u8],
+        cancel: &AtomicBool,
+    ) -> io::Result<Vec<u8>> {
+        let reply = self
+            .call(kind, path.as_bytes(), extra, HANDLE, cancel)?
+            .ok_or_else(invalid)?;
+        let handle = Cursor(&reply[5..]).string()?;
+        if handle.len() > 256 {
+            return Err(invalid());
+        }
+        Ok(handle.to_vec())
+    }
+
+    pub fn list(&mut self, path: &str, cancel: &AtomicBool) -> io::Result<Vec<PanelItem>> {
+        self.channel.deadline = Instant::now() + Duration::from_secs(30);
+        let handle = self.open(11, path, &[], cancel)?;
+        let mut items = Vec::new();
+        let mut seen = HashSet::new();
+        let mut total = 0;
+        while let Some(reply) = self.call(12, &handle, &[], NAME, cancel)? {
+            let mut fields = Cursor(&reply[5..]);
+            let count = fields.int()? as usize;
+            total += count;
+            if count == 0 || total > MAX_ENTRIES + 2 {
+                return Err(invalid());
+            }
+            for _ in 0..count {
+                let raw = fields.string()?;
+                fields.string()?; // Ignore server-formatted display strings.
+                let (mode, _) = fields.attrs()?;
+                if raw == b"." || raw == b".." || !matches!(mode, 0o040_000 | 0o100_000) {
+                    continue;
+                }
+                let Ok(name) = std::str::from_utf8(raw) else {
+                    continue;
+                };
+                if name.trim().is_empty()
+                    || name.len() > 512
+                    || name.contains('/')
+                    || name.chars().any(char::is_control)
+                    || path.len() + name.len() >= 4096
+                    || !seen.insert(name.to_owned())
+                    || items.len() >= MAX_ENTRIES
+                {
+                    return Err(invalid());
+                }
+                items.push(PanelItem {
+                    id: format!("{path}/{name}"),
+                    name: name.into(),
+                    directory: mode == 0o040_000,
+                });
+            }
+            if !fields.0.is_empty() {
+                return Err(invalid());
+            }
+        }
+        self.call(4, &handle, &[], STATUS, cancel)?;
+        items.sort_by(|a, b| {
+            b.directory
+                .cmp(&a.directory)
+                .then_with(|| a.name.cmp(&b.name))
+        });
+        Ok(items)
+    }
+
+    pub fn read(&mut self, path: &str, cancel: &AtomicBool) -> io::Result<File> {
+        self.channel.deadline = Instant::now() + Duration::from_secs(30);
+        let reply = self
+            .call(7, path.as_bytes(), &[], 105, cancel)?
+            .ok_or_else(invalid)?;
+        let (kind, size) = Cursor(&reply[5..]).attrs()?;
+        if kind != 0o100_000 || size.is_some_and(|n| n > MAX_SIZE) {
+            return Err(path_error());
+        }
+        let handle = self.open(3, path, &[0, 0, 0, 1, 0, 0, 0, 0], cancel)?;
+        let mut file = tempfile::tempfile()?;
+        let mut offset = 0u64;
+        loop {
+            let mut extra = offset.to_be_bytes().to_vec();
+            extra.extend_from_slice(&CHUNK.to_be_bytes());
+            let Some(reply) = self.call(5, &handle, &extra, DATA, cancel)? else {
+                break;
+            };
+            let data = Cursor(&reply[5..]).string()?;
+            offset += data.len() as u64;
+            if data.is_empty() || data.len() > CHUNK as usize || offset > MAX_SIZE {
+                return Err(invalid());
+            }
+            file.write_all(data)?;
+        }
+        self.call(4, &handle, &[], STATUS, cancel)?;
+        if size.is_some_and(|n| n != offset) {
+            return Err(path_error());
+        }
+        file.rewind()?;
+        Ok(file)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn remote_lengths_flags_and_attributes_are_bounded() {
+        assert!(Cursor(&[255; 4]).string().is_err());
+        assert!(Cursor(&[0, 0, 0, 1, 0]).attrs().is_err());
+        assert!(Cursor(&[0, 0, 0, 16]).attrs().is_err());
+        let attrs = [0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 42, 0, 0, 0x81, 0xa4];
+        assert_eq!(Cursor(&attrs).attrs().unwrap(), (0o100_000, Some(42)));
+    }
+}

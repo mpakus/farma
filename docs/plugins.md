@@ -1,6 +1,6 @@
 # Plugin API and format support
 
-Farma 0.33.0 discovers file-panel and Quick View providers by manifest. External editor actions, highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
+Farma 0.34.0 discovers file-panel and Quick View providers by manifest. External editor actions, highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The proposed unified protocol later in this document describes proposed extensions to the shipped read-only panel protocol and future command providers. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
 
 ## Editor plugins in Farma
 
@@ -113,6 +113,39 @@ The preview protocol's framing and major-version handshake also apply to panel p
 | `panel.read` | `{"id":"item-1","offset":0,"limit":65536}`. Offset and limit count bytes. | `{"data":"SGVsbG8=","eof":true}`. Return base64-encoded bytes. The host advances by the decoded length. Return an empty chunk only at EOF. |
 
 The host accepts up to 10,000 entries per directory and 64 MiB per file. Entry names and IDs must be nonempty and free of terminal controls. The limit per request is two seconds, with a 30-second total limit per operation. A provider may add `panel.write` to its roles to advertise write capability in F11. This version opens external providers for browsing and reading only.
+
+### SFTP workspace and Farma Safe
+
+**F11 → SFTP** is built in. Enter a literal alias from `~/.ssh/config` such as `reports` in this example.
+
+```sshconfig
+Host reports
+    HostName files.example.org
+    User reader
+    Port 22
+    IdentityFile ~/.ssh/id_ed25519
+```
+
+The list reads the top-level file, up to 1 MiB. Use an ASCII letter or digit first, followed by letters, digits, dots, underscores or hyphens. Wildcards, negations and aliases defined only in included files are excluded from discovery. Set `FARMA_SSH_CONFIG` to an absolute path to use another trusted file. Farma passes that file to `/usr/bin/ssh -F`. Treat it as trusted code because OpenSSH configuration can run local commands.
+
+Verify the host key independently and install it in your OpenSSH known hosts before connecting. Farma requests [strict host-key checking](https://man.openbsd.org/ssh_config#StrictHostKeyChecking) even if the profile requests automatic acceptance. Load encrypted keys into your SSH agent first. Farma leaves private keys, the agent, host aliases, usernames and known hosts under OpenSSH’s control.
+
+- **Enter** on a profile starts a read-only SFTP v3 session in the account’s starting folder. **Enter** on a folder opens it. **F3** or **Enter** on a regular file opens a temporary viewer snapshot. **Ctrl+PageUp** moves up. Returning to the profile list closes the connection. **Esc** cancels an operation or leaves the current view. Reopen the profile after a dropped or cancelled connection.
+- **F4** on a profile sets its password. Choose a strong passphrase for this Safe entry, at least 12 characters. Replacing the password requires the existing passphrase. **F8** forgets the entry after passphrase verification. **Esc** dismisses an unfinished prompt. The passphrase cannot be recovered.
+- Password mode supports direct SSH password authentication. Use keys for a proxy or jump host. Interactive challenges are unsupported. During login the [transport](../src/sftp/transport.rs) supplies the password through an [OpenSSH askpass helper](https://man.openbsd.org/ssh#SSH_ASKPASS) and a private one-use Unix socket. Arguments and environment variables carry no passwords.
+
+The same Safe is available from a terminal. Both commands prompt without echo. Replace `sftp` with `ssh`, `ftp` or `ftps` for a separate entry. Only the SFTP browser consumes saved entries today. There is no password display or export command.
+
+```sh
+farma --safe set sftp reports
+farma --safe remove sftp reports
+```
+
+[Safe storage](../src/safe.rs) uses an owner-only `safe.json` beside `state.json`. A digest of the protocol and alias indexes each entry. A fresh salt and [scrypt](https://docs.rs/scrypt/0.11.0/scrypt/struct.Params.html) (N = 131072, r = 8, p = 1) derive a 256-bit key from the passphrase. [XChaCha20-Poly1305](https://docs.rs/chacha20poly1305/0.10.1/chacha20poly1305/) authenticates the scope and encrypts the password and endpoint with a fresh 24-byte nonce. SFTP checks the resolved user, hostname and port before releasing a password. After an endpoint change, verify the host and set its password again. Keep the Safe file private. Encryption protects stored records, while an unlocked process and other programs running as your account require a trusted environment.
+
+The [browser](../src/provider_browser.rs) reserves the built-in ID `org.farma.sftp`. It keeps the connection in the browser instead of giving secrets to a manifest plugin. The [reader](../src/sftp/wire.rs) limits handshake time to 12 seconds and each listing or read to 30 seconds, with up to 10,000 entries and 64 MiB per file. It skips symlinks, special files and non-UTF-8 names. No remote writes or transfers to a chosen folder are available.
+
+[Terminal tests](../tests/pty_sftp.py) use disposable profiles. Run with the binary path for cancellation and Safe checks, add `--cli` for all four credential namespaces, or use `--live` with AsyncSSH installed for an independent loopback server. Initial key-based listings measured 32 ms on macOS and 110 ms in Linux Docker during development. These single local runs fit the generic provider’s two-second budget. Remote network latency will vary.
 
 ### Docker explorer
 
