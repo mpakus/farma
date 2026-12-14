@@ -2,7 +2,7 @@
 
 Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-**New in v0.37.0** · [Resize and hide panels](#panel-controls), swap sides with **Ctrl+U**, match the opposite folder with **Ctrl+Alt+S**, and hold **Shift** while navigating to mark or unmark a range.
+**New in v0.38.0** · [Keep both files or append during copy](#copy-conflicts), remember a choice for one job, and [run a command per marked entry](#apply-a-command-to-each-entry) with **Ctrl+G**.
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.37.0
+## Download prebuilt binaries · v0.38.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.37.0/farma-0.37.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.37.0/farma-0.37.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.37.0/farma-0.37.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.37.0/farma-0.37.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.37.0/farma-0.37.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.37.0/farma-0.37.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.37.0/farma-0.37.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.37.0/farma-0.37.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.38.0/farma-0.38.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.38.0/farma-0.38.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.38.0/farma-0.38.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.38.0/farma-0.38.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.38.0/farma-0.38.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.38.0/farma-0.38.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.38.0/farma-0.38.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.38.0/farma-0.38.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.37.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.37.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.38.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.38.0) · [Changelog](CHANGELOG.md)
 
 ## Feature guide
 
@@ -63,7 +63,7 @@ Run the downloaded binary as `./bin/farma /path/to/left /path/to/right` from the
 cargo run --locked -- /path/to/left /path/to/right
 ```
 
-Explicit paths take precedence over the last saved directories. A missing or unavailable saved path falls back to the current directory. Tab switches panels. Use the arrows, Home, End, and Page Up/Down to move and press **Enter** on `..` to go to the parent directory. **Enter** opens directories and supported archives in the panel. On a local file it launches the default desktop application using `open` on macOS or `xdg-open` on Linux. Space toggles a mark, and Insert toggles and advances. F5 copies the marked items or the current entry to the other panel. Press Enter to confirm, then use O to replace or merge, S to skip, or Escape to cancel if a destination exists.
+Explicit paths take precedence over the last saved directories. A missing or unavailable saved path falls back to the current directory. Tab switches panels. Use the arrows, Home, End, and Page Up/Down to move and press **Enter** on `..` to go to the parent directory. **Enter** opens directories and supported archives in the panel. On a local file it launches the default desktop application using `open` on macOS or `xdg-open` on Linux. Space toggles a mark, and Insert toggles and advances. F5 copies the marked items or the current entry to the other panel. Press Enter to confirm. If the destination exists, [choose how to handle the conflict](#copy-conflicts).
 
 | Key | Action |
 | --- | --- |
@@ -74,6 +74,7 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | Ctrl+O | Switch between your current panel layout and command output. [More panel shortcuts](#panel-controls) |
 | F3 | View the current file. Shift+F8 chooses the text encoding. F4 or X toggles text and hex. Arrow keys, Page Up/Down, Home and End navigate the view. Esc or F3 returns to the panels. |
 | F4 | Edit the current local text file. Shift+F8 changes the source encoding. F2 saves. Shift+F2 or Ctrl+Shift+S opens Save As with a choice of encoding. Esc returns to the panels. |
+| Ctrl+G | [Apply a command](#apply-a-command-to-each-entry) to each marked local entry or the current entry. In a ready Git preview it opens history. |
 | F5 | Copy the marks or the cursor item. In the local copy dialog, F6 toggles newer-only copying, F7 edits the mask and F8 enables multiple destinations. |
 | Alt+F6 / Ctrl+A | Create hard or symbolic links / edit Unix permissions and timestamps for local entries. |
 | F6 | Move the marked entries or current item to the other panel. For one source, press R in the Move dialog to rename it in place. |
@@ -304,6 +305,29 @@ In an F5 or F6 dialog, Shift+Tab from the default button to edit the destination
 
 The link and attribute actions are also in **F9 → Files**. Permissions and times apply directly to the selected files and directories. Directory contents and symlink targets are left untouched. Archive F5 operations continue to use the archive extraction or ZIP update dialog. [Copy tests](tests/pty_advanced_copy.py) · [Link tests](tests/pty_links.py) · [Attribute tests](tests/pty_attributes.py)
 
+#### Copy conflicts
+
+When **F5** or **Shift+F5** copies a regular file to another regular file of the same name, **Enter** defaults to **Skip**. The same controls work when extracting to a local folder.
+
+| Key | Result |
+| --- | --- |
+| **O** | Overwrite the destination with the incoming file. |
+| **S** | Skip this file. |
+| **R** | Keep both files. Enter an unused name in the destination folder. Paths and occupied names are rejected. |
+| **A** | Append the incoming bytes to the existing bytes without adding a separator. |
+| **M** | Toggle **Remember** before choosing an action. The choice applies to remaining regular-file conflicts across this job’s destinations. With **M** enabled, **R** picks the first free numbered name, such as `report (2).txt`. |
+| **Esc** | Stop the job, keeping completed copies. |
+
+Append stages a new file beside the destination, so allow space for both files’ contents. It keeps the destination’s permission bits and replaces that directory entry. Other hard links still refer to the original. Folder merges, symlinks and moves have separate prompts. The *only newer* mode uses modification times automatically. ZIP updates have their own confirmation.
+
+### Apply a command to each entry
+
+Mark local entries and press **Ctrl+G** or choose **F9 → Files → Apply command**. With no marks, the command runs once on the cursor entry. For example, enter `wc -c < !.!` to count bytes separately for each file. In a ready Git preview, **Ctrl+G** opens history. Use the Files menu there. The panel keymap action is `apply_command`.
+
+Farma asks for any `!?Title?default!` values once, then starts a separate noninteractive `/bin/sh` in the active directory for each entry in panel order. The [template symbols](#command-customization) for the active name, extension and full path follow the current iteration. `!&` still expands the whole selection. File names and answers are passed as literal arguments. Use `--` with tools that accept it before names starting with a dash.
+
+The console shows each path, output, failed exit statuses and totals. A nonzero exit lets the next entry run. **Esc** in the console or **Ctrl+C** stops the current process group and cancels the queue. Earlier changes remain. **Ctrl+O** returns to the panels. Extract archive members first. Temporary panels are excluded.
+
 ### Command customization
 
 **Insert names and paths.** While building a command, use **Ctrl+Enter** for the active cursor name or **Ctrl+Shift+Enter** for the passive cursor name. **Ctrl+Alt+J** inserts all marked names, falling back to the cursor if nothing is marked. **Ctrl+Alt+P** inserts the active file’s full path. The insertion actions are also in **F9 → Commands**, including each panel’s folder. This menu works on terminals that intercept modified keys. **Ctrl+F** still opens panel fast find.
@@ -498,7 +522,7 @@ With a ZIP open in the passive panel, **F5** adds local selections to the curren
 
 ### Browse and extract an archive
 
-Press **Enter** on an archive, navigate to a member, and press **F3** to read it or **Ctrl+Q** for Quick View. **F5** extracts the marked items, or the current item, to the other local panel. Existing destination files use the usual overwrite, skip and cancel prompts. **Enter** on `..` at the archive root returns to the containing folder.
+Press **Enter** on an archive, navigate to a member, and press **F3** to read it or **Ctrl+Q** for Quick View. **F5** extracts the marked items, or the current item, to the other local panel. Existing destination files use the [copy conflict choices](#copy-conflicts). **Enter** on `..` at the archive root returns to the containing folder.
 
 7z, single-volume RAR (including RAR5), TAR.XZ and TAR.BZ2 use the system libarchive runtime. Farma also recognizes `.txz`, `.tbz` and `.tbz2`. Encrypted archives, split volumes and unsupported codecs produce a diagnostic. Reading RAR requires only libarchive. [Runtime installation](docs/install.md#archive-readers-v0120)
 
@@ -614,7 +638,7 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature and plugin roadmap](docs/PLAN.md) | 40 of 42 items shipped through v0.37.0. [Remaining work](docs/PLAN.md#remaining-work) covers interactive agents and patch review. |
+| [Feature and plugin roadmap](docs/PLAN.md) | 40 of 42 items shipped through v0.38.0. [Remaining work](docs/PLAN.md#remaining-work) covers interactive agents and patch review. |
 | [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | Shipped panel and preview protocols, editor integrations, archive formats and proposed API extensions |

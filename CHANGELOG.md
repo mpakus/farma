@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.38.0 · 2026-12-13
+
+- F5 now offers Rename and Append on regular-file conflicts, including extraction. M remembers the choice for one copy job. Remembered Rename generates numbered copies.
+- Ctrl+G or Files → Apply command runs a shell template separately for each marked local entry. Prompts are answered once. The console reports failures and supports cancellation. Ctrl+G still opens a ready Git preview.
+- All new controls are translated into eight languages.
+
 ## v0.37.0 · 2026-12-13
 
 - Resize the divider and panel heights, toggle either panel or the key bar, and expose command output without losing your place.
