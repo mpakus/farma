@@ -177,10 +177,7 @@ enum NamedAction {
     EditFile(PathBuf),
     CopyCursor(PathBuf),
     Shortcut(usize),
-    Rename {
-        source: PathBuf,
-        parent: PathBuf,
-    },
+    Rename(Box<copy::RenameSource>),
     Directory(PathBuf),
     CreateArchive {
         format: zip_write::Format,
@@ -938,7 +935,7 @@ impl App {
             }
             KeyCode::F(5) if self.job.is_none() => self.transfer(Operation::Copy),
             KeyCode::F(6) if self.job.is_none() && key.modifiers.contains(KeyModifiers::SHIFT) => {
-                self.rename();
+                self.rename(TargetScope::Cursor);
             }
             KeyCode::F(6) if self.job.is_none() => self.transfer(Operation::Move),
             KeyCode::F(7) if self.job.is_none() => self.make_directory(),
@@ -1912,29 +1909,30 @@ impl App {
         self.start_job(operation, job);
     }
 
-    fn rename(&mut self) {
+    fn rename(&mut self, scope: TargetScope) {
         let panel = &self.panels[self.active];
-        let Some(parent) = panel.local_directory() else {
+        if panel.local_directory().is_none() {
             self.status = if panel.zip_directory().is_some() {
                 i18n::tr("Rename a local copy and use F5 to add it to the ZIP.").into()
             } else {
                 i18n::tr("The archive is read-only.").into()
             };
             return;
-        };
-        let mut sources = panel.sources();
-        if sources.len() != 1 {
+        }
+        let mut sources = panel.listed_sources_for(scope);
+        let (Some((path, inode)), None) = (sources.next(), sources.next()) else {
             self.status = i18n::tr("Select one item to rename.").into();
             return;
+        };
+        match copy::RenameSource::capture(path, inode) {
+            Ok(source) => {
+                self.dialog = Some(Dialog::Name {
+                    action: NamedAction::Rename(Box::new(source)),
+                    input: String::new(),
+                });
+            }
+            Err(error) => self.status = status_line(&error.to_string()),
         }
-        let source = sources.remove(0);
-        self.dialog = Some(Dialog::Name {
-            action: NamedAction::Rename {
-                source,
-                parent: parent.to_path_buf(),
-            },
-            input: String::new(),
-        });
     }
 
     fn make_directory(&mut self) {
@@ -2137,7 +2135,7 @@ impl App {
                 ref sources,
                 ..
             } if sources.len() == 1 && matches!(key.code, KeyCode::Char('r' | 'R')) => {
-                self.rename();
+                self.rename(TargetScope::Selection);
             }
             Dialog::Transfer {
                 operation,
@@ -2262,10 +2260,9 @@ impl App {
                     .join(input);
                 self.start_job(Operation::Copy, copy::start_named(source, target));
             }
-            NamedAction::Rename { source, parent } => self.start_job(
-                Operation::Move,
-                copy::start_move(vec![source], parent, Some(OsString::from(input))),
-            ),
+            NamedAction::Rename(source) => {
+                self.start_job(Operation::Move, source.start(input.into()));
+            }
             NamedAction::Directory(parent) => match copy::mkdir(&parent, input.as_ref()) {
                 Ok(()) => {
                     self.status = i18n::format(

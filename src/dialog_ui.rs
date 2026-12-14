@@ -562,6 +562,7 @@ impl crate::Dialog {
                         i18n::format("New name · {0}", &[&labels.join(" → ")])
                     },
                     NamedAction::Link(plan) => plan.body(),
+                    NamedAction::Rename(source) => i18n::format("New name · {0}", &[&crate::panels::display_name(source.path.file_name().unwrap_or_default())]),
                     NamedAction::CopyCursor(source) => i18n::format("Copy {0} to", &[&display_path(source)]),
                     NamedAction::Shortcut(_) => i18n::tr("Enter an absolute folder path").to_owned(),
                     _ => i18n::tr("New name").to_owned(),
@@ -613,7 +614,7 @@ impl crate::NamedAction {
             NamedAction::Link(_) => i18n::tr("Create links"),
             NamedAction::EditFile(_) => i18n::tr("Open or create file"),
             NamedAction::CopyCursor(_) => i18n::tr("Copy current item"),
-            NamedAction::Rename { .. } => i18n::tr("Rename selection"),
+            NamedAction::Rename(_) => i18n::tr("Rename in place"),
             NamedAction::Shortcut(_) => i18n::tr("Edit folder shortcut"),
             NamedAction::Directory(_) => i18n::tr("Create directory"),
             NamedAction::CreateArchive { .. } => i18n::tr("Create archive"),

@@ -1,4 +1,4 @@
-"""Verify copy and delete targets when the panel cursor and marks disagree."""
+"""Verify copy, rename and delete targets when the panel cursor and marks disagree."""
 from pathlib import Path
 import sys
 import tarfile
@@ -10,6 +10,7 @@ from pty_smoke import DOWN, END, HOME, INSERT, confirm_copy, launch
 
 SHIFT_F5, SHIFT_F8, SHIFT_DEL = b"\x1b[15;2~", b"\x1b[19;2~", b"\x1b[3;2~"
 ENTER, ESC, QUIT = b"\r", b"\x1b", b"\x1b[21~"
+SHIFT_F6, F6, F9 = b"\x1b[17;2~", b"\x1b[17~", b"\x1b[20~"
 MARK_TWO = HOME + DOWN + INSERT + INSERT
 
 
@@ -31,6 +32,73 @@ def marked_save(binary, root):
         confirm_copy(term)
         term.wait_for("Copy finished · 2 copied")
         assert {f.name: f.read_text() for f in right.iterdir()} == {"A": "new A content", "B": "B content"}
+        term.send(QUIT)
+
+
+def rename(binary, root):
+    right = root / "passive"
+    right.mkdir()
+    profile = root / "remapped"
+    profile.mkdir()
+    (profile / "config.toml").write_text('[panels]\nrename="Ctrl+Alt+V"\n')
+    menu = F9 + b"\x1b[C" + DOWN * 6 + ENTER
+    for case, marks, action, target in [
+        ("cursor", 0, SHIFT_F6, "C"),
+        ("one", 1, SHIFT_F6, "C"),
+        ("two", 2, SHIFT_F6, "C"),
+        ("menu", 2, menu, "C"),
+        ("remap", 1, b"\x1b[118;7u", "C"),
+        ("move", 1, F6 + b"r", "A"),
+    ]:
+        left = root / case
+        left.mkdir()
+        expected = {name: name.encode() for name in "ABC"}
+        for name, data in expected.items():
+            (left / name).write_bytes(data)
+        env = {"FARMA_HOME": str(profile)} if case == "remap" else {}
+        with launch(binary, left, right, env=env) as term:
+            term.wait_panels()
+            term.send(HOME + DOWN + INSERT * marks + END + action)
+            term.wait_for(f"New name · {target}")
+            term.send(b"changed" + ENTER)
+            term.wait_for("Move finished · 1 moved · 0 skipped · 0 errors")
+            expected["changed"] = expected.pop(target)
+            actual = {f.name: f.read_bytes() for f in left.iterdir()}
+            assert actual == expected, (case, actual)
+            if case == "two":
+                confirm_copy(term)
+                term.wait_for("Copy finished · 2 copied")
+                assert {f.name: f.read_bytes() for f in right.iterdir()} == {"A": b"A", "B": b"B"}
+            term.send(QUIT)
+
+
+def rename_guards(binary, root):
+    left = root / "guards"
+    left.mkdir()
+    for name in "ABC":
+        (left / name).write_bytes(name.encode())
+    with launch(binary, left, root) as term:
+        term.wait_panels()
+        term.send(MARK_TWO + SHIFT_F6)
+        term.wait_for("Rename in place")
+        term.send(b"aborted" + ESC)
+        term.wait_for("2 selected", absent="Rename in place")
+        term.send(SHIFT_F6)
+        term.wait_for("Rename in place")
+        term.send(b"A" + ENTER)
+        term.wait_for("Destination exists")
+        term.send(ESC)
+        term.wait_for("Move cancelled · 0 moved")
+        assert {f.name: f.read_bytes() for f in left.iterdir()} == {n: n.encode() for n in "ABC"}
+        term.send(END + SHIFT_F6)
+        term.wait_for("Rename in place")
+        (left / "C").rename(root / "original")
+        (left / "C").write_bytes(b"replacement")
+        term.send(b"changed" + ENTER)
+        term.wait_for("Move finished · 0 moved · 0 skipped · 1 errors")
+        assert (root / "original").read_bytes() == b"C"
+        assert {f.name: f.read_bytes() for f in left.iterdir()} == {
+            "A": b"A", "B": b"B", "C": b"replacement"}
         term.send(QUIT)
 
 
@@ -88,7 +156,11 @@ def archive(binary, root):
         term.wait_for("fixture.zip")
         term.send(HOME + DOWN + ENTER)
         term.wait_for("ZIP archive")
-        term.send(MARK_TWO + SHIFT_F5)
+        original = path.read_bytes()
+        term.send(MARK_TWO + SHIFT_F6)
+        term.wait_for("Rename a local copy")
+        assert path.read_bytes() == original
+        term.send(SHIFT_F5)
         term.wait_for("Copy 1 item(s)")
         term.send(ENTER)
         term.wait_for("Copy finished · 1 copied")
@@ -134,7 +206,9 @@ def archive(binary, root):
 if __name__ == "__main__":
     binary = Path(sys.argv[1]).resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="farma-cursor-") as work:
+        rename(binary, Path(work))
+        rename_guards(binary, Path(work))
         marked_save(binary, Path(work))
         local(binary, Path(work))
         archive(binary, Path(work))
-    print("Cursor and selection copy, permanent deletion and ZIP member targeting passed.")
+    print("Cursor and selection copy, rename, permanent deletion and ZIP member targeting passed.")

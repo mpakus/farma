@@ -566,7 +566,14 @@ impl Panel {
     }
 
     pub(crate) fn listed_sources(&self) -> impl Iterator<Item = (PathBuf, u64)> {
-        self.selected_entries(TargetScope::Selection)
+        self.listed_sources_for(TargetScope::Selection)
+    }
+
+    pub(crate) fn listed_sources_for(
+        &self,
+        scope: TargetScope,
+    ) -> impl Iterator<Item = (PathBuf, u64)> {
+        self.selected_entries(scope)
             .map(|entry| (self.path.join(&entry.name), entry.inode))
     }
 
@@ -949,7 +956,7 @@ pub(crate) fn display_path(path: &Path) -> String {
     display_name(path.as_os_str())
 }
 
-fn display_name(name: &OsStr) -> String {
+pub(crate) fn display_name(name: &OsStr) -> String {
     let mut displayed = String::new();
     for chunk in name.as_encoded_bytes().utf8_chunks() {
         for character in chunk.valid().chars() {

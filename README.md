@@ -2,7 +2,7 @@
 
 Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-**New in v0.36.0** · Run `farma --doctor` to check PDF and video previews. **F2** keeps your panel marks after a save. **F6** in the viewer opens legacy text in the editor, and **Ctrl+Q** previews it directly.
+**New in v0.36.1** · **Shift+F6** renames the local item under the cursor, even when other entries are marked. The dialog shows the source name. If that entry changes while you type, Farma stops the rename.
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.36.0
+## Download prebuilt binaries · v0.36.1
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.36.0/farma-0.36.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.36.0/farma-0.36.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.36.0/farma-0.36.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.36.0/farma-0.36.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.36.0/farma-0.36.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.36.0/farma-0.36.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.36.0/farma-0.36.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.36.0/farma-0.36.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.36.1/farma-0.36.1-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.36.1/farma-0.36.1-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.36.1/farma-0.36.1-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.36.1/farma-0.36.1-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.36.1/farma-0.36.1-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.36.1/farma-0.36.1-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.36.1/farma-0.36.1-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.36.1/farma-0.36.1-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.36.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.36.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.36.1 release and installer](https://github.com/mpakus/farma/releases/tag/v0.36.1) · [Changelog](CHANGELOG.md)
 
 ## Feature guide
 
@@ -76,7 +76,8 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | F4 | Edit the current local text file. Shift+F8 changes the source encoding. F2 saves. Shift+F2 or Ctrl+Shift+S opens Save As with a choice of encoding. Esc returns to the panels. |
 | F5 | Copy the marks or the cursor item. In the local copy dialog, F6 toggles newer-only copying, F7 edits the mask and F8 enables multiple destinations. |
 | Alt+F6 / Ctrl+A | Create hard or symbolic links / edit Unix permissions and timestamps for local entries. |
-| F6 | Move the marked entries or current item to the other panel. Shift+F6 renames a single selected item in place. |
+| F6 | Move the marked entries or current item to the other panel. For one source, press R in the Move dialog to rename it in place. |
+| Shift+F6 | Rename the current local file or folder in place. Other marks stay selected. F9 → Files → Rename in place does the same. Use F11 → Batch rename for a group. |
 | F7 | Create a directory in the active panel. |
 | Ctrl+F3 / Ctrl+F4 / Ctrl+F5 / Ctrl+F6 | Sort the active panel by name / extension / modification time / size. Repeat to reverse. |
 | Ctrl+H | Toggle hidden entries in the active panel. |
@@ -593,7 +594,7 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature and plugin roadmap](docs/PLAN.md) | 40 of 42 items shipped through v0.36.0. [Remaining work](docs/PLAN.md#remaining-work) covers interactive agents and patch review. |
+| [Feature and plugin roadmap](docs/PLAN.md) | 40 of 42 items shipped through v0.36.1. [Remaining work](docs/PLAN.md#remaining-work) covers interactive agents and patch review. |
 | [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | Shipped panel and preview protocols, editor integrations, archive formats and proposed API extensions |

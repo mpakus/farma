@@ -27,23 +27,41 @@ pub(crate) fn mkdir(parent: &Path, name: &OsStr) -> io::Result<()> {
     Ok(())
 }
 
-pub(crate) fn start_move(
-    sources: Vec<PathBuf>,
-    destination: PathBuf,
-    rename_to: Option<OsString>,
-) -> io::Result<Job> {
-    if let Some(name) = &rename_to {
-        validate_leaf(name)?;
-        if sources.len() != 1 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                tr("select one entry to rename"),
-            ));
-        }
-    }
+pub(crate) fn start_move(sources: Vec<PathBuf>, destination: PathBuf) -> io::Result<Job> {
     start_job("farma-move", move |worker| {
-        worker.move_selection(&sources, &destination, rename_to.as_deref())
+        worker.move_selection(&sources, &destination, None)
     })
+}
+
+/// The entry shown when the name dialog opened, before any collision prompt.
+pub(crate) struct RenameSource {
+    pub path: PathBuf,
+    stamp: Stat,
+}
+
+impl RenameSource {
+    pub(crate) fn capture(path: PathBuf, listed_inode: u64) -> io::Result<Self> {
+        let stamp = rustix::fs::lstat(&path)?;
+        if stamp.st_ino != listed_inode {
+            return Err(io::Error::other(tr("entry changed before rename")));
+        }
+        Ok(Self { path, stamp })
+    }
+
+    pub(crate) fn start(self, name: OsString) -> io::Result<Job> {
+        validate_leaf(&name)?;
+        start_job("farma-move", move |worker| {
+            let parent = self
+                .path
+                .parent()
+                .ok_or_else(|| io::Error::other(tr("missing parent directory")))?;
+            worker.move_selection(
+                std::slice::from_ref(&self.path),
+                parent,
+                Some((&name, &self.stamp)),
+            )
+        })
+    }
 }
 
 /// Identifies the local directory entry shown in a removal confirmation.
@@ -182,7 +200,7 @@ impl Worker {
         &mut self,
         sources: &[PathBuf],
         destination: &Path,
-        rename_to: Option<&OsStr>,
+        rename_to: Option<(&OsStr, &Stat)>,
     ) -> io::Result<()> {
         let destination = destination.canonicalize()?;
         let directory = open_directory(&destination)?;
@@ -213,11 +231,17 @@ impl Worker {
         source: &Path,
         destination: &Path,
         directory: &File,
-        rename_to: Option<&OsStr>,
+        rename_to: Option<(&OsStr, &Stat)>,
     ) -> io::Result<()> {
         let (parent, name) = open_parent(source)?;
-        let target_name = rename_to.unwrap_or(name);
         let original = stat_entry(&parent, name)?;
+        let target_name = match rename_to {
+            Some((_, stamp)) if !same_version(stamp, &original) => {
+                return Err(io::Error::other(tr("entry changed before rename")));
+            }
+            Some((new_name, _)) => new_name,
+            None => name,
+        };
         let existing = optional_stat(directory, target_name)?;
         let target = destination.join(target_name);
         if let Some(existing) = &existing {
@@ -521,17 +545,34 @@ mod tests {
     }
 
     #[test]
+    fn rename_rejects_a_replacement_before_or_after_opening_the_dialog() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("item");
+        let saved = directory.path().join("original");
+        fs::write(&path, b"original")?;
+        let inode = fs::symlink_metadata(&path)?.ino();
+        let source = RenameSource::capture(path.clone(), inode)?;
+        fs::rename(&path, &saved)?;
+        fs::write(&path, b"new file")?;
+        assert!(RenameSource::capture(path.clone(), inode).is_err());
+        let report = finish(source.start("renamed".into())?);
+        assert_eq!(report.copied, 0);
+        assert_eq!(report.errors.len(), 1);
+        assert_eq!(fs::read(path)?, b"new file");
+        assert_eq!(fs::read(saved)?, b"original");
+        assert!(!directory.path().join("renamed").exists());
+        Ok(())
+    }
+
+    #[test]
     fn move_does_not_replace_a_changed_collision_target() -> io::Result<()> {
         let directory = tempfile::tempdir()?;
         let source = directory.path().join("old");
         let target = directory.path().join("new");
         fs::write(&source, b"source")?;
         fs::write(&target, b"before")?;
-        let job = start_move(
-            vec![source.clone()],
-            directory.path().to_owned(),
-            Some("new".into()),
-        )?;
+        let job = RenameSource::capture(source.clone(), fs::symlink_metadata(&source)?.ino())?
+            .start("new".into())?;
         let Event::Conflict { respond, .. } =
             job.events.recv_timeout(Duration::from_secs(5)).unwrap()
         else {
@@ -546,11 +587,10 @@ mod tests {
         assert_eq!(fs::read(&target)?, b"existing file changed");
 
         fs::remove_file(&target)?;
-        let report = finish(start_move(
-            vec![source.clone()],
-            directory.path().to_owned(),
-            Some("new".into()),
-        )?);
+        let report = finish(
+            RenameSource::capture(source.clone(), fs::symlink_metadata(&source)?.ino())?
+                .start("new".into())?,
+        );
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         assert_eq!(report.copied, 1);
         assert_eq!(fs::read(&target)?, b"source");
@@ -593,11 +633,10 @@ mod tests {
         let directory = tempfile::tempdir()?;
         let source = directory.path().join("lower");
         fs::write(&source, b"original")?;
-        let report = finish(start_move(
-            vec![source],
-            directory.path().to_owned(),
-            Some("LOWER".into()),
-        )?);
+        let report = finish(
+            RenameSource::capture(source.clone(), fs::symlink_metadata(&source)?.ino())?
+                .start("LOWER".into())?,
+        );
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         assert_eq!(report.copied, 1);
         assert_eq!(
@@ -687,7 +726,6 @@ mod tests {
         let report = finish(start_move(
             vec![source.clone()],
             destination.path().to_owned(),
-            None,
         )?);
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         assert_eq!(report.copied, 1);

@@ -92,7 +92,7 @@ impl TransferSources {
                 paths,
             } => start_prepared(destination, move |cancel| archive.stage(&paths, cancel)),
             Self::Panel { paths, .. } if matches!(operation, Operation::Move) => {
-                start_move(paths, destination, None)
+                start_move(paths, destination)
             }
             Self::Panel { paths, .. } => start(paths, destination),
             Self::Results(hits) => start_job("farma-search-copy", move |worker| {

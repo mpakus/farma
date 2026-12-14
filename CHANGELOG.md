@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.36.1 · 2026-12-13
+
+- Shift+F6 and Files → Rename in place target the local file or folder under the cursor. Other marked entries stay selected.
+- The rename dialog shows the source name. Farma checks that the entry still matches before renaming and refuses a replacement at the same path.
+- F6 → R still renames a single selected source. F11 → Batch rename still works on the marked group.
+
 ## v0.36.0 · 2026-12-12
 
 - Keep panel marks after F2 saves. Temporary search results follow the editor’s own save and reject external replacements, even after a manual reload.

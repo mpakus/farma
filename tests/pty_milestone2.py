@@ -63,9 +63,9 @@ def files(binary, root):
         term.send(b"\t" + HOME + DOWN + F6)
         term.wait_for("Move selection")
         term.send(b"r")
-        term.wait_for("Rename selection")
+        term.wait_for("Rename in place")
         term.send(b"renamed.txt" + ENTER)
-        term.wait_for("renamed.txt", absent="Rename selection")
+        term.wait_for("renamed.txt", absent="Rename in place")
         renamed = right / "renamed.txt"
         assert renamed.is_file() and not target.exists()
 
