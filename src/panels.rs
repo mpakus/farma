@@ -197,6 +197,14 @@ impl Panel {
         });
     }
 
+    pub(crate) fn reread_archive(&mut self, archive: &Arc<Archive>) {
+        if let Some(current) = self.archive()
+            && current.check_stamp(archive.stamp()).is_err()
+        {
+            self.replace_archive(archive);
+        }
+    }
+
     pub(crate) fn replace_archive(&mut self, archive: &Arc<Archive>) {
         let Some(mount) = &mut self.mount else {
             return;
@@ -534,6 +542,49 @@ impl Panel {
 
     fn last_row(&self) -> usize {
         self.entries.len().saturating_sub(1)
+    }
+
+    pub(crate) fn cursor_name(&self) -> Option<OsString> {
+        self.entries.get(self.cursor).map(|e| e.name.clone())
+    }
+
+    pub(crate) fn focus_name(&mut self, name: Option<&OsStr>) {
+        self.cursor = self
+            .entries
+            .iter()
+            .position(|e| Some(e.name.as_os_str()) == name)
+            .unwrap_or_default();
+    }
+
+    pub(crate) fn mark_range(
+        &mut self,
+        key: crossterm::event::KeyCode,
+        selecting: Option<bool>,
+    ) -> Option<bool> {
+        let last = self.last_row();
+        let (rows, next) = crate::panel_controls::stroke(key, self.cursor, last, self.page_size);
+        let first = self.entries.get(self.cursor)?;
+        let first = if first.kind == EntryKind::Parent {
+            self.entries.get(self.cursor + 1)?
+        } else {
+            first
+        };
+        let mark = selecting.unwrap_or_else(|| !self.is_marked(first));
+        if selecting.is_none() {
+            self.previous_marks = Some(Arc::clone(&self.marks));
+        }
+        let marks = Arc::make_mut(&mut self.marks);
+        for e in &self.entries[rows] {
+            if e.kind != EntryKind::Parent {
+                if mark {
+                    marks.insert(e.name.clone(), e.inode);
+                } else {
+                    marks.remove(&e.name);
+                }
+            }
+        }
+        self.cursor = next;
+        Some(mark)
     }
 
     pub(crate) fn mark(&mut self) {

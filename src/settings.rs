@@ -63,6 +63,27 @@ const PANELS: &[Action] = &[
     ("record_macro", "Record macro", &["Ctrl+."]),
     ("menu", "Menu bar", &["F9"]),
     ("console", "Show or hide panels", &["Ctrl+O"]),
+    ("swap_panels", "Swap panels", &["Ctrl+U"]),
+    ("refresh", "Reread", &["Ctrl+R"]),
+    ("same_folder", "Same folder", &["Ctrl+Alt+S"]),
+    ("toggle_left", "Toggle left panel", &["Ctrl+F1"]),
+    ("toggle_right", "Toggle right panel", &["Ctrl+F2"]),
+    ("toggle_passive", "Toggle passive panel", &["Ctrl+Alt+H"]),
+    ("toggle_keybar", "Toggle key bar", &["Ctrl+B"]),
+    ("divider_left", "Divider left", &["Ctrl+Left"]),
+    ("divider_right", "Divider right", &["Ctrl+Right"]),
+    ("reset_width", "Reset width", &["Ctrl+Alt+Left"]),
+    ("shorter", "Shorten panels", &["Ctrl+Up"]),
+    ("taller", "Taller panels", &["Ctrl+Down"]),
+    ("shorter_active", "Shorten active panel", &["Ctrl+Shift+Up"]),
+    ("taller_active", "Taller active panel", &["Ctrl+Shift+Down"]),
+    ("reset_height", "Reset heights", &["Ctrl+Alt+Up"]),
+    ("range_up", "Mark up", &["Shift+Up"]),
+    ("range_down", "Mark down", &["Shift+Down"]),
+    ("range_home", "Mark to start", &["Shift+Home"]),
+    ("range_end", "Mark to end", &["Shift+End"]),
+    ("range_page_up", "Mark page up", &["Shift+PageUp"]),
+    ("range_page_down", "Mark page down", &["Shift+PageDown"]),
     ("left_volumes", "Left panel volumes", &["Alt+F1"]),
     ("right_volumes", "Right panel volumes", &["Alt+F2"]),
     ("folder_history", "Folder history", &["Alt+F12"]),
@@ -108,7 +129,7 @@ const PANELS: &[Action] = &[
     ("video_start", "Video beginning", &["Alt+1"]),
     ("video_middle", "Video midpoint", &["Alt+2"]),
     ("video_end", "Video end", &["Alt+3"]),
-    ("video_play", "Play video", &["Ctrl+P"]),
+    ("video_play", "Passive panel / play video", &["Ctrl+P"]),
     ("image_zoom_in", "Zoom image in", &["Alt+="]),
     ("image_zoom_out", "Zoom image out", &["Alt+-"]),
     ("image_fit", "Fit image to panel", &["Alt+0"]),
@@ -216,6 +237,14 @@ impl Chord {
     fn from_event(event: KeyEvent) -> Self {
         let mut key = event.code;
         let mut modifiers = event.modifiers;
+        if key == KeyCode::KeypadBegin && modifiers.contains(KeyModifiers::CONTROL) {
+            key = if modifiers.contains(KeyModifiers::ALT) {
+                KeyCode::Up
+            } else {
+                KeyCode::Left
+            };
+            modifiers.insert(KeyModifiers::ALT);
+        }
         if key == KeyCode::BackTab {
             key = KeyCode::Tab;
             modifiers.insert(KeyModifiers::SHIFT);

@@ -23,6 +23,7 @@ mod kubernetes;
 mod links;
 mod macros;
 mod masks;
+mod panel_controls;
 mod panels;
 mod plugin_menu;
 mod plugins;
@@ -243,6 +244,7 @@ enum Opened {
     ArchiveView(Arc<Archive>, PathBuf),
     VolumeMenu(usize, Vec<PathBuf>),
     Archive(Archive),
+    Reread(usize, Arc<Archive>),
     Viewer(ViewerFile),
     Editor(Box<Editor>),
 }
@@ -274,6 +276,7 @@ struct App {
     menu: Option<classic::Menu>,
     console: console::Console,
     console_panel: usize,
+    controls: panel_controls::Controls,
     dialog_state: dialog_ui::State,
     help: Option<Help>,
     recording: Option<Vec<String>>,
@@ -320,19 +323,15 @@ impl Footers {
     }
 }
 
-fn panel_layout(area: Rect, status: u16) -> [Rect; 5] {
+fn panel_layout(area: Rect, status: u16, hide_keys: bool) -> [Rect; 5] {
     Layout::vertical([
         Constraint::Length(1),
         Constraint::Min(0),
         Constraint::Length(status),
         Constraint::Length(1),
-        Constraint::Length(1),
+        Constraint::Length(u16::from(!hide_keys)),
     ])
     .areas(area)
-}
-
-fn split_panels(body: Rect) -> [Rect; 2] {
-    Layout::horizontal([Constraint::Ratio(1, 2), Constraint::Ratio(1, 2)]).areas(body)
 }
 
 impl App {
@@ -366,12 +365,18 @@ impl App {
             batch.draw(frame);
         }
         if let Some(differences) = &mut self.differences {
-            let [_, body, _, _, _] = panel_layout(frame.area(), status_height);
+            let [_, body, _, _, _] =
+                panel_layout(frame.area(), status_height, self.controls.hide_keys);
             differences.draw(frame, body);
         }
         if let Some(browser) = &mut self.provider_browser {
-            let [_, body, _, _, _] = panel_layout(frame.area(), status_height);
-            browser.draw(frame, split_panels(body)[self.active], &self.footers.viewer);
+            let [_, body, _, _, _] =
+                panel_layout(frame.area(), status_height, self.controls.hide_keys);
+            browser.draw(
+                frame,
+                self.controls.areas(body)[self.active],
+                &self.footers.viewer,
+            );
         }
         if let Some(menu) = &mut self.plugins {
             menu.draw(frame, &self.quick_view.plugin_list());
@@ -391,14 +396,28 @@ impl App {
     }
 
     fn draw_panels(&mut self, frame: &mut Frame) {
-        let [top, body, status, prompt, keys] = panel_layout(frame.area(), self.status_height());
+        let [top, body, status, prompt, keys] =
+            panel_layout(frame.area(), self.status_height(), self.controls.hide_keys);
         classic::top(frame, top, self.menu.as_ref().map(|m| m.group));
-        if self.console.visible {
+        if self.controls.hidden == Some(self.active) {
+            self.controls.hidden = None;
+        }
+        let areas = self.controls.place(body);
+        if self.console.visible
+            || self.controls.hidden.is_some()
+            || areas.iter().any(|a| a.height < body.height)
+        {
             self.console.draw_output(frame, body);
-        } else {
+        }
+        if !self.console.visible {
             let media_visible = self.panels_unobstructed();
-            for (index, (panel, area)) in self.panels.iter_mut().zip(split_panels(body)).enumerate()
-            {
+            for (index, (panel, area)) in self.panels.iter_mut().zip(areas).enumerate() {
+                if self.controls.hidden == Some(index) || area.is_empty() {
+                    continue;
+                }
+                if area.height < body.height || self.controls.hidden.is_some() {
+                    frame.render_widget(ratatui::widgets::Clear, area);
+                }
                 if let Some(temporary) = &mut self.temp_panels[index] {
                     temporary.draw(frame, area, index == self.active);
                 } else if index != self.active
@@ -519,6 +538,7 @@ impl App {
     }
 
     fn paste(&mut self, text: &str) {
+        self.controls.selecting = None;
         if self.recording.is_some() && self.dialog.is_none() {
             return;
         }
@@ -563,7 +583,20 @@ impl App {
 
     fn key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
+            if !key.modifiers.contains(KeyModifiers::SHIFT) {
+                self.controls.selecting = None;
+            }
             return true;
+        }
+        if self.controls.selecting.is_some()
+            && !self
+                .profile
+                .settings
+                .keymap
+                .resolve(Context::Panels, key)
+                .is_some_and(panel_controls::range_key)
+        {
+            self.controls.selecting = None;
         }
         if self.recording.is_some() && self.dialog.is_none() {
             self.record_key(key);
@@ -838,8 +871,12 @@ impl App {
             return false;
         }
         match key.code {
-            KeyCode::Char('t') => self.toggle_tree(),
+            KeyCode::Char('t') => {
+                self.controls.hidden = None;
+                self.toggle_tree();
+            }
             KeyCode::Char('l' | 'q') => {
+                self.controls.hidden = None;
                 self.tree = None;
                 self.console.visible = false;
                 self.quick_view.toggle(if key.code == KeyCode::Char('l') {
@@ -854,7 +891,8 @@ impl App {
     }
 
     fn dispatch_panel(&mut self, key: KeyEvent) {
-        if self.temp_panel_key(key)
+        if self.control_panels(key)
+            || self.temp_panel_key(key)
             || self.command_line_key(key)
             || self.metadata_key(key)
             || self.panel_mode_key(key)
@@ -876,10 +914,6 @@ impl App {
             }
             (KeyCode::F(2), _) => {
                 self.open_menu(classic::USER);
-                return;
-            }
-            (KeyCode::Char('o'), KeyModifiers::CONTROL) => {
-                self.console.visible = !self.console.visible;
                 return;
             }
             (KeyCode::F(3..=8), _) | (KeyCode::Char('q'), KeyModifiers::CONTROL) => {
@@ -1178,6 +1212,7 @@ impl App {
     }
 
     fn show_panel_view(&mut self, side: usize, id: &str) {
+        self.controls.hidden = None;
         self.tree = None;
         self.console.visible = false;
         self.active = side ^ 1;
@@ -1262,8 +1297,7 @@ impl App {
             }
             Some(Command::Refresh) => {
                 if menu.group == 0 || menu.group == 4 {
-                    let result = self.panels[side].refresh();
-                    self.navigation_result(result);
+                    self.reread(side);
                 } else if let Some(error) = self.refresh_panels() {
                     self.navigation_result(Err(error));
                 }
@@ -1275,16 +1309,6 @@ impl App {
             Some(Command::RunLine) => self
                 .console
                 .request_foreground_command(self.panels[self.active].last_local_directory()),
-            Some(Command::Swap) => {
-                self.panels.swap(0, 1);
-                self.temp_panels.swap(0, 1);
-                self.last_folders.swap(0, 1);
-                self.active ^= 1;
-                self.console_panel ^= 1;
-                if let Some(find) = &mut self.find {
-                    find.panel ^= 1;
-                }
-            }
             Some(Command::Screen(index)) => self.switch_screen(index),
             Some(Command::Document(entry)) => self.reopen_document(entry),
             Some(Command::Association(path, command)) => self.execute_association(&path, &command),
@@ -1304,6 +1328,7 @@ impl App {
     }
 
     fn mouse(&mut self, event: MouseEvent, screen: Rect) -> bool {
+        self.controls.selecting = None;
         if self.batch.is_some() || (self.recording.is_some() && self.dialog.is_none()) {
             return true;
         }
@@ -1358,7 +1383,11 @@ impl App {
         {
             return true;
         }
-        let [top, body, _, prompt, keys] = panel_layout(screen, self.status_height());
+        let [top, body, _, prompt, keys] = panel_layout(
+            screen,
+            self.status_height(),
+            self.context() == Context::Panels && self.controls.hide_keys,
+        );
         if self.context() == Context::Panels
             && event.row == top.y
             && !self.menu.as_ref().is_some_and(classic::Menu::is_modal_list)
@@ -1397,8 +1426,11 @@ impl App {
     }
 
     fn click_panel(&mut self, body: Rect, event: MouseEvent) {
-        let panels = split_panels(body);
+        let panels = self.controls.areas(body);
         let side = usize::from(event.column >= panels[1].x);
+        if self.controls.hidden == Some(side) || event.row >= panels[side].bottom() {
+            return;
+        }
         if let Some(panel) = &mut self.temp_panels[side] {
             self.active = side;
             panel.click(panels[side], event.row);
@@ -1734,7 +1766,13 @@ impl App {
                 self.finish_reveal(side);
             }
             Ok(Opened::ArchiveView(archive, member)) => self.view_path(member, Some(archive)),
+            Ok(Opened::Reread(side, archive)) => {
+                self.panels[side].reread_archive(&archive);
+                self.status.clear();
+                self.quick_view.invalidate();
+            }
             Ok(Opened::Folder(side, panel)) => {
+                self.controls.hidden = None;
                 self.temp_panels[side] = None;
                 if let Some(panel) = panel {
                     self.panels[side] = *panel;
@@ -2499,6 +2537,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
             app.quick_view.invalidate();
         }
         if app.quick_view.enabled()
+            && app.controls.hidden.is_none()
             && app.temp_panels.iter().all(Option::is_none)
             && !app.console.visible
             && app.editor.is_none()
@@ -2670,6 +2709,7 @@ async fn run_ui(
         updates: updates::Updates::new(),
 
         console_panel: 0,
+        controls: panel_controls::Controls::default(),
         dialog_state: dialog_ui::State::default(),
         help: None,
         recording: None,

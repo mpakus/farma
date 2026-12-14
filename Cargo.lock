@@ -384,7 +384,7 @@ dependencies = [
 
 [[package]]
 name = "farma"
-version = "0.36.1"
+version = "0.37.0"
 dependencies = [
  "base64",
  "chacha20poly1305",

@@ -508,7 +508,11 @@ impl Console {
             }
         }
         lines.reverse();
-        frame.render_widget(Paragraph::new(lines.join("\n")).style(COMMAND), area);
+        let height = u16::try_from(lines.len()).unwrap_or(area.height);
+        frame.render_widget(
+            Paragraph::new(lines.join("\n")).style(COMMAND),
+            Rect::new(area.x, area.bottom() - height, area.width, height),
+        );
     }
 }
 

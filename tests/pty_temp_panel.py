@@ -46,6 +46,10 @@ def marked_copy(binary, left, right):
         term.send(b"\x1b[19~")  # F8 must never target the file hidden underneath the panel.
         term.wait_for("unavailable in the temporary panel")
         assert (left / original).exists()
+        term.send(HOME + b"\x1b[1;2F")
+        term.wait_for("4 marked")
+        term.send(HOME + b"\x1b[1;2F")
+        term.wait_for("0 marked")
         for name in names:
             term.send(HOME + DOWN * order.index(name) + INSERT)
         term.send(HOME + DOWN * order.index("unmarked.log") + TAB + TAB + F5)

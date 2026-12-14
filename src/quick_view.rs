@@ -272,11 +272,15 @@ impl QuickView {
             self.schedule();
         }
     }
+    pub(crate) fn has_video(&self) -> bool {
+        matches!(&self.result, Some(Ok(Content::File(preview))) if preview.video.is_some())
+    }
+
     pub(crate) fn play(&self) -> io::Result<crate::desktop::Launcher> {
         let Some(source) = &self.source else {
             return Err(io::Error::other(i18n::tr("Select a video in Quick View.")));
         };
-        if !matches!(&self.result, Some(Ok(Content::File(preview))) if preview.video.is_some()) {
+        if !self.has_video() {
             return Err(io::Error::other(i18n::tr("Select a video in Quick View.")));
         }
         if source.archive.is_some() {

@@ -113,3 +113,23 @@ Editor · {0}	Редактор · {0}	Редактор · {0}	エディター ·
 Viewer · {0}	Просмотр · {0}	Перегляд · {0}	ビューアー · {0}	Visor · {0}	Betrachter · {0}	Visualizzatore · {0}	Visare · {0}
 History data is too large	Данные истории слишком велики	Дані історії завеликі	履歴データが大きすぎます	El historial es demasiado grande	Die Verlaufsdaten sind zu groß	La cronologia è troppo grande	Historiken är för stor
 History: {0}	История: {0}	Історія: {0}	履歴: {0}	Historial: {0}	Verlauf: {0}	Cronologia: {0}	Historik: {0}
+Same folder	Та же папка	Та сама папка	同じフォルダー	Misma carpeta	Gleicher Ordner	Stessa cartella	Samma mapp
+Toggle left panel	Показать или скрыть левую панель	Показати або сховати ліву панель	左パネルの表示切替	Mostrar u ocultar panel izquierdo	Linkes Panel ein-/ausblenden	Mostra o nascondi pannello sinistro	Visa eller dölj vänster panel
+Toggle right panel	Показать или скрыть правую панель	Показати або сховати праву панель	右パネルの表示切替	Mostrar u ocultar panel derecho	Rechtes Panel ein-/ausblenden	Mostra o nascondi pannello destro	Visa eller dölj höger panel
+Toggle passive panel	Показать или скрыть пассивную панель	Показати або сховати пасивну панель	非アクティブパネルの表示切替	Mostrar u ocultar panel inactivo	Inaktives Panel ein-/ausblenden	Mostra o nascondi pannello inattivo	Visa eller dölj inaktiv panel
+Toggle key bar	Показать или скрыть панель клавиш	Показати або сховати панель клавіш	キー表示の切替	Mostrar u ocultar barra de teclas	Tastenleiste ein-/ausblenden	Mostra o nascondi barra dei tasti	Visa eller dölj tangentlisten
+Divider left	Сдвинуть границу влево	Зсунути межу ліворуч	境界を左へ	Mover divisor a la izquierda	Trenner nach links	Sposta divisore a sinistra	Flytta avdelaren åt vänster
+Divider right	Сдвинуть границу вправо	Зсунути межу праворуч	境界を右へ	Mover divisor a la derecha	Trenner nach rechts	Sposta divisore a destra	Flytta avdelaren åt höger
+Reset width	Сбросить ширину	Скинути ширину	幅をリセット	Restablecer ancho	Breite zurücksetzen	Ripristina larghezza	Återställ bredd
+Shorten panels	Уменьшить высоту панелей	Зменшити висоту панелей	両パネルを低くする	Reducir altura de paneles	Panels verkürzen	Riduci altezza pannelli	Minska panelernas höjd
+Taller panels	Увеличить высоту панелей	Збільшити висоту панелей	両パネルを高くする	Aumentar altura de paneles	Panels vergrößern	Aumenta altezza pannelli	Öka panelernas höjd
+Shorten active panel	Уменьшить высоту активной панели	Зменшити висоту активної панелі	アクティブパネルを低くする	Reducir altura del panel activo	Aktives Panel verkürzen	Riduci altezza pannello attivo	Minska den aktiva panelens höjd
+Taller active panel	Увеличить высоту активной панели	Збільшити висоту активної панелі	アクティブパネルを高くする	Aumentar altura del panel activo	Aktives Panel vergrößern	Aumenta altezza pannello attivo	Öka den aktiva panelens höjd
+Reset heights	Сбросить высоту панелей	Скинути висоту панелей	高さをリセット	Restablecer alturas	Höhen zurücksetzen	Ripristina altezze	Återställ höjder
+Mark up	Выделить вверх	Позначити вгору	上へ選択	Marcar hacia arriba	Nach oben markieren	Seleziona verso l’alto	Markera uppåt
+Mark down	Выделить вниз	Позначити вниз	下へ選択	Marcar hacia abajo	Nach unten markieren	Seleziona verso il basso	Markera nedåt
+Mark to start	Выделить до начала	Позначити до початку	先頭まで選択	Marcar hasta el inicio	Bis zum Anfang markieren	Seleziona fino all’inizio	Markera till början
+Mark to end	Выделить до конца	Позначити до кінця	末尾まで選択	Marcar hasta el final	Bis zum Ende markieren	Seleziona fino alla fine	Markera till slutet
+Mark page up	Выделить страницу вверх	Позначити сторінку вгору	上のページまで選択	Marcar página anterior	Seite nach oben markieren	Seleziona pagina precedente	Markera en sida upp
+Mark page down	Выделить страницу вниз	Позначити сторінку вниз	下のページまで選択	Marcar página siguiente	Seite nach unten markieren	Seleziona pagina successiva	Markera en sida ned
+Passive panel / play video	Пассивная панель / воспроизвести видео	Пасивна панель / відтворити відео	非アクティブパネル / 動画再生	Panel inactivo / reproducir vídeo	Inaktives Panel / Video abspielen	Pannello inattivo / riproduci video	Inaktiv panel / spela video

@@ -238,6 +238,22 @@ impl Panel {
         }
     }
 
+    pub(crate) fn mark_range(&mut self, key: KeyCode, selecting: Option<bool>) -> Option<bool> {
+        let id = self.order.get(self.cursor)?;
+        let mark = selecting.unwrap_or_else(|| !self.snapshot.marked.contains(id));
+        let (rows, next) =
+            crate::panel_controls::stroke(key, self.cursor, self.order.len() - 1, self.page);
+        for id in &self.order[rows] {
+            if mark {
+                self.snapshot.marked.insert(*id);
+            } else {
+                self.snapshot.marked.remove(id);
+            }
+        }
+        self.cursor = next;
+        Some(mark)
+    }
+
     fn key(&mut self, key: KeyEvent) -> Option<Action> {
         let last = self.order.len().saturating_sub(1);
         if navigate(key, &mut self.cursor, last, self.page) {

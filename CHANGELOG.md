@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.37.0 · 2026-12-13
+
+- Resize the divider and panel heights, toggle either panel or the key bar, and expose command output without losing your place.
+- Ctrl+U swaps sides. Ctrl+R rereads the active folder or archive. Ctrl+Alt+S opens the same folder on the other side and matches the cursor by name.
+- Hold Shift with Up, Down, Home, End, Page Up or Page Down to mark or unmark ranges in local, archive and temporary panels.
+- Ctrl+P toggles the opposite panel or plays a ready video preview. Ctrl+Alt+H always toggles the opposite panel. Use F9 → Commands or remap the controls if your terminal intercepts a shortcut.
+
 ## v0.36.1 · 2026-12-13
 
 - Shift+F6 and Files → Rename in place target the local file or folder under the cursor. Other marked entries stay selected.

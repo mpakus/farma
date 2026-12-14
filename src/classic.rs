@@ -271,7 +271,6 @@ pub(crate) enum Command {
     Refresh,
     Shell,
     RunLine,
-    Swap,
     User(usize),
     EditorAction(crate::editor_plugins::actions::Action),
     Sets(crate::working_sets::Action),
@@ -290,10 +289,10 @@ pub(crate) struct Menu {
 }
 
 const COMMANDS: &[(&str, Command)] = {
-    use Command::{Binding, Refresh, RunLine, Shell, Swap};
+    use Command::{Binding, Refresh, RunLine, Shell};
     &[
         ("User menu", Binding("user_menu")),
-        ("Swap panels", Swap),
+        ("Swap panels", Binding("swap_panels")),
         ("Show or hide panels", Binding("console")),
         ("Reread panels", Refresh),
         ("Terminal shell", Shell),
@@ -315,6 +314,26 @@ const COMMANDS: &[(&str, Command)] = {
         ("Insert active folder", Binding("insert_folder")),
         ("Insert passive folder", Binding("insert_passive_folder")),
         ("Complete command line", Binding("complete_command")),
+        ("Reread", Binding("refresh")),
+        ("Same folder", Binding("same_folder")),
+        ("Toggle left panel", Binding("toggle_left")),
+        ("Toggle right panel", Binding("toggle_right")),
+        ("Toggle passive panel", Binding("toggle_passive")),
+        ("Toggle key bar", Binding("toggle_keybar")),
+        ("Divider left", Binding("divider_left")),
+        ("Divider right", Binding("divider_right")),
+        ("Reset width", Binding("reset_width")),
+        ("Shorten panels", Binding("shorter")),
+        ("Taller panels", Binding("taller")),
+        ("Shorten active panel", Binding("shorter_active")),
+        ("Taller active panel", Binding("taller_active")),
+        ("Reset heights", Binding("reset_height")),
+        ("Mark up", Binding("range_up")),
+        ("Mark down", Binding("range_down")),
+        ("Mark to start", Binding("range_home")),
+        ("Mark to end", Binding("range_end")),
+        ("Mark page up", Binding("range_page_up")),
+        ("Mark page down", Binding("range_page_down")),
     ]
 };
 
