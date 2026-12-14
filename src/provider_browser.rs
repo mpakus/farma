@@ -187,7 +187,10 @@ impl App {
                 self.plugins = None;
                 match info.id.as_str() {
                     crate::panels::compare::recursive::ID => {
-                        self.start_comparison(crate::panels::compare::Mode::Recursive);
+                        self.start_comparison(crate::panels::compare::Mode::Recursive {
+                            selected: false,
+                            depth: None,
+                        });
                     }
                     crate::batch::ID => self.batch_rename(),
                     crate::working_sets::ID => self.show_sets(),

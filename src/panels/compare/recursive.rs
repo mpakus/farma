@@ -185,13 +185,42 @@ fn different(
     }
 }
 
-pub(super) fn scan(roots: [PathBuf; 2], cancel: &AtomicBool) -> io::Result<Tree> {
+fn check_marks(
+    roots: &[PathBuf; 2],
+    both: [&super::Marks; 2],
+    entries: &BTreeMap<OsString, [Option<Stat>; 2]>,
+    cancel: &AtomicBool,
+) -> io::Result<()> {
+    for (side, selected) in both.iter().enumerate() {
+        for (name, inode) in *selected {
+            check_cancel(cancel)?;
+            if entries
+                .get(name)
+                .and_then(|e| e[side])
+                .is_none_or(|s| s.st_ino != *inode)
+            {
+                return Err(changed(&roots[side].join(name)));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn scan(
+    roots: [PathBuf; 2],
+    marks: Option<[&super::Marks; 2]>,
+    limit: Option<u16>,
+    cancel: &AtomicBool,
+) -> io::Result<Tree> {
+    if marks.is_some_and(|both| both.iter().all(|m| m.is_empty())) {
+        return Err(io::Error::other(tr("Mark entries in either panel first.")));
+    }
     let handles = [root_dir(&roots[0])?, root_dir(&roots[1])?];
     let stamps = [fstat(&handles[0])?, fstat(&handles[1])?];
-    let mut pending = vec![(PathBuf::new(), stamps.map(Some))];
+    let mut pending = vec![(PathBuf::new(), stamps.map(Some), 0_usize)];
     let mut rows = Vec::new();
     let mut buffer = vec![0; 128 * 1024];
-    while let Some((relative, expected)) = pending.pop() {
+    while let Some((relative, expected, depth)) = pending.pop() {
         check_cancel(cancel)?;
         let mut dirs = [None, None];
         let mut entries = BTreeMap::<OsString, [Option<Stat>; 2]>::new();
@@ -205,13 +234,22 @@ pub(super) fn scan(roots: [PathBuf; 2], cancel: &AtomicBool) -> io::Result<Tree>
                 check_cancel(cancel)?;
                 let entry = entry?;
                 let name = OsStr::from_bytes(entry.file_name().to_bytes());
-                if name == "." || name == ".." {
+                if name == "."
+                    || name == ".."
+                    || (depth == 0
+                        && marks.is_some_and(|both| both.iter().all(|m| !m.contains_key(name))))
+                {
                     continue;
                 }
                 let stat = statat(&dir, name, AtFlags::SYMLINK_NOFOLLOW)?;
                 entries.entry(name.to_owned()).or_default()[i] = Some(stat);
             }
             dirs[i] = Some(dir);
+        }
+        if depth == 0
+            && let Some(both) = marks
+        {
+            check_marks(&roots, both, &entries, cancel)?;
         }
         for (name, versions) in entries {
             check_cancel(cancel)?;
@@ -231,8 +269,9 @@ pub(super) fn scan(roots: [PathBuf; 2], cancel: &AtomicBool) -> io::Result<Tree>
             }
             let children = versions
                 .map(|s| s.filter(|v| FileType::from_raw_mode(v.st_mode) == FileType::Directory));
-            if children.iter().any(Option::is_some) {
-                pending.push((path.clone(), children));
+            if limit.is_none_or(|n| depth < usize::from(n)) && children.iter().any(Option::is_some)
+            {
+                pending.push((path.clone(), children, depth + 1));
             }
             if differs {
                 if rows.len() == 10_000 {

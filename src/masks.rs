@@ -2,9 +2,10 @@ use std::ffi::OsStr;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Masks {
     pub(crate) source: String,
+    pub(crate) bounds: Option<crate::filters::Bounds>,
     include: Vec<String>,
     exclude: Vec<String>,
 }
@@ -61,6 +62,7 @@ impl Masks {
         }
         Ok(Self {
             source,
+            bounds: None,
             include,
             exclude,
         })

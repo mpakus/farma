@@ -17,7 +17,7 @@ type MemberHits = Vec<(PathBuf, bool)>;
 pub(crate) fn find_members(
     path: &Path,
     directory: &Path,
-    mask: &str,
+    mask: &Masks,
     content: &str,
     options: SearchOptions,
     cancel: &AtomicBool,
@@ -54,18 +54,18 @@ pub(crate) fn find_members(
 pub(super) fn run(
     path: &Path,
     dir: &Path,
-    mask: String,
+    mask: &Masks,
     content: &str,
     options: SearchOptions,
     output: &mut impl Write,
 ) -> io::Result<()> {
-    let mask = Masks::parse(mask)?;
-    let mut matcher = Matcher::new(content, options.encoding, options.whole_words, options.hex)?;
-    let eligible = |path: &Path| {
+    let mut matcher = Matcher::new(content, options.encodings, options.whole_words, options.hex)?;
+    let eligible = |path: &Path, info: super::MemberInfo| {
         path != dir
             && path.starts_with(dir)
             && (options.recursive || path.parent() == Some(dir))
             && path.file_name().is_some_and(|name| mask.matches(name))
+            && (mask.bounds.is_none() || (!info.directory && mask.member_matches(info)))
     };
     let mut index = BTreeMap::new();
     let mut hits = BTreeSet::new();
@@ -79,7 +79,7 @@ pub(super) fn run(
             *add_to_index(&mut index, path, info.directory)? = info;
             if let Some(filter) = &mut matcher
                 && !info.directory
-                && eligible(path)
+                && eligible(path, info)
             {
                 let bounded = Budget {
                     input: data,
@@ -99,7 +99,7 @@ pub(super) fn run(
         let found = if matcher.is_some() {
             hits.contains(&path)
         } else {
-            eligible(&path) && (!info.directory || (options.folders && !options.hex))
+            eligible(&path, info) && (!info.directory || (options.folders && !options.hex))
         };
         if found {
             write_frame(
@@ -144,7 +144,7 @@ mod tests {
             run(
                 &path,
                 Path::new(dir),
-                mask.into(),
+                &Masks::parse(mask.into())?,
                 content,
                 options,
                 &mut bytes,

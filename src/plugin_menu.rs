@@ -16,6 +16,16 @@ pub(crate) struct PluginMenu {
 }
 
 impl PluginMenu {
+    pub(crate) fn on_compare(&self, plugins: &[PluginInfo]) -> bool {
+        self.selected()
+            .and_then(|index| plugins.get(index))
+            .is_some_and(|p| {
+                p.id == crate::panels::compare::recursive::ID
+                    && p.source == "Farma"
+                    && p.role == "panel.list"
+            })
+    }
+
     pub(crate) fn selected(&self) -> Option<usize> {
         self.list.selected()
     }
@@ -115,7 +125,12 @@ impl PluginMenu {
             );
             frame.render_widget(Paragraph::new(i18n::tr("Install a preview plugin in the plugins directory beside config.toml, then press F5.")).wrap(Wrap { trim: true }), details);
         }
-        let keys = if self
+        let keys = if self.on_compare(plugins) {
+            crate::classic::action_hints(
+                i18n::tr("Enter Compare all  F4 Options  Esc Close"),
+                inner.width,
+            )
+        } else if self
             .list
             .selected()
             .and_then(|i| plugins.get(i))

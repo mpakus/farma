@@ -30,7 +30,7 @@ pub(crate) enum Comparison<T> {
 pub(crate) enum Mode {
     Metadata,
     Contents,
-    Recursive,
+    Recursive { selected: bool, depth: Option<u16> },
 }
 
 struct View {
@@ -152,9 +152,10 @@ fn compare(
     mode: Mode,
     cancel: &AtomicBool,
 ) -> io::Result<Comparison<[Marks; 2]>> {
-    if mode == Mode::Recursive {
+    if let Mode::Recursive { selected, depth } = mode {
         let roots = views.each_ref().map(|view| view.path.clone());
-        return recursive::scan(roots, cancel)
+        let marks = selected.then(|| views.each_ref().map(|v| v.original_marks.as_ref()));
+        return recursive::scan(roots, marks, depth, cancel)
             .map(Arc::new)
             .map(Comparison::Differences);
     }
@@ -163,7 +164,7 @@ fn compare(
     let marks = match mode {
         Mode::Metadata => metadata_marks(&left, &right, cancel)?,
         Mode::Contents => content_marks(&left, &right, cancel)?,
-        Mode::Recursive => unreachable!(),
+        Mode::Recursive { .. } => unreachable!(),
     };
     left.validate(cancel)?;
     right.validate(cancel)?;
@@ -326,7 +327,10 @@ impl<'a> Side<'a> {
             let entry = entry?;
             let name = entry.file_name();
             let Some(panel_entry) = listed.get(name.as_os_str()) else {
-                if !view.listing.visible(&name, entry.file_type()?.is_dir()) {
+                let directory = entry.file_type()?.is_dir();
+                if !view.listing.visible(&name, directory)
+                    || (!directory && !view.listing.filter.path_matches(&entry.path(), None))
+                {
                     continue;
                 }
                 return Err(changed(&entry.path()));
@@ -338,7 +342,11 @@ impl<'a> Side<'a> {
                 FileType::Symlink => EntryKind::Symlink,
                 _ => EntryKind::Special,
             };
-            if panel_entry.inode != entry.ino() || panel_entry.kind != kind {
+            if panel_entry.inode != entry.ino()
+                || panel_entry.kind != kind
+                || (kind != EntryKind::Directory
+                    && !view.listing.filter.path_matches(&entry.path(), None))
+            {
                 return Err(changed(&entry.path()));
             }
             items.insert(

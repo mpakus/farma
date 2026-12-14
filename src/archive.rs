@@ -312,7 +312,7 @@ enum Operation {
     Search {
         archive: Vec<u8>,
         directory: Vec<u8>,
-        mask: String,
+        mask: crate::masks::Masks,
         content: String,
         options: crate::search_worker::SearchOptions,
     },
@@ -518,7 +518,7 @@ fn run_operation(command: Operation, output: &mut impl Write) -> io::Result<()> 
         } => search::run(
             &unix_path(archive),
             &member_path(&directory)?,
-            mask,
+            &mask,
             &content,
             options,
             output,

@@ -16,6 +16,7 @@ mod document;
 mod editor;
 mod editor_plugins;
 mod encoding;
+mod filters;
 mod folders;
 mod help;
 mod i18n;
@@ -172,6 +173,7 @@ impl Operation {
 }
 
 enum NamedAction {
+    Recursive(bool),
     ApplyCommand(Vec<PathBuf>),
     CopyName(SyncSender<Decision>),
     WorkingSet,
@@ -197,6 +199,7 @@ enum MaskAction {
 }
 
 enum Dialog {
+    Filter(Box<filters::Form>),
     Attributes(Box<attributes::Form>),
     LocalCopy(copy_dialog::LocalCopy),
     CommandParameter {
@@ -778,6 +781,14 @@ impl App {
             match key.code {
                 KeyCode::Esc | KeyCode::F(10 | 11) => self.plugins = None,
                 _ if control_c(key) => self.plugins = None,
+                KeyCode::F(4) if menu.on_compare(&self.quick_view.plugin_list()) => {
+                    self.plugins = None;
+                    self.dialog_state = dialog_ui::State::default();
+                    self.dialog = Some(Dialog::Name {
+                        action: NamedAction::Recursive(false),
+                        input: String::new(),
+                    });
+                }
                 KeyCode::F(5) => self.quick_view.reload_plugins(),
                 KeyCode::Enter => {
                     if let Some(index) = menu.selected() {
@@ -2122,7 +2133,22 @@ impl App {
             let _ = respond.send(decision);
             return;
         }
+        if matches!(dialog, Dialog::Mask { .. }) && matches!(key.code, KeyCode::F(4 | 5))
+            || matches!(dialog, Dialog::Filter(_))
+                && matches!(key.code, KeyCode::Enter | KeyCode::F(6 | 8))
+        {
+            self.filter_key(dialog, key.code);
+            return;
+        }
         let option_changed = match &mut dialog {
+            Dialog::Name {
+                action: NamedAction::Recursive(selected),
+                ..
+            } if key.code == KeyCode::F(6) => {
+                *selected = !*selected;
+                state.focus_field();
+                true
+            }
             Dialog::Name {
                 action: NamedAction::CreateArchive { format, .. },
                 ..
@@ -2269,7 +2295,7 @@ impl App {
     }
 
     fn start_comparison(&mut self, mode: Mode) {
-        if mode == Mode::Recursive
+        if matches!(mode, Mode::Recursive { .. })
             && (self.temp_panels.iter().any(Option::is_some)
                 || self.panels.iter().any(|p| p.local_directory().is_none()))
         {
@@ -2312,6 +2338,17 @@ impl App {
 
     fn apply_name(&mut self, action: NamedAction, input: String) {
         match action {
+            NamedAction::Recursive(selected) => {
+                let depth = if input.is_empty() {
+                    None
+                } else if let Ok(n) = input.parse::<u16>() {
+                    Some(n)
+                } else {
+                    self.status = i18n::tr("Enter a depth from 0 to 65535 or leave blank.").into();
+                    return;
+                };
+                self.start_comparison(Mode::Recursive { selected, depth });
+            }
             NamedAction::ApplyCommand(paths) => self.apply_command(&input, paths),
             NamedAction::CopyName(respond) => {
                 let _ = respond.send(Decision::Rename(input));

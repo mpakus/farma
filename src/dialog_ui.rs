@@ -360,12 +360,31 @@ fn conflict_body(target: &std::path::Path, regular: bool, remember: bool) -> Str
     format!("{path}\n{hint}")
 }
 
+const FILTER_KEYS: &[Button] = &[
+    ("OK", KeyCode::Enter),
+    ("F4 Edit filter", KeyCode::F(4)),
+    ("F5 Named filter", KeyCode::F(5)),
+    CANCEL,
+];
+const SAVE_FILTER: &[Button] = &[
+    ("Save", KeyCode::Enter),
+    ("Next field", KeyCode::F(6)),
+    CANCEL,
+];
+const RECURSIVE_KEYS: &[Button] = &[("OK", KeyCode::Enter), ("F6 Scope", KeyCode::F(6)), CANCEL];
+
 impl crate::Dialog {
     pub(crate) fn controls(&self) -> Controls {
         use crate::zip_write::Change;
         use crate::{Dialog, Operation};
         let (buttons, field, initial): (&'static [Button], _, _) = match self {
             Dialog::LocalCopy(copy) => return copy.controls(),
+            Dialog::Filter(_) => (SAVE_FILTER, true, 0),
+            Dialog::Mask { .. } => (FILTER_KEYS, true, 0),
+            Dialog::Name {
+                action: crate::NamedAction::Recursive(_),
+                ..
+            } => (RECURSIVE_KEYS, true, 0),
             Dialog::Attributes(_) => (
                 &[
                     ("Apply", KeyCode::Enter),
@@ -427,7 +446,7 @@ impl crate::Dialog {
                 true,
                 0,
             ),
-            Dialog::Name { .. } | Dialog::Mask { .. } | Dialog::CommandParameter { .. } => {
+            Dialog::Name { .. } | Dialog::CommandParameter { .. } => {
                 (&[("OK", KeyCode::Enter), CANCEL], true, 0)
             }
             Dialog::Trash(_) => (&[("Trash", KeyCode::Char('y')), CANCEL], false, 1),
@@ -457,6 +476,7 @@ impl crate::Dialog {
 
     pub(crate) fn field(&self) -> Option<&str> {
         match self {
+            Self::Filter(form) => Some(form.input()),
             Self::Attributes(form) => Some(form.input()),
             Self::LocalCopy(copy) => copy.field(),
             Self::Name { input, .. }
@@ -471,6 +491,14 @@ impl crate::Dialog {
 
     pub(crate) fn edit(&mut self, state: &mut State, key: KeyEvent) {
         match self {
+            Self::Filter(form) => {
+                if key.code == KeyCode::Char('u') && key.modifiers == KeyModifiers::CONTROL {
+                    form.input_mut().clear();
+                    state.cursor = None;
+                } else {
+                    state.edit(form.input_mut(), key, 4096);
+                }
+            }
             Self::Attributes(form)
                 if key.code == KeyCode::Char('u') && key.modifiers == KeyModifiers::CONTROL =>
             {
@@ -484,6 +512,7 @@ impl crate::Dialog {
             | Self::Name {
                 action:
                     crate::NamedAction::WorkingSet
+                    | crate::NamedAction::Recursive(_)
                     | crate::NamedAction::ApplyCommand(_)
                     | crate::NamedAction::CopyName(_)
                     | crate::NamedAction::CopyCursor(_)
@@ -512,6 +541,7 @@ impl crate::Dialog {
         let controls = self.controls();
         if controls.field && state.focus(controls) == 0 {
             match self {
+                Self::Filter(form) => state.insert(form.input_mut(), text, 4096),
                 Self::Attributes(form) => state.insert(form.input_mut(), text, 64),
                 Self::LocalCopy(copy) => copy.paste(state, text),
                 Self::Mask { input, .. } | Self::CommandParameter { input, .. } => {
@@ -532,8 +562,9 @@ impl crate::Dialog {
 
     pub(crate) fn draw(&self, frame: &mut Frame<'_>, state: &mut State) {
         use crate::zip_write::Change;
-        use crate::{Dialog, NamedAction, Operation, display_path};
+        use crate::{Dialog, Operation, display_path};
         let (title, body, field, warning) = match self {
+            Dialog::Filter(form) => (i18n::tr("Named filter"),form.body(),Some(form.input()),false),
             Dialog::Attributes(form) => (i18n::tr("File attributes"), form.body(), Some(form.input()), false),
             Dialog::LocalCopy(copy) => (i18n::tr("Copy selection"), copy.description(), copy.field(), false),
             Dialog::CommandParameter {title,input,..} => (i18n::tr("Command parameter"), title.clone(), Some(input.as_str()), false),
@@ -579,20 +610,7 @@ impl crate::Dialog {
             }
             Dialog::Name { action, input } => (
                 action.title(),
-                match action {
-                    NamedAction::CreateArchive { format, .. } =>
-                        i18n::format("New name · {0}", &[&format.label()]),
-                    NamedAction::Macro(steps) => {
-                        let labels = steps.iter().map(|id| crate::settings::panel_action_label(id)).collect::<Vec<_>>();
-                        i18n::format("New name · {0}", &[&labels.join(" → ")])
-                    },
-                    NamedAction::ApplyCommand(paths) => i18n::format("Run once per entry ({0}). Use !.! for the name.", &[&paths.len()]),
-                    NamedAction::Link(plan) => plan.body(),
-                    NamedAction::Rename(source) => i18n::format("New name · {0}", &[&crate::panels::display_name(source.path.file_name().unwrap_or_default())]),
-                    NamedAction::CopyCursor(source) => i18n::format("Copy {0} to", &[&display_path(source)]),
-                    NamedAction::Shortcut(_) => i18n::tr("Enter an absolute folder path").to_owned(),
-                    _ => i18n::tr("New name").to_owned(),
-                },
+                action.body(),
                 Some(input.as_str()),
                 false,
             ),
@@ -632,9 +650,50 @@ impl crate::Dialog {
 }
 
 impl crate::NamedAction {
+    fn body(&self) -> String {
+        use crate::{NamedAction, display_path};
+        match self {
+            NamedAction::Recursive(selected) => format!(
+                "{}\n{}",
+                i18n::tr(if *selected {
+                    "Marked entries"
+                } else {
+                    "Both trees"
+                }),
+                i18n::tr("Max depth · 0 root only · blank unlimited")
+            ),
+            NamedAction::CreateArchive { format, .. } => {
+                i18n::format("New name · {0}", &[&format.label()])
+            }
+            NamedAction::Macro(steps) => {
+                let labels = steps
+                    .iter()
+                    .map(|id| crate::settings::panel_action_label(id))
+                    .collect::<Vec<_>>();
+                i18n::format("New name · {0}", &[&labels.join(" → ")])
+            }
+            NamedAction::ApplyCommand(paths) => i18n::format(
+                "Run once per entry ({0}). Use !.! for the name.",
+                &[&paths.len()],
+            ),
+            NamedAction::Link(plan) => plan.body(),
+            NamedAction::Rename(source) => i18n::format(
+                "New name · {0}",
+                &[&crate::panels::display_name(
+                    source.path.file_name().unwrap_or_default(),
+                )],
+            ),
+            NamedAction::CopyCursor(source) => {
+                i18n::format("Copy {0} to", &[&display_path(source)])
+            }
+            NamedAction::Shortcut(_) => i18n::tr("Enter an absolute folder path").to_owned(),
+            _ => i18n::tr("New name").to_owned(),
+        }
+    }
     fn title(&self) -> &'static str {
         use crate::NamedAction;
         match self {
+            NamedAction::Recursive(_) => i18n::tr("Recursive comparison"),
             NamedAction::ApplyCommand(_) => i18n::tr("Apply command"),
             NamedAction::CopyName(_) => i18n::tr("Rename"),
             NamedAction::WorkingSet => i18n::tr("Save working set"),

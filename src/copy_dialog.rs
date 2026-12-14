@@ -86,6 +86,7 @@ impl LocalCopy {
         }
         if self.editing_mask {
             lines.push(i18n::tr("File masks: *.rs,*.toml | test*").into());
+            lines.push(i18n::tr("F5 Named filter").into());
         } else {
             if !self.mask.is_empty() {
                 lines.push(i18n::format("Copy filter: {0}", &[&self.mask]));
@@ -105,6 +106,13 @@ impl LocalCopy {
 
     pub(crate) fn option(&mut self, key: KeyEvent, state: &mut State) -> bool {
         match key.code {
+            KeyCode::F(5) if self.editing_mask => {
+                self.error = crate::filters::cycle(&mut self.mask)
+                    .err()
+                    .map(|e| e.to_string());
+                state.focus_field();
+                return true;
+            }
             KeyCode::F(6) => self.newer = !self.newer,
             KeyCode::F(7) => {
                 self.editing_mask = !self.editing_mask;
@@ -164,7 +172,7 @@ impl LocalCopy {
             Some(input) if self.multiple => destinations(input, cwd)?,
             Some(input) => vec![cwd.join(input)],
         };
-        Ok((targets, Masks::parse(self.mask.clone())?))
+        Ok((targets, Masks::resolve(self.mask.clone())?))
     }
 
     pub(crate) fn start(self, targets: Vec<PathBuf>, mask: Masks) -> io::Result<copy::Job> {

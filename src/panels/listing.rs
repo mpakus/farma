@@ -59,6 +59,12 @@ impl Listing {
             return Ok(self.archive_entries(archive, path));
         }
         let mut entries = read_directory(path)?;
+        if self.filter.bounds.is_some() {
+            entries.retain(|e| {
+                e.kind == EntryKind::Directory
+                    || self.filter.path_matches(&path.join(&e.name), None)
+            });
+        }
         self.filter_and_order(&mut entries, |entry| {
             let meta = fs::symlink_metadata(path.join(&entry.name)).ok()?;
             Some(if self.sort == SortBy::Size {
@@ -77,6 +83,11 @@ impl Listing {
         let mut entries: Vec<_> = archive
             .list(path)
             .into_iter()
+            .filter(|m| {
+                m.is_dir
+                    || self.filter.bounds.is_none()
+                    || self.filter.path_matches(&path.join(&m.name), Some(archive))
+            })
             .map(|member| Entry {
                 name: member.name,
                 kind: if member.is_dir {

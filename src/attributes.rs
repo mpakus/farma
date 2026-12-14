@@ -190,7 +190,7 @@ fn display_time(seconds: i64) -> String {
     )
 }
 
-fn parse_time(s: &str) -> Option<i64> {
+pub(crate) fn parse_time(s: &str) -> Option<i64> {
     let b = s.as_bytes();
     if b.len() != 19
         || b[4] != b'-'

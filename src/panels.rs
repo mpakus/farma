@@ -377,9 +377,6 @@ impl Panel {
             .file_name()
             .ok_or_else(|| io::Error::other(tr("Missing result filename")))?;
         let mut listing = self.listing.clone();
-        if !listing.filter.matches(name) {
-            listing.filter = Masks::default();
-        }
         if name.as_encoded_bytes().starts_with(b".") {
             listing.show_hidden = true;
         }
@@ -389,6 +386,9 @@ impl Panel {
         } else {
             None
         };
+        if !listing.filter.matches(name) || !listing.filter.path_matches(file, archive.as_deref()) {
+            listing.filter = Masks::default();
+        }
         let entries = listing.read(parent, archive.as_deref())?;
         let cursor = entries
             .iter()
@@ -428,7 +428,7 @@ impl Panel {
 
     pub(crate) fn set_filter(&mut self, mask: String) -> io::Result<()> {
         self.update_listing(Listing {
-            filter: Masks::parse(mask)?,
+            filter: Masks::resolve(mask)?,
             ..self.listing.clone()
         })
     }
@@ -438,15 +438,17 @@ impl Panel {
     }
 
     pub(crate) fn select_mask(&mut self, source: String, mark: bool) -> io::Result<usize> {
-        let patterns = Masks::parse(source)?;
+        let patterns = Masks::resolve(source)?;
+        let archive = self.archive();
         self.previous_marks = Some(Arc::clone(&self.marks));
         let mut matched = 0;
         let marks = Arc::make_mut(&mut self.marks);
-        for entry in self
-            .entries
-            .iter()
-            .filter(|entry| patterns.matches(&entry.name))
-        {
+        for entry in self.entries.iter().filter(|entry| {
+            patterns.matches(&entry.name)
+                && (patterns.bounds.is_none()
+                    || (entry.kind != EntryKind::Directory
+                        && patterns.path_matches(&self.path.join(&entry.name), archive.as_deref())))
+        }) {
             if mark && matches!(entry.kind, EntryKind::File | EntryKind::Symlink) {
                 marks.insert(entry.name.clone(), entry.inode);
                 matched += 1;

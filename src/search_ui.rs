@@ -1,7 +1,7 @@
 //! The panel search keeps its results while a viewer, editor or copy dialog is open.
-use crate::encoding::Encoding;
 use crate::folders::Location;
 use crate::i18n;
+use crate::search_matcher::{ALL, ENCODINGS};
 use std::collections::BTreeSet;
 use unicode_width::UnicodeWidthStr;
 
@@ -17,15 +17,6 @@ use crate::search_worker::{SearchHit, SearchJob, SearchOptions, SearchSummary};
 const INPUT_LIMIT: usize = 4096;
 const FIELD_COUNT: usize = 8;
 const SCOPES: [&str; 3] = ["Folder tree", "Current folder only", "Selected folders"];
-const ENCODINGS: [Encoding; 6] = [
-    Encoding::Utf8,
-    Encoding::Utf16LeRaw,
-    Encoding::Utf16BeRaw,
-    Encoding::Windows1251,
-    Encoding::Cp866,
-    Encoding::Windows1252,
-];
-
 pub(crate) enum Action {
     None,
     Close,
@@ -48,6 +39,7 @@ pub(crate) struct Search {
     selected_folders: Vec<Location>,
     scope: usize,
     encoding: usize,
+    selected_encodings: u8,
     options: SearchOptions,
     phase: Phase,
     fields: [String; 2],
@@ -68,6 +60,7 @@ impl Search {
             selected_folders,
             scope: 0,
             encoding: 0,
+            selected_encodings: 0,
             options: SearchOptions::default(),
             phase: Phase::Form,
             fields: Default::default(),
@@ -176,7 +169,13 @@ impl Search {
             vec![self.root.clone()]
         };
         self.options.recursive = self.scope != 1;
-        self.options.encoding = ENCODINGS[self.encoding];
+        self.options.encodings = if self.selected_encodings != 0 {
+            self.selected_encodings
+        } else if self.encoding == ENCODINGS.len() {
+            ALL
+        } else {
+            1 << self.encoding
+        };
         match SearchJob::start(
             roots,
             self.fields[0].clone(),
@@ -210,6 +209,50 @@ impl Search {
         }
     }
 
+    fn change_option(&mut self, code: KeyCode) {
+        let cycle =
+            |i: usize, len: usize| (i + if code == KeyCode::Left { len - 1 } else { 1 }) % len;
+        match self.focus {
+            2 => self.scope = cycle(self.scope, SCOPES.len()),
+            3 if !self.options.hex => {
+                self.encoding = cycle(self.encoding, ENCODINGS.len() + 1);
+                if self.encoding == ENCODINGS.len() {
+                    self.selected_encodings = 0;
+                }
+            }
+            4 if self.fields[1].is_empty() && !self.options.hex => {
+                self.options.folders ^= true;
+            }
+            5 => self.options.archives ^= true,
+            6 if !self.options.hex => self.options.whole_words ^= true,
+            7 => self.options.hex ^= true,
+            _ => {}
+        }
+    }
+
+    fn option_label(&self, i: usize) -> String {
+        if i == 2 {
+            i18n::tr(SCOPES[self.scope]).to_owned()
+        } else if let Some(enc) = ENCODINGS.get(self.encoding) {
+            if self.selected_encodings == 0 {
+                enc.name().to_owned()
+            } else {
+                let mark = if self.selected_encodings & (1 << self.encoding) == 0 {
+                    ' '
+                } else {
+                    'x'
+                };
+                format!(
+                    "[{mark}] {} ({})",
+                    enc.name(),
+                    self.selected_encodings.count_ones()
+                )
+            }
+        } else {
+            i18n::tr("All encodings").to_owned()
+        }
+    }
+
     pub(crate) fn key(&mut self, key: KeyEvent) -> Action {
         let code = if key.code == KeyCode::Char('c') && key.modifiers == KeyModifiers::CONTROL {
             KeyCode::Esc
@@ -221,23 +264,22 @@ impl Search {
                 KeyCode::Esc | KeyCode::F(10) => return Action::Close,
                 KeyCode::BackTab => self.focus = (self.focus + FIELD_COUNT - 1) % FIELD_COUNT,
                 KeyCode::Tab => self.focus = (self.focus + 1) % FIELD_COUNT,
-                KeyCode::Left | KeyCode::Right | KeyCode::Char(' ') if self.focus >= 2 => {
-                    let cycle = |i: usize, len: usize| {
-                        (i + if code == KeyCode::Left { len - 1 } else { 1 }) % len
-                    };
-                    match self.focus {
-                        2 => self.scope = cycle(self.scope, SCOPES.len()),
-                        3 if !self.options.hex => {
-                            self.encoding = cycle(self.encoding, ENCODINGS.len());
-                        }
-                        4 if self.fields[1].is_empty() && !self.options.hex => {
-                            self.options.folders ^= true;
-                        }
-                        5 => self.options.archives ^= true,
-                        6 if !self.options.hex => self.options.whole_words ^= true,
-                        7 => self.options.hex ^= true,
-                        _ => {}
+                KeyCode::F(5) if self.focus == 0 => {
+                    self.error = crate::filters::cycle(&mut self.fields[0])
+                        .err()
+                        .map(|e| e.to_string())
+                        .unwrap_or_default();
+                    self.inputs[0] = State::default();
+                }
+                KeyCode::Insert if self.focus == 3 && !self.options.hex => {
+                    if self.encoding == ENCODINGS.len() {
+                        self.selected_encodings = 0;
+                    } else {
+                        self.selected_encodings ^= 1 << self.encoding;
                     }
+                }
+                KeyCode::Left | KeyCode::Right | KeyCode::Char(' ') if self.focus >= 2 => {
+                    self.change_option(code);
                 }
                 KeyCode::Enter => self.start(),
                 KeyCode::Char('u') if self.focus < 2 && key.modifiers == KeyModifiers::CONTROL => {
@@ -311,7 +353,11 @@ impl Search {
 
     fn draw_form(&mut self, frame: &mut Frame<'_>) {
         let area = dialog_ui::surface(frame, i18n::tr("Find file"), 78, 18, dialog_ui::NORMAL);
-        let hint = i18n::tr("Tab Field  Space Change  Enter Search  Esc Cancel");
+        let hint = i18n::tr(match self.focus {
+            3 if !self.options.hex => "←/→ Encoding  Ins Toggle set  Enter Search",
+            0 => "F5 Named filter  Tab Field  Enter Search  Esc Cancel",
+            _ => "Tab Field  Space Change  Enter Search  Esc Cancel",
+        });
         let hint_rows = u16::try_from(hint.width().div_ceil(usize::from(area.width.max(1))))
             .unwrap_or(u16::MAX);
         let [root, fields, error, keys] = Layout::vertical([
@@ -376,11 +422,7 @@ impl Search {
                 if i < 2 {
                     self.inputs[i].draw_input(frame, &self.fields[i], right, self.focus == i);
                 } else {
-                    let value = if i == 2 {
-                        i18n::tr(SCOPES[self.scope])
-                    } else {
-                        ENCODINGS[self.encoding].name()
-                    };
+                    let value = self.option_label(i);
                     frame.render_widget(Paragraph::new(value).style(style), right);
                 }
             } else {

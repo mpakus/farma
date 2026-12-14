@@ -1,6 +1,5 @@
 use crate::{
     archive::{self, Stamp},
-    encoding::Encoding,
     folders::Location,
     masks::Masks,
     search_matcher::Matcher,
@@ -28,7 +27,7 @@ pub(crate) struct SearchOptions {
     pub(crate) recursive: bool,
     pub(crate) folders: bool,
     pub(crate) archives: bool,
-    pub(crate) encoding: Encoding,
+    pub(crate) encodings: u8,
     pub(crate) whole_words: bool,
     pub(crate) hex: bool,
 }
@@ -39,7 +38,7 @@ impl Default for SearchOptions {
             recursive: true,
             folders: false,
             archives: false,
-            encoding: Encoding::Utf8,
+            encodings: 1,
             whole_words: false,
             hex: false,
         }
@@ -145,8 +144,13 @@ impl SearchJob {
         content: String,
         options: SearchOptions,
     ) -> io::Result<Self> {
-        let mask = Masks::parse(mask)?;
-        let matcher = Matcher::new(&content, options.encoding, options.whole_words, options.hex)?;
+        let mask = Masks::resolve(mask)?;
+        let matcher = Matcher::new(
+            &content,
+            options.encodings,
+            options.whole_words,
+            options.hex,
+        )?;
         let cancel = Arc::new(AtomicBool::new(false));
         let worker_cancel = Arc::clone(&cancel);
         let (send, events) = mpsc::sync_channel(QUEUE_SIZE);
@@ -253,7 +257,7 @@ impl Scan<'_> {
         let (stamp, members) = archive::find_members(
             path,
             dir,
-            &self.mask.source,
+            &self.mask,
             &self.content,
             self.options,
             self.cancel,
@@ -303,6 +307,7 @@ impl Scan<'_> {
                 if self.options.folders
                     && !self.options.hex
                     && self.matcher.is_none()
+                    && self.mask.bounds.is_none()
                     && self.mask.matches(entry.file_name())
                 {
                     self.emit(SearchHit::local(entry.path(), true));
@@ -312,7 +317,7 @@ impl Scan<'_> {
             if !entry.file_type().is_file() {
                 continue;
             }
-            if self.mask.matches(entry.file_name()) {
+            if self.mask.matches(entry.file_name()) && self.mask.path_matches(entry.path(), None) {
                 let matched = match &mut self.matcher {
                     None => Ok(true),
                     Some(filter) => matches_local(filter, entry.path(), self.cancel),

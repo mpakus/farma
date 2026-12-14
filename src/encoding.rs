@@ -56,12 +56,7 @@ impl Encoding {
             .unwrap_or(Self::Utf8)
     }
 
-    // F4 checks the file and Quick View checks a bounded prefix. F3 retains its hex fallback.
-    pub(crate) fn guess_without_bom(bytes: &[u8]) -> Self {
-        // A lone high byte could be a truncated Unicode signature.
-        if bytes.len() < 2 {
-            return Self::Utf8;
-        }
+    pub(crate) fn guess_utf16(bytes: &[u8]) -> Option<Self> {
         let sample = &bytes[..bytes.len().min(64 * 1024)];
         if bytes.len().is_multiple_of(2) && sample.iter().any(|b| matches!(b, 0 | 4)) {
             // ASCII and Cyrillic have high bytes 00 and 04 in UTF-16. Require
@@ -76,11 +71,23 @@ impl Encoding {
             }
             let required = (sample.len() / 2).div_ceil(3).max(2);
             if high[1] >= required && high[1] > high[0] * 2 {
-                return Self::Utf16LeRaw;
+                return Some(Self::Utf16LeRaw);
             }
             if high[0] >= required && high[0] > high[1] * 2 {
-                return Self::Utf16BeRaw;
+                return Some(Self::Utf16BeRaw);
             }
+        }
+        None
+    }
+
+    // F4 checks the file and Quick View checks a bounded prefix. F3 retains its hex fallback.
+    pub(crate) fn guess_without_bom(bytes: &[u8]) -> Self {
+        // A lone high byte could be a truncated Unicode signature.
+        if bytes.len() < 2 {
+            return Self::Utf8;
+        }
+        if let Some(encoding) = Self::guess_utf16(bytes) {
+            return encoding;
         }
         let Err(error) = std::str::from_utf8(bytes) else {
             return Self::Utf8;

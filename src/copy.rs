@@ -366,9 +366,10 @@ impl Worker {
         check_directory(target_dir, parent)?;
         let original = fs::symlink_metadata(source)?;
         if !original.is_dir()
-            && !self
+            && (!self
                 .mask
                 .matches(source.file_name().expect("copy entry has a name"))
+                || !self.mask.metadata_matches(&original))
         {
             self.report.skipped += 1;
             return Ok(());

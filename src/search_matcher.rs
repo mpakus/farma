@@ -8,9 +8,20 @@ const CHUNK: usize = 64 * 1024;
 // A Unicode scalar in any of the available encodings fits in four bytes.
 const NEIGHBOR: usize = 4;
 
+pub(crate) const ENCODINGS: [Encoding; 6] = [
+    Encoding::Utf8,
+    Encoding::Utf16LeRaw,
+    Encoding::Utf16BeRaw,
+    Encoding::Windows1251,
+    Encoding::Cp866,
+    Encoding::Windows1252,
+];
+
+pub(crate) const ALL: u8 = (1 << ENCODINGS.len()) - 1;
+
 pub(crate) struct Matcher {
-    needle: Finder<'static>,
-    encoding: Encoding,
+    patterns: Vec<(Encoding, Finder<'static>)>,
+    longest: usize,
     whole_word: bool,
     buffer: Vec<u8>,
 }
@@ -18,23 +29,43 @@ pub(crate) struct Matcher {
 impl Matcher {
     pub(crate) fn new(
         text: &str,
-        encoding: Encoding,
+        encodings: u8,
         whole_word: bool,
         hex: bool,
     ) -> io::Result<Option<Self>> {
         if text.is_empty() {
             return Ok(None);
         }
-        let (bytes, encoding) = if hex {
-            (parse_hex(text)?, Encoding::Utf8)
+        let mut patterns = Vec::new();
+        if hex {
+            patterns.push((Encoding::Utf8, Finder::new(&parse_hex(text)?).into_owned()));
         } else {
-            (encoding.encode(text)?.into_owned(), encoding)
-        };
+            let mut error = None;
+            for (index, enc) in ENCODINGS.into_iter().enumerate() {
+                if encodings & (1 << index) == 0 {
+                    continue;
+                }
+                match enc.encode(text) {
+                    Ok(bytes) => patterns.push((enc, Finder::new(&bytes).into_owned())),
+                    Err(err) => error = Some(err),
+                }
+            }
+            if patterns.is_empty() {
+                return Err(error.unwrap_or_else(|| {
+                    io::Error::other(i18n::tr("Invalid text for this encoding"))
+                }));
+            }
+        }
+        let longest = patterns
+            .iter()
+            .map(|(_, p)| p.needle().len())
+            .max()
+            .expect("search pattern");
         Ok(Some(Self {
-            needle: Finder::new(&bytes).into_owned(),
-            encoding,
+            patterns,
+            longest,
             whole_word: whole_word && !hex,
-            buffer: vec![0; CHUNK + bytes.len() - 1 + 2 * NEIGHBOR],
+            buffer: vec![0; CHUNK + longest - 1 + 2 * NEIGHBOR],
         }))
     }
 
@@ -46,7 +77,8 @@ impl Matcher {
         let mut base = 0_u64;
         let mut used = 0;
         let mut start = 0;
-        let needle_len = self.needle.needle().len();
+        let mut unicode = None;
+
         let context = if self.whole_word { NEIGHBOR } else { 0 };
 
         loop {
@@ -66,24 +98,47 @@ impl Matcher {
                 }
             };
             let bytes = &self.buffer[..used];
+            // In UTF-16 every other byte may be NUL. A single-byte search
+            // would treat a letter inside a word as a whole word.
+            if base == 0 && self.patterns.len() > 1 {
+                unicode = match Encoding::detect(bytes) {
+                    Encoding::Utf16Le => Some(Encoding::Utf16LeRaw),
+                    Encoding::Utf16Be => Some(Encoding::Utf16BeRaw),
+                    Encoding::Utf8Bom => Some(Encoding::Utf8),
+                    _ if self.whole_word => Encoding::guess_utf16(&bytes[..used - used % 2]),
+                    _ => None,
+                };
+            }
             let end = if eof { used } else { used - context };
-            while start <= end
-                && let Some(index) = self.needle.find(&bytes[start..end])
-            {
-                let pos = start + index;
-                if (!self.encoding.utf16() || (base + pos as u64).is_multiple_of(2))
-                    && (!self.whole_word
-                        || word_boundaries(self.encoding, bytes, pos, pos + needle_len, base))
-                {
-                    return Ok(true);
+            // Share one bounded read across all encodings, including non-seekable archive streams.
+            for (encoding, needle) in &self.patterns {
+                if unicode.is_some_and(|e| e != *encoding) {
+                    continue;
                 }
-                // A rejected candidate may overlap the next one.
-                start = pos + 1;
+                let mut cursor = start;
+                while cursor <= end
+                    && let Some(index) = needle.find(&bytes[cursor..end])
+                {
+                    let pos = cursor + index;
+                    if (!encoding.utf16() || (base + pos as u64).is_multiple_of(2))
+                        && (!self.whole_word
+                            || word_boundaries(
+                                *encoding,
+                                bytes,
+                                pos,
+                                pos + needle.needle().len(),
+                                base,
+                            ))
+                    {
+                        return Ok(true);
+                    }
+                    cursor = pos + 1;
+                }
             }
             if eof {
                 return Ok(false);
             }
-            let next = end + 1 - needle_len;
+            let next = end + 1 - self.longest;
             let discard = next - context;
             self.buffer.copy_within(discard..used, 0);
             used -= discard;
@@ -140,11 +195,16 @@ mod tests {
     use super::*;
 
     fn test_match(enc: Encoding, whole: bool, hex: bool, query: &str, data: &[u8]) -> bool {
-        Matcher::new(query, enc, whole, hex)
-            .unwrap()
-            .unwrap()
-            .matches(data, &AtomicBool::new(false))
-            .unwrap()
+        Matcher::new(
+            query,
+            1 << ENCODINGS.iter().position(|e| *e == enc).unwrap(),
+            whole,
+            hex,
+        )
+        .unwrap()
+        .unwrap()
+        .matches(data, &AtomicBool::new(false))
+        .unwrap()
     }
 
     #[test]
@@ -177,6 +237,45 @@ mod tests {
     }
 
     #[test]
+    fn mixed_pages_share_one_stream_and_keep_boundary_context() -> io::Result<()> {
+        let mut matcher = Matcher::new("ёж", ALL, true, false)?.unwrap();
+        for encoding in ENCODINGS.into_iter().take(5) {
+            for text in ["ёж.", "ёжик"] {
+                let pad = encoding.encode(".")?;
+                let mut data = pad.repeat((CHUNK - 2) / pad.len());
+                data.extend_from_slice(&encoding.encode(text)?);
+                assert_eq!(
+                    matcher.matches(&data[..], &AtomicBool::new(false))?,
+                    text == "ёж.",
+                    "{encoding:?}"
+                );
+            }
+        }
+        assert!(Matcher::new("雪", 0b11_1000, false, false).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn mixed_whole_word_respects_unicode_and_resets_between_files() -> io::Result<()> {
+        let mut matcher = Matcher::new("a", ALL, true, false)?.unwrap();
+        let cancel = AtomicBool::new(false);
+        for enc in [
+            Encoding::Utf16Le,
+            Encoding::Utf16Be,
+            Encoding::Utf16LeRaw,
+            Encoding::Utf16BeRaw,
+        ] {
+            for (word, expected) in [("cat", false), ("a cat", true)] {
+                let mut bytes = enc.bom().to_vec();
+                bytes.extend_from_slice(&enc.encode(word)?);
+                assert_eq!(matcher.matches(&bytes[..], &cancel)?, expected);
+            }
+        }
+        assert!(matcher.matches(&b"a"[..], &cancel)?);
+        Ok(())
+    }
+
+    #[test]
     fn chunk_edges_do_not_create_word_boundaries() {
         for offset in CHUNK - 12..CHUNK + 14 {
             for pad in ["\u{3000}", "𐐀"] {
@@ -197,9 +296,9 @@ mod tests {
         let enc = Encoding::Utf16BeRaw;
         assert!(test_match(enc, true, true, "00Ff 1a", &[4, 0, 255, 26, 3]));
         for bad in ["F", "00 A", "00GG", "0 F", "   ", "０１"] {
-            assert!(Matcher::new(bad, enc, false, true).is_err());
+            assert!(Matcher::new(bad, ALL, false, true).is_err());
         }
-        assert!(Matcher::new("", enc, false, true).unwrap().is_none());
+        assert!(Matcher::new("", ALL, false, true).unwrap().is_none());
     }
 
     #[test]
