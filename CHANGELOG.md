@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.41.0 · 2026-12-14
+
+- In Alt+F8, Alt+F11 and Alt+F12, use Insert to lock or unlock an entry and Shift+Delete to remove an unlocked entry. Locked rows survive restarts and normal history rotation.
+- Build nested F2 menus with local shortcuts. Press Insert, then F2 to create a submenu. Existing flat menus still load.
+- Edit per-mask Open, View and Edit commands under F9 → Commands → File associations. Both lists support F4 editing, confirmed deletion and Ctrl+Up/Down ordering.
+- Changes take effect immediately. Farma checks for competing edits before replacing the settings file. The new controls are translated into all eight interface languages.
+
 ## v0.40.0 · 2026-12-14
 
 - Launch a document directly with `farma -v FILE`, `farma -e FILE` or `farma -e70:2 FILE`. Closing it returns to the terminal.

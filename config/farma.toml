@@ -6,12 +6,14 @@ remember_commands = true
 remember_documents = true
 quick_view = false
 
+# F2 → Insert adds a command. Press F2 again in the form for a submenu.
+# Use this flat format or the ordered [[user_menu]] tables saved by F2.
 # Uncomment to supply the commands shown in the F2 menu.
 # [user_menu]
 # "Disk space" = "df -h ."
 # "Find text in marked files" = "grep -nF -- !?Search text?! !&"
 
-# Local panel associations. Entries are offered in order for each matching action.
+# F9 → Commands → File associations edits these rules. Entries are offered in order for each matching action.
 # [[associations]]
 # mask = "*.toml;*.conf|*.bak"
 # description = "Open in vi"

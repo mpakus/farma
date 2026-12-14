@@ -17,6 +17,8 @@ When behavior changes, update the relevant audit row and any affected plan item.
 
 ## Regression checks
 
+- For history and customization changes, run `tests/pty_customization.py`, `tests/pty_folders.py`, `tests/pty_documents.py`, `tests/pty_commands.py` and `tests/pty_actions.py` on both platforms. Verify Insert and Shift+Delete inside each list, lock retention across restart and eviction, disabled recording and independent shortcut slots. Exercise nested F2 keys, duplicate siblings, remapped panel actions and F2 save in the editor. Check the original flat menu, concurrent settings changes, unrelated TOML comments, cancellation and the arguments received by a disposable command.
+
 - For copy, delete or comparison changes, exercise marks A/B with the cursor on C through the default keys and a writable ZIP. Check both comparison modes, exact marked sides, directory exclusion in metadata mode, and cancellation. Run `tests/pty_cursor_ops.py`, `tests/pty_file_ops.py` and `tests/pty_compare_plugins.py` on macOS and Linux.
 
 - For named filters, mixed encodings or comparison scope, run `tests/pty_filter_scope.py`, `tests/pty_advanced_search.py` and `tests/pty_recursive.py` on both platforms. Verify inclusive dates with local and ZIP metadata, literal mask quoting, persisted rules, one result per stream, whole-word boundaries, paired marked names, stale roots and zero versus unlimited depth.

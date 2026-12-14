@@ -2,7 +2,7 @@
 
 Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-**New in v0.40.0** · [Launch a file directly](#run-farma), [search with regex in F3 and set F4 bookmarks](#advanced-viewing-and-editing), and [copy paths or text to the system clipboard](#system-clipboard).
+**New in v0.41.0** · [Lock or remove history entries](#switch-documents-and-recall-history) and [edit nested F2 menus and file associations](#edit-menus-and-associations) without leaving Farma.
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.40.0
+## Download prebuilt binaries · v0.41.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.40.0/farma-0.40.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.40.0/farma-0.40.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.40.0/farma-0.40.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.40.0/farma-0.40.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.40.0/farma-0.40.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.40.0/farma-0.40.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.40.0/farma-0.40.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.40.0/farma-0.40.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.41.0/farma-0.41.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.41.0/farma-0.41.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.41.0/farma-0.41.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.41.0/farma-0.41.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.41.0/farma-0.41.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.41.0/farma-0.41.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.41.0/farma-0.41.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.41.0/farma-0.41.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.40.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.40.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.41.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.41.0) · [Changelog](CHANGELOG.md)
 
 ## Feature guide
 
@@ -79,7 +79,7 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | --- | --- |
 | F1 or Alt+H | Open help for the panels, editor or viewer. Select a command and press Enter to run it. In the panels, ? also opens help. |
 | Alt+F1 / Alt+F2 | Choose a mounted volume for the left / right panel. |
-| F2 | Open the user menu to record or replay a macro. Commands can prompt for input and use the cursor file or marked names. |
+| F2 | Open the [user menu](#edit-menus-and-associations) to manage commands and submenus or record and replay a macro. Commands can prompt for input and use the cursor file or marked names. |
 | F9 | Open the top menu. Left and Right switch menus, Up and Down select an item, Enter runs it, and Esc closes the menu. |
 | Ctrl+O | Switch between your current panel layout and command output. [More panel shortcuts](#panel-controls) |
 | F3 | View the current file. Shift+F8 chooses the text encoding. F4 or X toggles hex. Shift+F4 toggles dump view. Arrow keys, Page Up/Down, Home and End navigate the view. Esc or F3 returns to the panels. |
@@ -140,7 +140,9 @@ For example, place the cursor on A and press **Shift+↓** twice. A and B are ma
 
 F12 keeps editor selection, cursor, undo history and viewer position in memory for the current process. To open another file, switch to **Panels**, then use **F3** or **F4**. Quitting with a parked, unsaved editor brings it forward for the usual save, discard or cancel decision. **Shift+F2** and **Ctrl+Shift+S** open Save As. If your profile explicitly binds `save_as` to F12, remove that binding to get the new default.
 
-Both histories hold up to 64 entries each in the private profile file `histories.json`. Document history stores paths and open modes. Command history stores the submitted command text. Use `remember_commands = false` for session-only command recall, or `remember_documents = false` to stop recording document visits. The Commands menu under **F9** also exposes all three lists.
+In **Alt+F8**, **Alt+F11** and **Alt+F12** (folders), press **Insert** to lock the highlighted entry. A `[+]` marks a locked entry. Press **Insert** again to unlock it. **Shift+Delete** removes one unlocked entry from the list. Your files and folder shortcuts stay intact. Each list keeps up to 64 entries, dropping the oldest unlocked one first. If all 64 are locked, unlock a row to make room for new entries.
+
+Command and document histories share the private profile file `histories.json`. Document history stores paths and open modes. Command history stores the submitted command text. Use `remember_commands = false` for session-only command recall, or `remember_documents = false` to stop recording document visits. The Commands menu under **F9** also exposes all three lists.
 
 ### Inspect and navigate folders
 
@@ -359,6 +361,25 @@ Farma asks for any `!?Title?default!` values once, then starts a separate nonint
 
 The console shows each path, output, failed exit statuses and totals. A nonzero exit lets the next entry run. **Esc** in the console or **Ctrl+C** stops the current process group and cancels the queue. Earlier changes remain. **Ctrl+O** returns to the panels. Extract archive members first. Temporary panels are excluded.
 
+### Edit menus and associations
+
+Press **F2** in the panels to organize commands, or choose **F9 → Commands → File associations** to configure what **Enter**, **F3** and **F4** do for matching files. **End** jumps to File associations in the Commands menu.
+
+| In either list | Action |
+| --- | --- |
+| **Insert** | Add an entry before the current row. In a new F2 entry, press **F2** again to switch between command and submenu. |
+| **F4** or **Shift+F4** | Edit the highlighted entry. Editing a submenu preserves its children. |
+| **Tab** or **F6** / **Shift+Tab** | Go to the next / previous field. **Ctrl+U** clears the current field. |
+| **Enter** / **Esc** in the form | Save / discard changes. Saving a command never runs it. |
+| **Ctrl+↑** / **Ctrl+↓** | Move the entry and save the new order. |
+| **Delete** | Ask to remove the entry and its children. Press **Delete** again to confirm. **Enter** defaults to Cancel. |
+
+For example, press **F2 → Insert → F2**, type `Tools`, press **Tab**, type `t` and press **Enter**. Open Tools with **t**, press **Insert**, then enter `List files`, `l` and `ls -la` in the three fields. Save with **Enter**. From the panels, **F2 → t → l** now runs the command. **Esc** or **←** returns to the parent menu.
+
+Menus can be eight levels deep. An optional single letter or digit must be unique within its level, ignoring case. The same key can have a different meaning in a child menu. Macro controls stay at the root. These menu keys are active only in the open list.
+
+Changes apply immediately and save to the profile’s `config.toml`. The first edit converts the original flat `[user_menu]` table to ordered `[[user_menu]]` entries with nested `[[user_menu.items]]` tables. Farma rewrites the edited section and keeps unrelated settings and comments. If another session changes the file, restart Farma before editing again. Only configure commands you trust. They run with your account’s permissions.
+
 ### Command customization
 
 **Insert names and paths.** While building a command, use **Ctrl+Enter** for the active cursor name or **Ctrl+Shift+Enter** for the passive cursor name. **Ctrl+Alt+J** inserts all marked names, falling back to the cursor if nothing is marked. **Ctrl+Alt+P** inserts the active file’s full path. The insertion actions are also in **F9 → Commands**, including each panel’s folder. This menu works on terminals that intercept modified keys. **Ctrl+F** still opens panel fast find.
@@ -377,7 +398,7 @@ view = 'less -- !.!'
 "Find text in marked files" = 'grep -nF -- !?Find text?! !&'
 ```
 
-In this example, **F3** opens a matching file in `less`. The **F2** command asks what to find, then runs `grep` against the marked names. Put these tables at the top level of your configuration. Add menu entries to an existing `[user_menu]` table if you already have one.
+In this example, **F3** opens a matching file in `less`. The **F2** command asks what to find, then runs `grep` against the marked names. Put these tables at the top level of your configuration. Use either the flat menu shown here or the [ordered menu](#edit-menus-and-associations) created by F2.
 
 | Command template | Value |
 | --- | --- |
@@ -392,7 +413,7 @@ In search results, `!&` uses the marked results. Entries outside the cursor file
 
 ### Folder history and shortcuts
 
-**Alt+F12** opens the 64 most recently visited folders from both panels, newest first. Press **Enter** to return to a folder, **Ctrl+Shift+Enter** to open it in the opposite panel, or **Ctrl+Enter** to insert a local path into the command line. **Shift+Delete** removes the highlighted history entry. **Esc** closes the list. Both local directories and directories inside supported archives can be revisited after restarting Farma.
+**Alt+F12** opens the 64 most recently visited folders from both panels, newest first. Press **Enter** to return to a folder, **Ctrl+Shift+Enter** to open it in the opposite panel, or **Ctrl+Enter** to insert a local path into the command line. **Insert** locks or unlocks a row. **Shift+Delete** removes an unlocked history entry. **Esc** closes the list. Both local directories and directories inside supported archives can be revisited after restarting Farma.
 
 | Folder shortcut action | Keys |
 | --- | --- |
@@ -686,7 +707,7 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature and plugin roadmap](docs/PLAN.md) | 40 of 42 items shipped through v0.40.0. [Remaining work](docs/PLAN.md#remaining-work) covers interactive agents and patch review. |
+| [Feature and plugin roadmap](docs/PLAN.md) | 40 of 42 items shipped through v0.41.0. [Remaining work](docs/PLAN.md#remaining-work) covers interactive agents and patch review. |
 | [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | Shipped panel and preview protocols, editor integrations, archive formats and proposed API extensions |
