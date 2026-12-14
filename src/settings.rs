@@ -512,7 +512,7 @@ struct RawSettings {
     remember_documents: bool,
     quick_view: bool,
     macro_keys: BTreeMap<String, String>,
-    user_menu: Option<BTreeMap<String, String>>,
+    user_menu: Option<crate::customize::MenuConfig>,
     associations: Vec<crate::associations::Association>,
     panels: Bindings,
     editor: Bindings,
@@ -552,7 +552,8 @@ pub(crate) struct Settings {
     pub(crate) keymap: Keymap,
     pub(crate) macro_keys: MacroKeys,
     pub(crate) associations: Vec<crate::associations::Association>,
-    user_menu: Option<BTreeMap<String, String>>,
+    user_menu: Option<Vec<crate::customize::Item>>,
+    source: Option<String>,
 }
 
 pub(crate) struct MacroKeys(HashMap<Chord, (String, String)>);
@@ -592,18 +593,17 @@ impl MacroKeys {
 }
 
 impl Settings {
-    pub(crate) fn user_menu(&self) -> Vec<(&str, &str)> {
-        if let Some(commands) = &self.user_menu {
-            return commands
-                .iter()
-                .map(|(name, command)| (name.as_str(), command.as_str()))
-                .collect();
-        }
-        vec![
-            (i18n::tr("Current directory"), "pwd"),
-            (i18n::tr("Disk space"), "df -h ."),
-            (i18n::tr("List all files"), "ls -la"),
-        ]
+    pub(crate) fn user_menu(&self) -> Vec<crate::customize::Item> {
+        self.user_menu.clone().unwrap_or_else(|| {
+            [
+                (i18n::tr("Current directory"), "pwd"),
+                (i18n::tr("Disk space"), "df -h ."),
+                (i18n::tr("List all files"), "ls -la"),
+            ]
+            .into_iter()
+            .map(|(name, cmd)| crate::customize::Item::command(name, cmd))
+            .collect()
+        })
     }
 
     fn compile(raw: &RawSettings) -> io::Result<Self> {
@@ -617,7 +617,12 @@ impl Settings {
             quick_view: raw.quick_view,
             macro_keys: MacroKeys::compile(&keymap, &raw.macro_keys)?,
             keymap,
-            user_menu: raw.user_menu.clone(),
+            user_menu: raw
+                .user_menu
+                .as_ref()
+                .map(crate::customize::MenuConfig::entries)
+                .transpose()?,
+            source: None,
             associations: raw.associations.clone(),
         })
     }
@@ -625,7 +630,51 @@ impl Settings {
     fn from_bytes(bytes: &[u8]) -> io::Result<Self> {
         let source = std::str::from_utf8(bytes).map_err(invalid)?;
         let raw: RawSettings = toml::from_str(source).map_err(invalid)?;
-        Self::compile(&raw)
+        let mut settings = Self::compile(&raw)?;
+        settings.source = Some(source.to_owned());
+        Ok(settings)
+    }
+
+    pub(crate) fn save_section<T: Serialize>(
+        &mut self,
+        section: &str,
+        values: &[T],
+    ) -> io::Result<()> {
+        let path = profile_paths()
+            .0
+            .ok_or_else(|| invalid(i18n::tr("Profile directory unavailable")))?;
+        let _lock = crate::profile_data::lock(&path)?;
+        if path.symlink_metadata().is_ok_and(|m| !m.is_file()) {
+            return Err(invalid(i18n::tr("a regular profile file is required")));
+        }
+        let current = load_at(&path, |b| Ok(b.to_vec()))?;
+        if current.as_deref() != self.source.as_deref().map(str::as_bytes) {
+            return Err(invalid(i18n::tr(
+                "Settings changed. Restart Farma before saving.",
+            )));
+        }
+        let mut doc = self
+            .source
+            .as_deref()
+            .unwrap_or_default()
+            .parse::<toml_edit::DocumentMut>()
+            .map_err(invalid)?;
+        let mut replacement = toml::to_string(&BTreeMap::from([(section, values)]))
+            .map_err(invalid)?
+            .parse::<toml_edit::DocumentMut>()
+            .map_err(invalid)?;
+        doc[section] = replacement.remove(section).expect("serialized section");
+        let mut text = doc.to_string();
+        if !text.ends_with('\n') {
+            text.push('\n');
+        }
+        if text.len() as u64 > MAX_PROFILE_BYTES {
+            return Err(invalid(i18n::tr("profile file exceeds 64 KiB")));
+        }
+        let checked = Self::from_bytes(text.as_bytes())?;
+        save_text(&path, &text)?;
+        *self = checked;
+        Ok(())
     }
 }
 
@@ -781,7 +830,7 @@ pub(crate) fn preferred_language() -> Language {
 
 pub(crate) fn save_language(language: Language) -> io::Result<()> {
     let path = language_path().ok_or_else(|| invalid(i18n::tr("Profile directory unavailable")))?;
-    save_text(&path, language.code())
+    save_text(&path, &format!("{}\n", language.code()))
 }
 
 pub(crate) fn preference(name: &str) -> Option<String> {
@@ -800,7 +849,7 @@ pub(crate) fn save_preference(name: &str, value: &str) -> io::Result<()> {
         .1
         .ok_or_else(|| invalid(i18n::tr("Profile directory unavailable")))?
         .with_file_name(name);
-    save_text(&path, value)
+    save_text(&path, &format!("{value}\n"))
 }
 
 fn save_text(path: &Path, value: &str) -> io::Result<()> {
@@ -810,7 +859,7 @@ fn save_text(path: &Path, value: &str) -> io::Result<()> {
         .mode(0o700)
         .create(parent)?;
     let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
-    writeln!(temporary, "{value}")?;
+    temporary.write_all(value.as_bytes())?;
     temporary.as_file().sync_all()?;
     temporary.persist(path).map_err(|e| e.error)?;
     Ok(())

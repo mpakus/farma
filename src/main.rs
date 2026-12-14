@@ -10,6 +10,7 @@ mod command_template;
 mod console;
 mod copy;
 mod copy_dialog;
+mod customize;
 mod desktop;
 mod dialog_ui;
 mod docker;
@@ -20,6 +21,7 @@ mod encoding;
 mod filters;
 mod folders;
 mod help;
+mod history;
 mod i18n;
 mod kubernetes;
 mod links;
@@ -296,6 +298,8 @@ struct App {
     profile: Profile,
     footers: Footers,
     menu: Option<classic::Menu>,
+    menu_path: Vec<usize>,
+    customization: Option<customize::Form>,
     console: console::Console,
     console_panel: usize,
     controls: panel_controls::Controls,
@@ -375,6 +379,9 @@ impl App {
             && let Some(menu) = &self.menu
         {
             menu.draw(frame);
+        }
+        if let Some(form) = &mut self.customization {
+            form.draw(frame);
         }
         if let Some(menu) = &mut self.folder_menu {
             menu.draw(frame);
@@ -560,6 +567,10 @@ impl App {
     }
 
     fn paste(&mut self, text: &str) {
+        if let Some(form) = &mut self.customization {
+            form.paste(text);
+            return;
+        }
         self.controls.selecting = None;
         if self.recording.is_some() && self.dialog.is_none() {
             return;
@@ -738,6 +749,10 @@ impl App {
     }
 
     fn overlay_key(&mut self, key: KeyEvent) -> Option<bool> {
+        if self.customization.is_some() {
+            self.form_key(key);
+            return Some(true);
+        }
         if self.batch.is_some() {
             self.batch_key(key);
             return Some(true);
@@ -1206,25 +1221,23 @@ impl App {
     }
 
     fn open_menu(&mut self, group: usize) {
-        let mut menu = classic::Menu::new(
-            group,
-            self.updates.enabled,
-            &self.profile.settings.keymap,
-            self.profile
-                .settings
-                .user_menu()
-                .into_iter()
-                .map(|(name, _)| name.to_owned()),
-        );
-        if group == classic::USER {
-            self.add_macros(&mut menu);
-        }
-        self.menu = Some(menu);
+        self.menu_path.clear();
+        self.show_list(group, 0);
     }
 
     fn menu_key(&mut self, key: KeyEvent) -> bool {
+        if self.custom_key(key) {
+            return true;
+        }
         let menu = self.menu.as_mut().expect("open menu");
         let group = menu.group;
+        if menu.is_history()
+            && let Some(action) = history::Change::key(key)
+        {
+            let result = self.edit_history(action);
+            self.navigation_result(result);
+            return true;
+        }
         if key.code == KeyCode::Delete
             && let Some(classic::Command::Sets(working_sets::Action::Open(item))) = menu.command()
         {
@@ -1347,7 +1360,7 @@ impl App {
                 .console
                 .request_foreground_command(self.panels[self.active].last_local_directory()),
             Some(Command::Screen(index)) => self.switch_screen(index),
-            Some(Command::Document(entry)) => self.reopen_document(entry),
+            Some(Command::Document(entry)) => self.reopen_document(entry.value().clone()),
             Some(Command::Association(path, command)) => self.execute_association(&path, &command),
             Some(Command::Complete(start, word)) => self.apply_completion(start, &word),
             Some(Command::Recall(index)) => self.console.recall(index),
@@ -1359,6 +1372,11 @@ impl App {
             Some(Command::Sets(action)) => self.set_action(action),
             Some(Command::Macro(name)) => self.play_macro(&name),
             Some(Command::User(index)) => self.run_user_command(index),
+            Some(Command::Rules) => self.open_menu(classic::RULES),
+            Some(Command::Rule(index)) => {
+                self.menu = Some(menu);
+                self.edit_rule(index);
+            }
             None => {}
         }
         true
@@ -1374,6 +1392,12 @@ impl App {
         };
         self.fast_find = None;
         let point = (event.column, event.row).into();
+        if let Some(form) = &mut self.customization {
+            if form.click(point) {
+                self.form_key(KeyCode::Enter.into());
+            }
+            return true;
+        }
         if let Some(differences) = &mut self.differences {
             differences.click(point);
             return true;
@@ -1382,10 +1406,7 @@ impl App {
             menu.click(point);
             return true;
         }
-        if self.plugin_click(point) {
-            return true;
-        }
-        if self.comparing.is_some() {
+        if self.plugin_click(point) || self.comparing.is_some() {
             return true;
         }
         if let Some(help) = &mut self.help {
@@ -2868,6 +2889,8 @@ async fn run_ui(
         profile,
         footers,
         menu: None,
+        menu_path: Vec::new(),
+        customization: None,
         find: None,
         temp_panels: [None, None],
         fast_find: None,

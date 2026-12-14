@@ -49,24 +49,7 @@ pub(crate) trait ProfileData:
     fn change(edit: impl FnOnce(&mut Self) -> bool) -> io::Result<Self> {
         let path = Self::file()?;
         let parent = path.parent().expect("profile data directory");
-        DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(parent)?;
-        // Separate lock inode stays stable across atomic replacement by another Farma session.
-        let lock = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(path.with_extension("lock"))?;
-        if !lock.metadata()?.is_file() {
-            return Err(io::Error::other(i18n::tr(
-                "a regular profile file is required",
-            )));
-        }
-        flock(&lock, FlockOperation::LockExclusive)?;
+        let _lock = lock(&path)?;
         let mut data = Self::read(&path)?;
         if edit(&mut data) {
             let bytes = serde_json::to_vec(&data)?;
@@ -80,4 +63,27 @@ pub(crate) trait ProfileData:
         }
         Ok(data)
     }
+}
+
+pub(crate) fn lock(path: &Path) -> io::Result<std::fs::File> {
+    let parent = path.parent().expect("profile directory");
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(parent)?;
+    // Separate lock inode stays stable across atomic replacement by another Farma session.
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path.with_extension("lock"))?;
+    if !lock.metadata()?.is_file() {
+        return Err(io::Error::other(i18n::tr(
+            "a regular profile file is required",
+        )));
+    }
+    flock(&lock, FlockOperation::LockExclusive)?;
+    Ok(lock)
 }

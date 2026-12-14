@@ -36,7 +36,7 @@ impl FolderMenu {
         if self.shortcuts {
             self.data.slots[self.row()].as_ref()
         } else {
-            self.data.history.get(self.row())
+            self.data.history.get(self.row()).map(super::Entry::value)
         }
     }
     pub(crate) fn click(&mut self, point: Position) {
@@ -54,7 +54,7 @@ impl FolderMenu {
         let hint = if self.shortcuts {
             "Enter Open  F2/Ins Set  F4 Edit path  Del Remove  Esc Close"
         } else {
-            "Enter Open  Ctrl+Shift+Enter Other panel  Shift+Del Remove  Esc Close"
+            "Ins Lock/unlock  Shift+Del Remove  Ctrl+Shift+Enter Other panel"
         };
         let hint = classic::action_hints(i18n::tr(hint), inner.width);
         let [area, footer] = Layout::vertical([
@@ -80,7 +80,16 @@ impl FolderMenu {
             self.data
                 .history
                 .iter()
-                .map(|loc| panels::tail(&loc.label(), width).into_owned())
+                .map(|entry| {
+                    let marker = entry.marker();
+                    format!(
+                        "{marker} {}",
+                        panels::tail(
+                            &entry.value().label(),
+                            width.saturating_sub(marker.len() + 1)
+                        )
+                    )
+                })
                 .collect()
         };
         if rows.is_empty() {
@@ -219,11 +228,15 @@ impl App {
             KeyCode::Delete if menu.shortcuts => {
                 menu.data = Folders::set(row, None)?;
             }
-            KeyCode::Delete if key.modifiers.contains(KeyModifiers::SHIFT) => {
-                if let Some(loc) = menu.location() {
+            KeyCode::Insert | KeyCode::Delete => {
+                if let (Some(entry), Some(change)) =
+                    (menu.data.history.get(row), crate::history::Change::key(key))
+                {
                     menu.data = Folders::change(|f| {
-                        f.history.retain(|old| old != loc);
-                        true
+                        f.history
+                            .iter()
+                            .position(|e| e == entry)
+                            .is_some_and(|i| change.apply(&mut f.history, i))
                     })?;
                     menu.select(row);
                 }

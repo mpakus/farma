@@ -166,6 +166,8 @@ def verify_install(args):
                 suites.append("pty_filter_scope.py")
             if major_minor >= (0, 40):
                 suites.append("pty_document_controls.py")
+            if major_minor >= (0, 41):
+                suites.append("pty_customization.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:

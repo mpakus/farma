@@ -1,4 +1,7 @@
-use crate::profile_data::ProfileData;
+use crate::{
+    history::{self, Entry},
+    profile_data::ProfileData,
+};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
 use std::io;
@@ -40,7 +43,7 @@ impl Location {
 
 #[derive(Default, Deserialize, Serialize)]
 pub(crate) struct Folders {
-    history: Vec<Location>,
+    history: Vec<Entry<Location>>,
     slots: [Option<Location>; 10],
 }
 
@@ -51,16 +54,8 @@ impl ProfileData for Folders {
 
 impl Folders {
     pub(crate) fn visit(location: &Location) -> io::Result<()> {
-        Self::change(|folders| {
-            if folders.history.first() == Some(location) {
-                return false;
-            }
-            folders.history.retain(|old| old != location);
-            folders.history.insert(0, location.clone());
-            folders.history.truncate(64);
-            true
-        })
-        .map(drop)
+        Self::change(|folders| history::remember(&mut folders.history, location.clone(), false))
+            .map(drop)
     }
 
     fn slot(index: usize) -> io::Result<Option<Location>> {

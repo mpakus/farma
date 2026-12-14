@@ -1,12 +1,11 @@
 //! Keep live document objects in this process; persist only reopenable locations.
+use crate::history::{self, Entry};
 use crate::{
     App, Editor, Opened, Viewer, archive::Archive, classic, folders::Location, i18n,
     panels::display_path, profile_data::ProfileData,
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::VecDeque, ffi::OsString, io, path::Path};
-
-const HISTORY: usize = 64;
+use std::{ffi::OsString, io, path::Path};
 
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(crate) enum DocumentEntry {
@@ -29,8 +28,8 @@ impl DocumentEntry {
 
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Histories {
-    commands: VecDeque<String>,
-    documents: Vec<DocumentEntry>,
+    commands: Vec<Entry<String>>,
+    documents: Vec<Entry<DocumentEntry>>,
 }
 
 impl ProfileData for Histories {
@@ -39,35 +38,31 @@ impl ProfileData for Histories {
 }
 
 impl Histories {
-    pub(crate) fn commands() -> io::Result<VecDeque<String>> {
+    pub(crate) fn commands() -> io::Result<Vec<Entry<String>>> {
         Ok(Self::load()?.commands)
     }
 
-    pub(crate) fn submit(command: &str) -> io::Result<VecDeque<String>> {
-        Ok(Self::change(|h| {
-            if h.commands.back().is_some_and(|last| last == command) {
-                return false;
-            }
-            while h.commands.len() >= HISTORY {
-                h.commands.pop_front();
-            }
-            h.commands.push_back(command.to_owned());
-            true
-        })?
-        .commands)
+    pub(crate) fn submit(command: &str) -> io::Result<Vec<Entry<String>>> {
+        Ok(
+            Self::change(|h| history::remember(&mut h.commands, command.to_owned(), true))?
+                .commands,
+        )
+    }
+
+    pub(crate) fn change_command(
+        snapshot: &[Entry<String>],
+        index: usize,
+        action: history::Change,
+    ) -> io::Result<Vec<Entry<String>>> {
+        // Repeated command lines can be identical. Never apply a stale index to a new list.
+        Ok(
+            Self::change(|h| h.commands == snapshot && action.apply(&mut h.commands, index))?
+                .commands,
+        )
     }
 
     fn visit(entry: &DocumentEntry) -> io::Result<()> {
-        Self::change(|h| {
-            if h.documents.first() == Some(entry) {
-                return false;
-            }
-            h.documents.retain(|d| d != entry);
-            h.documents.insert(0, entry.clone());
-            h.documents.truncate(HISTORY);
-            true
-        })
-        .map(drop)
+        Self::change(|h| history::remember(&mut h.documents, entry.clone(), false)).map(drop)
     }
 }
 
@@ -147,11 +142,36 @@ impl App {
         match Histories::load() {
             Ok(h) => {
                 self.menu = Some(classic::Menu::document_history(
-                    h.documents.into_iter().map(|e| (e.label(), e)),
+                    h.documents.into_iter().map(|e| (e.value().label(), e)),
                 ));
             }
             Err(e) => self.navigation_result(Err(e)),
         }
+    }
+
+    pub(crate) fn edit_history(&mut self, action: history::Change) -> io::Result<()> {
+        let menu = self.menu.as_ref().expect("history list");
+        let row = menu.row;
+        match menu.command() {
+            Some(classic::Command::Recall(index)) => {
+                self.console.change_history(index, action)?;
+                self.menu = Some(classic::Menu::history(self.console.commands()));
+            }
+            Some(classic::Command::Document(entry)) => {
+                let h = Histories::change(|h| {
+                    h.documents
+                        .iter()
+                        .position(|e| *e == entry)
+                        .is_some_and(|index| action.apply(&mut h.documents, index))
+                })?;
+                self.menu = Some(classic::Menu::document_history(
+                    h.documents.into_iter().map(|e| (e.value().label(), e)),
+                ));
+            }
+            _ => return Ok(()),
+        }
+        self.menu.as_mut().unwrap().select(row);
+        Ok(())
     }
 
     pub(crate) fn record_document(&mut self, entry: &DocumentEntry) {

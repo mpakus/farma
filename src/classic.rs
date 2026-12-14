@@ -74,6 +74,7 @@ const ASSOCIATIONS: usize = DOCUMENTS + 1;
 const COMPLETIONS: usize = ASSOCIATIONS + 1;
 const ACTIONS: usize = COMPLETIONS + 1;
 const SETS: usize = ACTIONS + 1;
+pub(crate) const RULES: usize = SETS + 1;
 
 fn initial_matches(label: &str, ch: char) -> bool {
     label
@@ -275,10 +276,12 @@ pub(crate) enum Command {
     EditorAction(crate::editor_plugins::actions::Action),
     Sets(crate::working_sets::Action),
     Macro(String),
+    Rules,
+    Rule(usize),
     Recall(usize),
     Complete(usize, String),
     Screen(usize),
-    Document(crate::screens::DocumentEntry),
+    Document(crate::history::Entry<crate::screens::DocumentEntry>),
     Association(std::path::PathBuf, String),
 }
 
@@ -334,6 +337,7 @@ const COMMANDS: &[(&str, Command)] = {
         ("Mark to end", Binding("range_end")),
         ("Mark page up", Binding("range_page_up")),
         ("Mark page down", Binding("range_page_down")),
+        ("File associations", Command::Rules),
     ]
 };
 
@@ -350,7 +354,8 @@ impl Menu {
         group: usize,
         update_checks: bool,
         keys: &Keymap,
-        users: impl Iterator<Item = String>,
+        users: &[crate::customize::Item],
+        root: bool,
     ) -> Self {
         use Command::{Binding, Help, Panel, Refresh, User};
         let entries: &[(&str, Command)] = match group {
@@ -426,9 +431,12 @@ impl Menu {
         if group == USER {
             items.extend(
                 users
+                    .iter()
                     .enumerate()
-                    .map(|(i, label)| (super::status_line(&label), String::new(), User(i))),
+                    .map(|(i, item)| (item.label(), item.key.clone(), User(i))),
             );
+        }
+        if group == USER && root {
             let shortcut = keys
                 .actions(Context::Panels)
                 .find(|b| b.id == "record_macro")
@@ -443,13 +451,21 @@ impl Menu {
         }
     }
 
-    pub(crate) fn history<'a>(commands: impl Iterator<Item = &'a String>) -> Self {
+    pub(crate) fn history<'a>(
+        commands: impl Iterator<Item = &'a crate::history::Entry<String>>,
+    ) -> Self {
         Self {
             group: HISTORY,
             row: 0,
             items: commands
                 .enumerate()
-                .map(|(i, text)| (super::status_line(text), String::new(), Command::Recall(i)))
+                .map(|(i, text)| {
+                    (
+                        super::status_line(text.value()),
+                        text.marker().into(),
+                        Command::Recall(i),
+                    )
+                })
                 .collect(),
         }
     }
@@ -500,7 +516,15 @@ impl Menu {
     pub(crate) fn is_modal_list(&self) -> bool {
         matches!(
             self.group,
-            SCREENS | DOCUMENTS | ASSOCIATIONS | COMPLETIONS | ACTIONS | SETS
+            HISTORY
+                | USER
+                | RULES
+                | SCREENS
+                | DOCUMENTS
+                | ASSOCIATIONS
+                | COMPLETIONS
+                | ACTIONS
+                | SETS
         )
     }
 
@@ -534,13 +558,13 @@ impl Menu {
     }
 
     pub(crate) fn document_history(
-        rows: impl Iterator<Item = (String, crate::screens::DocumentEntry)>,
+        rows: impl Iterator<Item = (String, crate::history::Entry<crate::screens::DocumentEntry>)>,
     ) -> Self {
         Self {
             group: DOCUMENTS,
             row: 0,
             items: rows
-                .map(|(s, e)| (s, String::new(), Command::Document(e)))
+                .map(|(s, e)| (s, e.marker().into(), Command::Document(e)))
                 .collect(),
         }
     }
@@ -602,7 +626,7 @@ impl Menu {
             COMPLETIONS => "Command completions",
             SCREENS => "Open screens",
             DOCUMENTS => "Document history",
-            ASSOCIATIONS => "File associations",
+            ASSOCIATIONS | RULES => "File associations",
             USER => "User menu",
             LANGUAGES => "Language",
             LEFT_VOLUMES => "Left panel volumes",
@@ -614,6 +638,40 @@ impl Menu {
     pub(crate) fn command(&self) -> Option<Command> {
         self.items.get(self.row).map(|i| i.2.clone())
     }
+    pub(crate) fn select(&mut self, row: usize) {
+        self.row = row.min(self.items.len().saturating_sub(1));
+    }
+
+    pub(crate) fn rules(rules: &[crate::associations::Association]) -> Self {
+        Self {
+            group: RULES,
+            row: 0,
+            items: rules
+                .iter()
+                .enumerate()
+                .map(|(i, r)| {
+                    (
+                        super::status_line(&format!("{}  {}", r.mask.source, r.description)),
+                        String::new(),
+                        Command::Rule(i),
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    fn hint(&self) -> &'static str {
+        match self.group {
+            HISTORY | DOCUMENTS => tr("Ins Lock/unlock  Shift+Del Remove"),
+            USER | RULES => tr("Ins Add  F4 Edit  Del Remove  Ctrl+↑↓ Move"),
+            _ => "",
+        }
+    }
+
+    pub(crate) fn is_history(&self) -> bool {
+        matches!(self.group, HISTORY | DOCUMENTS)
+    }
+
     pub(crate) fn last(&mut self) {
         self.row = self.items.len().saturating_sub(1);
     }
@@ -647,7 +705,7 @@ impl Menu {
             .max()
             .unwrap_or(20)
             .max(if self.group >= USER {
-                self.title().width() + 4
+                self.title().width().max(self.hint().width()) + 4
             } else {
                 20
             });
@@ -699,6 +757,9 @@ impl Menu {
             block = block
                 .title(format!(" {} ", self.title()))
                 .title_alignment(Alignment::Center);
+        }
+        if !self.hint().is_empty() {
+            block = block.title_bottom(self.hint());
         }
         let inner = block.inner(rect);
         frame.render_widget(Clear, rect);

@@ -12,16 +12,20 @@ pub(crate) enum Action {
     Edit,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Association {
-    #[serde(deserialize_with = "mask")]
-    mask: Masks,
+    #[serde(deserialize_with = "mask", serialize_with = "write_mask")]
+    pub(crate) mask: Masks,
     #[serde(default)]
-    description: String,
-    open: Option<String>,
-    view: Option<String>,
-    edit: Option<String>,
+    pub(crate) description: String,
+    pub(crate) open: Option<String>,
+    pub(crate) view: Option<String>,
+    pub(crate) edit: Option<String>,
+}
+
+fn write_mask<S: serde::Serializer>(mask: &Masks, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&mask.source)
 }
 
 fn mask<'de, D: Deserializer<'de>>(source: D) -> Result<Masks, D::Error> {

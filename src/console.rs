@@ -19,11 +19,11 @@ use tempfile::NamedTempFile;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
+use crate::history::{self, Entry};
 use crate::{classic::COMMAND, command_template::Prepared, i18n, panels::display_path};
 
 const LINE_BYTES: usize = 8192;
 const OUTPUT_LINES: usize = 300;
-const HISTORY: usize = 64;
 
 struct Job {
     child: Child,
@@ -148,7 +148,7 @@ pub(crate) struct Console {
     input: String,
     cursor: usize,
     persistent: bool,
-    history: VecDeque<String>,
+    history: Vec<Entry<String>>,
     history_pos: Option<usize>,
     draft: String,
     job: Option<Job>,
@@ -215,13 +215,26 @@ impl Console {
         ));
     }
 
-    pub(crate) fn commands(&self) -> impl Iterator<Item = &String> {
+    pub(crate) fn change_history(&mut self, row: usize, action: history::Change) -> io::Result<()> {
+        let Some(index) = self.history.len().checked_sub(row + 1) else {
+            return Ok(());
+        };
+        if self.persistent {
+            self.history = crate::screens::Histories::change_command(&self.history, index, action)?;
+        } else {
+            action.apply(&mut self.history, index);
+        }
+        self.history_pos = None;
+        Ok(())
+    }
+
+    pub(crate) fn commands(&self) -> impl Iterator<Item = &Entry<String>> {
         self.history.iter().rev()
     }
 
     pub(crate) fn recall(&mut self, newest_first: usize) {
         if let Some(command) = self.history.iter().rev().nth(newest_first) {
-            self.input.clone_from(command);
+            self.input.clone_from(command.value());
             self.cursor = self.input.len();
             self.history_pos = None;
         }
@@ -253,7 +266,7 @@ impl Console {
         };
         self.history_pos = (position < self.history.len()).then_some(position);
         self.input
-            .clone_from(self.history.get(position).unwrap_or(&self.draft));
+            .clone_from(self.history.get(position).map_or(&self.draft, Entry::value));
         self.cursor = self.input.len();
     }
 
@@ -353,12 +366,7 @@ impl Console {
                 Err(e) => self.history_error(&e),
             }
         }
-        if self.history.back() != Some(&command) {
-            if self.history.len() == HISTORY {
-                self.history.pop_front();
-            }
-            self.history.push_back(command);
-        }
+        history::remember(&mut self.history, command, true);
     }
 
     pub(crate) fn request_foreground_shell(&mut self, cwd: &Path) {

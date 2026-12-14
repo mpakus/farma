@@ -312,13 +312,6 @@ impl App {
         self.start_template(command);
     }
 
-    pub(crate) fn run_user_command(&mut self, index: usize) {
-        if let Some((_, command)) = self.profile.settings.user_menu().into_iter().nth(index) {
-            let command = command.to_owned();
-            self.run_command_template(&command, false);
-        }
-    }
-
     fn command_sources(&self) -> [Source<'_>; 2] {
         std::array::from_fn(|side| {
             if self.temp_panels[side].is_some() {
