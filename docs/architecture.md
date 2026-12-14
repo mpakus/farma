@@ -1,6 +1,6 @@
 # Runtime and filesystem design
 
-Farma v0.36.1 ships one Rust terminal executable. The panel model, file jobs, viewer, editor and archive worker live in that binary. External panel and preview providers run as separate processes. The [plugin guide](plugins.md) documents their current contracts. The [compatibility audit](far-parity.md) links workflows to tests.
+Farma v0.37.0 ships one Rust terminal executable. The panel model, file jobs, viewer, editor and archive worker live in that binary. External panel and preview providers run as separate processes. The [plugin guide](plugins.md) documents their current contracts. The [compatibility audit](far-parity.md) links workflows to tests.
 
 ## Follow a keypress
 

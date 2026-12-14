@@ -1,6 +1,6 @@
 # Farma roadmap
 
-**40 of 42 items shipped** as of [Farma v0.36.1][farma]. All 30 core items have shipped. Two plugins remain planned. The IDs stay fixed across releases. Reviewed on 2026-12-13 against implementation `0a40db2`. The totals count the defined workflows. Far Manager also has capabilities outside this roadmap.
+**40 of 42 items shipped** as of [Farma v0.37.0][farma]. All 30 core items have shipped. Two plugins remain planned. The IDs stay fixed across releases. Reviewed on 2026-12-13 against implementation `1cc2d88`. The totals count the defined workflows. Far Manager also has capabilities outside this roadmap.
 
 | Track | Shipped | Partial | Planned | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -8,7 +8,7 @@
 | [Plugins and host features](#plugin-roadmap) | 10 | 0 | 2 | 12 |
 | **Total** | **40** | **0** | **2** | **42** |
 
-**Fixed in v0.36.1** · Shift+F6 renames the current local entry even with other items marked. The dialog shows its name and the worker rejects a changed source. [Compatibility](far-parity.md#differences-that-affect-the-result-of-a-command) · [Terminal regression](../tests/pty_cursor_ops.py)
+**Shipped in v0.37.0** · [Panel controls](../README.md#panel-controls) add divider and height adjustments, visibility, refresh, swap, Same Folder and range selection. This compatibility follow-up extends items 18, 23 and 24. The numbered totals stay unchanged. [Implementation](../src/panel_controls.rs) · [Terminal tests](../tests/pty_panel_controls.py)
 
 ## Remaining work
 
@@ -23,7 +23,6 @@ These are recommendations in priority order. They have no assigned roadmap IDs. 
 
 | Gap | How to verify a future change |
 | --- | --- |
-| Panel control and selection, building on 18, 23 and 24 | Refresh or swap by key, show one panel, resize, select ranges and mirror the active folder with SameFolder. Check focus, marks and scroll position after toggling back. Keep Ctrl+P playback reachable. |
 | Copy conflicts and repeated operations, building on 27 and 29 | Offer a new destination name, append and a remembered collision choice scoped to one job. Test two collisions and a cancellation. Run a prompted command once per selected file with literal names and visible failures. |
 | Filters, search and comparison, building on 23, 26 and P05 | Reuse a named filter with size and date limits. Search mixed encodings together and compare only selected subtrees to a requested depth. Verify exact results and marks. |
 | Viewer, editor and clipboard, building on 25 and 28 | Add F3 dump and regex search, F4 bookmarks, direct viewer/editor launch and explicit clipboard actions. Verify byte positions, Unicode, undo and unavailable clipboard handling. |
@@ -62,7 +61,7 @@ The release column records when the first complete workflow shipped. The descrip
 | 20 | Shipped | v0.16.0 | Optional automatic updates | Options offers a manual check and an opt-in daily background check. The prompt shows both versions, release notes and a link. Update now starts installation, Later postpones the offer, and Skip this version persists across restarts. Homebrew owns its upgrades. Standalone packages use a verified archive and an atomic switch. [Test](../tests/pty_updates.py) [Installation](install.md#updates-from-inside-farma) |
 | 21 | Shipped | v0.17.0 | Far-compatible copy, delete and comparison | Mark A and B, leave the cursor on C. Shift+F5 copies C under a new name, [Shift+F6](../src/main.rs) renames C in place since v0.36.1, Shift+F8 deletes C according to the Trash setting, and Shift+Delete permanently deletes A and B after confirmation. Metadata comparison marks the newer side, both files on an equal-time size mismatch, and skips directories. [Test](../tests/pty_cursor_ops.py) [Comparison](../tests/pty_compare_plugins.py) |
 | 22 | Shipped | v0.18.0 | Left and right location menus | Alt+F1 and Alt+F2 list mounted volumes for the left and right panel. Enter opens the selected root, preserving focus and the opposite panel. Esc cancels. [Terminal tests](../tests/pty_volumes.py) |
-| 23 | Shipped | v0.19.0 | Selection, masks and sorting | Mark or unmark by mask, invert or restore panel marks, and sort by extension. Panel filters and Alt+F7 share include/exclude lists. F2 preserves [marks on saved files](../tests/pty_cursor_ops.py). [Terminal tests](../tests/pty_selection.py) |
+| 23 | Shipped | v0.19.0 | Selection, masks and sorting | Mark or unmark ranges with Shift and navigation keys, select by mask, invert or restore panel marks, and sort by extension. Panel filters and Alt+F7 share include/exclude lists. F2 preserves [marks on saved files](../tests/pty_cursor_ops.py). [Terminal tests](../tests/pty_selection.py) |
 | 24 | Shipped | v0.20.0 | Folder totals, Info and Tree panels | Ctrl+Q counts local and archive folders with cancellation. Ctrl+L shows filesystem space and Ctrl+T opens a lazy directory tree. [Terminal tests](../tests/pty_folder_panels.py) |
 | 25 | Shipped | v0.21.0 | Open documents and histories | F12 switches live editors, viewers and panels. [F4](../src/screens.rs) rechecks a clean buffer against the file on disk. Alt+F8 recalls commands across restarts. Alt+F11 reopens local documents and archive members. Shift+F2 and Ctrl+Shift+S open Save As. [Terminal tests](../tests/pty_documents.py) |
 | 26 | Shipped | v0.22.0 | Advanced Alt+F7 search | Search a folder tree, the current folder or selected folders. Include matching folders and archive members, choose from six text encodings including Windows-1252, match whole words or search for hex bytes. [Terminal tests](../tests/pty_advanced_search.py) |
@@ -106,9 +105,9 @@ Far exposes separate entry points for plugin metadata, panel listings, file tran
 
 ## Far Manager plugin inventory
 
-Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma v0.36.1 covers part of 12 workflows. AutoWrap and SameFolder are open. DrawLine and HlfViewer are deferred. These are the first 16 rows below. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
+Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma v0.37.0 covers the core SameFolder workflow and part of 12 others. AutoWrap remains open. DrawLine and HlfViewer are deferred. These are the first 16 rows below. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
 
-**Partial** means Farma covers part of the Far workflow. **Planned** points to a numbered proposal for the main workflow. **Open** means no numbered item covers it yet. **Deferred** identifies a possible later addition. These comparisons do not add tasks to the 42-item count.
+**Available** covers the stated workflow through a Farma action. **Partial** means Farma covers part of the Far workflow. **Planned** points to a numbered proposal for the main workflow. **Open** means no numbered item covers it yet. **Deferred** identifies a possible later addition. These comparisons do not add tasks to the 42-item count.
 
 | Far plugin | Coverage | Far workflow | Farma support and gaps |
 | --- | --- | --- | --- |
@@ -126,7 +125,7 @@ Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma 
 | [LuaMacro][luamacro] | Partial | Bind and run context-sensitive macros through Lua. | Farma supports key bindings and F2 commands. P08 records and replays named sequences on local panels. Running existing Lua macros would require a separate compatibility layer. |
 | [Network][network] | Partial | Browse a Windows network and map or unmap shares. | Alt+F1/F2 already lists mounted volumes. P09 browses unmounted SFTP resources. Windows drive-letter mapping has no direct Unix equivalent. |
 | [ProcList][proclist] | Partial | Browse running processes, inspect them in F3 and terminate selected processes. | P04 provides a read-only F11 process list and F3 details. A signal action needs a fresh identity check and a host confirmation. |
-| [SameFolder][samefolder] | Open | Point the opposite panel at the current panel’s directory. | A small core navigation action could reuse the folder loader and retain focus. A separate provider would add little value. |
+| [SameFolder][samefolder] | Available | Open the source directory on the other side and position the cursor on the same entry. | Ctrl+Alt+S or F9 → Commands → Same folder works in local and archive panels. The opposite listing must show the name for the cursor to match. [Host action](../src/panel_controls.rs) · [Tests](../tests/pty_panel_controls.py) |
 | [TmpPanel][tmppanel] | Partial | Collect files from several directories and work on them as one group, including file lists. | Search-to-panel shipped in v0.26.0. P10 saves and restores named lists and their marks. Import and export of Far text lists remain open. |
 | [FarColorer][colorer] | Partial | Use separately distributed highlighting schemes in the editor. The nightly fetches the plugin and schemes. | Farma’s built-in offline coloring and configurable editor highlighter cover the main use case. Track concrete grammar gaps before porting scheme compatibility. [Farma highlighting](../src/editor_plugins/syntax.rs) |
 | [NetBox][netbox] | Partial · P09 | Browse remote files over SFTP, SCP, FTP, WebDAV or S3 through a separately distributed network client. The nightly fetches its release. | P09 supports SFTP listing and reads. Transfers and other protocols are outside that milestone. [NetBox project][netbox-project] |
@@ -138,7 +137,7 @@ Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma 
 
 ## Verification
 
-The [maintenance checks](far-parity.md#maintenance-checks) cover fixes already shipped for stale deletion confirmations, ZIP timestamps and FFmpeg last-frame previews. See the [v0.36.1 audit](far-parity.md#verification-scope) for checks repeated in this review. The platform results below come from their respective feature and release runs.
+The [maintenance checks](far-parity.md#maintenance-checks) cover fixes already shipped for stale deletion confirmations, ZIP timestamps and FFmpeg last-frame previews. See the [v0.37.0 audit](far-parity.md#verification-scope) for checks repeated in this review. The platform results below come from their respective feature and release runs.
 
 The comparison and plugin terminal tests copy marked differences in both directions, compare an archive with a folder, cancel a large comparison, and install a separate preview provider into a fresh profile. They exercise F11 reload, invalid manifests, failed launches and the built-in fallback. [Comparison and plugin tests](../tests/pty_compare_plugins.py)
 
@@ -190,7 +189,7 @@ The [Git tests](../tests/pty_git.py) cover search by hash and message, detached 
 [tree]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins
 [newarc]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc
 [newarcex]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc.ex
-[farma]: https://github.com/mpakus/farma/tree/v0.36.1
+[farma]: https://github.com/mpakus/farma/tree/v0.37.0
 [netbox-project]: https://github.com/michaellukashov/Far-NetBox
 [docker]: https://docs.docker.com/reference/cli/docker/context/
 [dockerlogs]: https://docs.docker.com/reference/cli/docker/container/logs/

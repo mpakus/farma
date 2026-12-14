@@ -1,14 +1,14 @@
 # Far Manager compatibility in Farma
 
-Reviewed **2026-12-13** against [Farma v0.36.1][farma] ([implementation 0a40db2](https://github.com/mpakus/farma/commit/0a40db2)) and [Far Group’s Windows source][far] (`70bbc268`). The [roadmap](PLAN.md) tracks 30 shipped core workflows, 10 shipped plugin and host features and two planned agent features. Those counts measure delivery. This audit checks which files a command affects, what it preserves and where the workflow stops.
+Reviewed **2026-12-13** against [Farma v0.37.0][farma] ([implementation 1cc2d88](https://github.com/mpakus/farma/commit/1cc2d88)) and [Far Group’s Windows source][far] (`70bbc268`). The [roadmap](PLAN.md) tracks 30 shipped core workflows, 10 shipped plugin and host features and two planned agent features. Those counts measure delivery. This audit checks which files a command affects, what it preserves and where the workflow stops.
 
-**Fixed in v0.36.1** · Shift+F6 and Files → Rename in place act on the current local entry. F6 → R uses the single source selected for the move.
+**New in v0.37.0** · [Panel controls](../README.md#panel-controls) cover sizing, visibility, refresh, swapping sides, Same Folder and range marking.
 
 ## Verification scope
 
 Compared Far’s English help, C++ handlers and bundled plugin sources with Farma’s default keymap, dispatch, workers and tests. The [source inventory](source-map.md) distinguishes the mixed local sample from the pinned Far Group tree. The [far2l measurements](benchmark-gates.md) are historical performance evidence.
 
-For v0.36.1, `cargo test --locked` passed 171 tests on Apple silicon macOS with the opt-in Finder Trash test ignored, and 178 on Debian ARM64 in Docker. Both debug builds passed [cursor operations](../tests/pty_cursor_ops.py), [basic operations](../tests/pty_milestone2.py), [batch rename](../tests/pty_batch.py) and [language tests](../tests/pty_language.py). The original v0.36.0 audit at `b717a96` also checked [encodings](../tests/pty_encoding.py), [actions and macros](../tests/pty_actions.py), [agent exports](../tests/pty_agent_runs.py) and [diagnostics](../tests/doctor.py) on macOS.
+For v0.37.0, `cargo test --locked` passed 172 tests on Apple silicon macOS with the opt-in Finder Trash test ignored, and 179 on Debian ARM64 in Docker. Both debug builds passed [panel controls](../tests/pty_panel_controls.py), [temporary panels](../tests/pty_temp_panel.py), [languages](../tests/pty_language.py) and [media](../tests/pty_media.py), including Ctrl+P playback. The Mac used a separate WebP fixture encoder and Homebrew FFmpeg 9.1 for previews. The previous [v0.36.1 audit](https://github.com/mpakus/farma/blob/v0.36.1/docs/far-parity.md) covers the rename fix.
 
 The tables compare user workflows. **Available** means the stated workflow has a reachable Farma implementation. **Partial** identifies a specific remaining difference. **Missing** means no corresponding user command or provider was found in the audited version. The linked Rust files and terminal tests show where to check each claim. This audit did not include a live Windows Far session.
 
@@ -26,10 +26,9 @@ The tables compare user workflows. **Available** means the stated workflow has a
 
 ## Missing commands and nearby alternatives
 
-| Far action | Status | Closest Farma workflow in v0.36.1 |
+| Far action | Status | Closest Farma workflow in v0.37.0 |
 | --- | --- | --- |
-| [Shift+arrows to extend a marked range][range] | Missing | Move the cursor, mark individual entries or use a mask. [Panel input](../src/main.rs) · [Bindings](../src/settings.rs) |
-| [Alt+F10 Find Folder with tree support enabled][folder-find] and [SameFolder][same-folder] | Missing | Ctrl+T explores a subtree. Fast find matches visible names. Swapping panels exchanges both locations. SameFolder would set the opposite location while retaining the source. [Tree](../src/tree.rs) · [Menus](../src/classic.rs) |
+| [Alt+F10 Find Folder with tree support enabled][folder-find] | Missing | Ctrl+T explores a subtree. Fast find matches visible names. [Tree](../src/tree.rs) |
 | [Ctrl+Z file descriptions][describe] and [Ctrl+G Apply Command][apply-command] | Missing | Ctrl+A edits Unix metadata. F2 can substitute a list of marked names into one command. Far can execute a command separately for each entry. [Attributes](../src/attributes.rs) · [Templates](../src/command_template.rs) |
 | [Ctrl+Insert names and Alt+Shift+Insert full paths][paths] and [Alt+Insert screen capture][capture] | Missing | Inserting a path into Farma’s command line leaves the system clipboard alone. Terminal selection and paste depend on the terminal. [Console](../src/console.rs) |
 | [Direct `-e` editor or `-v` viewer launch][help] | Missing | Start with up to two panel paths, then use F3 or F4. `--doctor` checks installed preview helpers. [Argument handling](../src/main.rs) |
@@ -40,8 +39,10 @@ The tables compare user workflows. **Available** means the stated workflow has a
 | Workflow | Status | Farma behavior and remaining Far workflow |
 | --- | --- | --- |
 | Local navigation and selection | Available | Two local panels, parent navigation with cursor restoration, panel swap, persistent startup directories, marks, editable destinations and default desktop opening. Files, directories and archive entries have separate Enter behavior. [Panel model](../src/panels.rs) · [Desktop launch and Delete tests](../tests/pty_panel_open.py) |
-| Refresh, swap and visibility | Partial | F9 → Commands offers Reread panels and Swap panels. [Refresh](../src/panels.rs) skips mounted archives. The default panel keys omit Far’s [Ctrl+R][refresh], [Ctrl+U][swap] and [independent visibility controls][visibility]. Ctrl+P plays a local video. Ctrl+O toggles the console. [Bindings](../src/settings.rs) · [Menu](../src/classic.rs) |
-| Views, layout and mouse | Partial | Full and names-only views, Quick View and left clicks on menus, rows, dialogs and the key bar. Far also offers configurable column sets and widths, independent panel sizing and visibility, wheel navigation and drag-to-copy/move. [Farma menu](../src/classic.rs) · [Mouse dispatch](../src/main.rs) · [Far panel layouts][layouts] |
+| Refresh, swap and visibility | Available | [Ctrl+R][refresh] refreshes the active local listing or reindexes a mounted archive. [Ctrl+U][swap] swaps sides with focus and marks. [Ctrl+F1/F2][visibility] toggle each panel. Ctrl+O restores the previous layout. Ctrl+B toggles the key bar. Ctrl+P toggles the passive panel unless a video preview is ready, when it invokes playback. Ctrl+Alt+H always toggles the passive panel. [Controls](../src/panel_controls.rs) · [Tests](../tests/pty_panel_controls.py) |
+| Range selection | Available | [Shift+Up/Down][range] applies the first row’s mark or clear decision to each row being left. Shift+Home/End includes the endpoint and Shift+Page Up/Down overlaps a row. The parent entry is excluded. A non-range key ends the gesture on terminals without Shift release events. [Far handler][range-cpp] · [Local and archive](../src/panels.rs) · [Temporary](../src/temp_panel.rs) · [Transfer tests](../tests/pty_panel_controls.py) |
+| [SameFolder][same-folder] | Available | Ctrl+Alt+S opens the same folder on the other side and finds the same visible name while retaining active focus. Temporary panels have no single source folder. [Loader](../src/panels.rs) · [Action](../src/panel_controls.rs) · [Tests](../tests/pty_panel_controls.py) |
+| Views, layout and mouse | Partial | [Ctrl+arrows][size-cpp] change the divider or both heights. Add Shift to adjust the active height. Ctrl+Alt+Left and Ctrl+Alt+Up restore width and heights. These session controls work with full and names-only lists and Quick View. The mouse follows resized borders. Configurable columns, wheel navigation and drag operations remain open. [Geometry](../src/panel_controls.rs) · [Dispatch](../src/main.rs) · [Tests](../tests/pty_panel_controls.py) · [Far layouts][layouts] |
 | Fast find in the current panel | Available | Ctrl+F or a free Alt+character moves the cursor to matching visible names, including inside archives. The search wraps in either direction and leaves marks intact. Farma also accepts the arrow keys on terminals that cannot distinguish modified Enter. Transliteration is outside this workflow. [Far fast find][fast] · [Far matching loop][fast-cpp] · [Panel matching](../src/panels.rs) · [Terminal test](../tests/pty_fast_find.py) |
 | Tree, Info and folder navigation | Partial | Alt+F1 and Alt+F2 open a mounted volume in the left or right panel, preserving active-panel focus. Ctrl+L reports filesystem space and block size. Ctrl+T opens a lazy tree rooted at the active local or archive folder. Enter opens the selected folder in the file list. Far also has volume-wide tree caches, tree fast find, Find Folder and additional Info sections for memory, power and system details. [Tree](../src/tree.rs) · [Info](../src/quick_view.rs) · [Folder panel tests](../tests/pty_folder_panels.py) · [Picker](../src/volumes.rs) · [Terminal tests](../tests/pty_volumes.py) · [Far dispatch](https://github.com/FarGroup/FarManager/blob/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/far/filepanels.cpp#L617) [Far panel switching][panel-switch] · [Farma listing](../src/panels/listing.rs) |
 | Sort, filter, mark and highlight | Partial | Sort by name, extension, mtime or size. Filter, mark, unmark and search using include/exclude lists. Invert and restore selections independently in each panel. Remaining Far features include additional sort keys, multiple sort criteria, sort groups, named masks, metadata filters and user-defined highlighting rules. [Listing](../src/panels/listing.rs) · [Mask matcher](../src/masks.rs) · [Far sorting][sort] · [Far masks][masks] |
@@ -92,11 +93,11 @@ The deletion check covers the selected entries. Recursive deletion still enumera
 
 ## Scope and implementation order
 
-Panel controls and range selection are the next recommended Far compatibility work. The [proposed follow-ups](PLAN.md#proposed-far-compatibility-follow-ups) order the remaining portable work by user impact and include acceptance checks. [P11 and P12](PLAN.md#plugin-roadmap) extend Farma’s own agent and editor workflows. They are independent of Far’s plugin ABI.
+Copy collision choices and repeated operations are the next recommended Far compatibility work. The [proposed follow-ups](PLAN.md#proposed-far-compatibility-follow-ups) order the remaining portable work by user impact and include acceptance checks. [P11 and P12](PLAN.md#plugin-roadmap) extend Farma’s own agent and editor workflows. They are independent of Far’s plugin ABI.
 
 Far’s Windows drive letters, UNC paths, NTFS streams, reparse points, Windows console APIs, elevation and DLL ABI need individual portability decisions. Mounted volumes, Unix permissions and symlinks, desktop openers, platform Trash and subprocess plugins are the relevant macOS/Linux interfaces. Treat remote access, registry browsing or process management supplied by a particular plugin as a separately scoped provider. Performance comparisons use far2l on the same OS. The published copy-throughput and highlighted-editor memory gates still record misses for their measured builds. [Far plugin API][sdk] · [Measured gates](benchmark-gates.md)
 
-[farma]: https://github.com/mpakus/farma/tree/v0.36.1
+[farma]: https://github.com/mpakus/farma/tree/v0.37.0
 [far]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1
 [compare]: https://github.com/FarGroup/FarManager/blob/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/far/filelist.cpp#L4403
 [panel-switch]: https://github.com/FarGroup/FarManager/blob/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/far/filepanels.cpp#L474
@@ -146,3 +147,5 @@ Far’s Windows drive letters, UNC paths, NTFS streams, reparse points, Windows 
 [dump]: https://github.com/FarGroup/FarManager/blob/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/far/viewer.cpp#L923
 [regex]: https://github.com/FarGroup/FarManager/blob/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/far/FarEng.hlf.m4#L3116
 [locks]: https://github.com/FarGroup/FarManager/blob/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/far/history.cpp#L498
+[range-cpp]: https://github.com/FarGroup/FarManager/blob/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/far/filelist.cpp#L9227
+[size-cpp]: https://github.com/FarGroup/FarManager/blob/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/far/filepanels.cpp#L633
