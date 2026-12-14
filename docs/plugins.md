@@ -1,6 +1,6 @@
 # Plugin API and format support
 
-Farma 0.39.0 discovers file-panel and Quick View providers by manifest. External editor actions, highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The [unified protocol](#proposed-unified-wire-contract) and extension roles below are design proposals. Use [the current entry points](PLAN.md#what-a-plugin-can-do-today) for integrations. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
+Farma 0.40.0 discovers file-panel and Quick View providers by manifest. External editor actions, highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The [unified protocol](#proposed-unified-wire-contract) and extension roles below are design proposals. Use [the current entry points](PLAN.md#what-a-plugin-can-do-today) for integrations. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
 
 ## Editor plugins in Farma
 
@@ -294,7 +294,7 @@ We evaluated the Rust `rars` 0.13.2 builder as an embedded writer. The published
 
 Ctrl+Q previews the selected entry in the other panel. Farma debounces cursor changes, cancels superseded work and retains one decoded result. Local terminals with Kitty graphics support display pixel images. Other terminals and SSH sessions use RGB half-blocks. `NO_COLOR` or a dumb terminal uses grayscale characters. [Quick View controls](../README.md#preview-files-and-update-zip-archives)
 
-| Content | Quick View in v0.39.0 | Limits and fallback |
+| Content | Quick View in v0.40.0 | Limits and fallback |
 | --- | --- | --- |
 | Text, source, binary | The [built-in preview](../src/preview.rs) reads up to 32 KiB, including UTF-16 and legacy text. | Binary data can show metadata. Open F3 for text/hex switching, wrap, search and byte navigation. |
 | PNG, JPEG, GIF, WebP | The built-in decoder bounds dimensions and decoded bytes. Still previews retain up to 1280 pixels on the longest edge for fit and centered zoom. | Animated GIF/WebP show their first frame. Unsupported terminals use character cells. |

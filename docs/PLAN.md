@@ -1,12 +1,14 @@
 # Farma roadmap
 
-**40 of 42 items shipped** as of [Farma v0.39.0][farma]. All 30 core items have shipped. Two plugins remain planned. The IDs stay fixed across releases. Reviewed on 2026-12-13 against implementation `83a2c13`. The totals count the defined workflows. Far Manager also has capabilities outside this roadmap.
+**40 of 42 items shipped** as of [Farma v0.40.0][farma]. All 30 core items have shipped. Two plugins remain planned. The IDs stay fixed across releases. Reviewed on 2026-12-14 against implementation `3cc4640`. The totals count the defined workflows. Far Manager also has capabilities outside this roadmap.
 
 | Track | Shipped | Partial | Planned | Total |
 | --- | ---: | ---: | ---: | ---: |
 | [Core features](#core-roadmap) | 30 | 0 | 0 | 30 |
 | [Plugins and host features](#plugin-roadmap) | 10 | 0 | 2 | 12 |
 | **Total** | **40** | **0** | **2** | **42** |
+
+**Shipped in v0.40.0** · [Direct viewer and editor launch](../README.md#run-farma), [F3 dump and regex search, F4 bookmarks](../README.md#advanced-viewing-and-editing) and [clipboard commands](../README.md#system-clipboard) extend 25 and 28. [Terminal tests](../tests/pty_document_controls.py) check byte positions, Unicode edits, undo, clipboard failure, remaps and ZIP members.
 
 **Shipped in v0.39.0** · [Named filters](../README.md#named-filters), [mixed-encoding search](../README.md#find-files-with-altf7) and [comparison scope](../README.md#recursive-comparison) extend 23, 26 and P05. [Terminal tests](../tests/pty_filter_scope.py) verify persisted bounds, ZIP members, exact filenames and marks, and depth limits.
 
@@ -27,7 +29,6 @@ These are recommendations in priority order. They have no assigned roadmap IDs. 
 
 | Gap | How to verify a future change |
 | --- | --- |
-| Viewer, editor and clipboard, building on 25 and 28 | Add F3 dump and regex search, F4 bookmarks, direct viewer/editor launch and explicit clipboard actions. Verify byte positions, Unicode, undo and unavailable clipboard handling. |
 | Histories and customization, building on 19, 25, 27 and P08 | Lock or remove individual history entries across restarts. Edit association rules and nested user menus interactively. Check key conflicts and scope in panels, dialogs and documents. |
 | [Provider operations](#what-a-plugin-can-do-today), building on 16, 30, P09 and P10 | Start with a cancellable SFTP download. Verify source changes and destination collisions. Define write and rollback behavior before enabling uploads, archive write-back or cross-provider moves. Test Far text-list import and export separately. |
 
@@ -65,10 +66,10 @@ The release column records when the first complete workflow shipped. The descrip
 | 22 | Shipped | v0.18.0 | Left and right location menus | Alt+F1 and Alt+F2 list mounted volumes for the left and right panel. Enter opens the selected root, preserving focus and the opposite panel. Esc cancels. [Terminal tests](../tests/pty_volumes.py) |
 | 23 | Shipped | v0.19.0 | Selection, masks and sorting | Mark or unmark ranges with Shift and navigation keys, select by mask, invert or restore panel marks, and sort by extension. Panel filters, marking, local copy and Alt+F7 share include/exclude lists and [saved size and date filters](../src/filters.rs). F2 preserves [marks on saved files](../tests/pty_cursor_ops.py). [Terminal tests](../tests/pty_selection.py) |
 | 24 | Shipped | v0.20.0 | Folder totals, Info and Tree panels | Ctrl+Q counts local and archive folders with cancellation. Ctrl+L shows filesystem space and Ctrl+T opens a lazy directory tree. [Terminal tests](../tests/pty_folder_panels.py) |
-| 25 | Shipped | v0.21.0 | Open documents and histories | F12 switches live editors, viewers and panels. [F4](../src/screens.rs) rechecks a clean buffer against the file on disk. Alt+F8 recalls commands across restarts. Alt+F11 reopens local documents and archive members. Shift+F2 and Ctrl+Shift+S open Save As. [Terminal tests](../tests/pty_documents.py) |
+| 25 | Shipped | v0.21.0 | Open documents and histories | [Direct launch](../src/main.rs) opens a standalone viewer or editor. F12 switches live editors, viewers and panels. [F4](../src/screens.rs) rechecks a clean buffer against the file on disk. Alt+F8 recalls commands across restarts. Alt+F11 reopens local documents and archive members. Shift+F2 and Ctrl+Shift+S open Save As. [Terminal tests](../tests/pty_documents.py) |
 | 26 | Shipped | v0.22.0 | Advanced Alt+F7 search | Search a folder tree, the current folder or selected folders. Include matching folders and archive members, search one, several or all six [text encodings](../src/search_matcher.rs), match whole words or search for hex bytes. [Terminal tests](../tests/pty_advanced_search.py) |
 | 27 | Shipped | v0.23.0 | Command line, user menu and associations | Insert panel paths or marked names, complete a shell word, and run per-mask open/view/edit commands. F2 and associations share file substitutions and cancellable prompts. [Ctrl+G](../src/command_template.rs) runs a template once per marked local entry. [Terminal tests](../tests/pty_commands.py) |
-| 28 | Shipped | v0.24.0 | Advanced viewing and editing | F3 reads mixed CR, LF and CRLF, wraps text, stores numbered bookmarks, searches hex bytes and hands a local file to the editor at the current position with [automatic or explicit decoding](../tests/pty_encoding.py). F4 adds go-to-line, regex/replace-all, column blocks, Shift+F4 creation and selectable save line endings. [Terminal tests](../tests/pty_advanced_documents.py) |
+| 28 | Shipped | v0.24.0 | Advanced viewing and editing | F3 reads mixed CR, LF and CRLF, wraps text, stores numbered bookmarks, supports continuous dumps and regex or hex searches, and hands a local file to the editor at the current position with [automatic or explicit decoding](../tests/pty_encoding.py). F4 adds bookmarks, clipboard cut/copy/paste, go-to-line, regex/replace-all, column blocks, Shift+F4 creation and selectable save line endings. [Terminal tests](../tests/pty_advanced_documents.py) |
 | 29 | Shipped | v0.25.0 | File operations and metadata | Copy missing or newer files from a filtered selection to one or more local directories. [F5 conflicts](../src/copy.rs) support rename, append and job-scoped choices. Create symbolic or hard links and edit Unix mode, modification time and access time. [Copy](../tests/pty_advanced_copy.py) · [Links](../tests/pty_links.py) · [Attributes](../tests/pty_attributes.py) |
 | 30 | Shipped | v0.26.0 | Plugin-provided panels | F6 in Find results opens a temporary panel with the current matches, marks and cursor. Results follow an editor save and reject external replacements. F11 opens independently installed providers that list folders, serve file bytes and may advertise optional writes. The external browser only lists and reads. [Panel](../src/temp_panel.rs) · [Protocol](plugins.md#install-a-panel-provider) · [Terminal tests](../tests/pty_temp_panel.py) |
 
@@ -107,7 +108,7 @@ Far exposes separate entry points for plugin metadata, panel listings, file tran
 
 ## Far Manager plugin inventory
 
-Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma v0.39.0 covers the core SameFolder workflow and part of 12 others. AutoWrap remains open. DrawLine and HlfViewer are deferred. These are the first 16 rows below. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
+Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma v0.40.0 covers the core SameFolder workflow and part of 12 others. AutoWrap remains open. DrawLine and HlfViewer are deferred. These are the first 16 rows below. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
 
 **Available** covers the stated workflow through a Farma action. **Partial** means Farma covers part of the Far workflow. **Planned** points to a numbered proposal for the main workflow. **Open** means no numbered item covers it yet. **Deferred** identifies a possible later addition. These comparisons do not add tasks to the 42-item count.
 
@@ -139,7 +140,7 @@ Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma 
 
 ## Verification
 
-The [maintenance checks](far-parity.md#maintenance-checks) cover fixes already shipped for stale deletion confirmations, ZIP timestamps and FFmpeg last-frame previews. See the [v0.39.0 audit](far-parity.md#verification-scope) for checks repeated in this review. The platform results below come from their respective feature and release runs.
+The [maintenance checks](far-parity.md#maintenance-checks) cover fixes already shipped for stale deletion confirmations, ZIP timestamps and FFmpeg last-frame previews. See the [v0.40.0 audit](far-parity.md#verification-scope) for checks repeated in this review. The platform results below come from their respective feature and release runs.
 
 The comparison and plugin terminal tests copy marked differences in both directions, compare an archive with a folder, cancel a large comparison, and install a separate preview provider into a fresh profile. They exercise F11 reload, invalid manifests, failed launches and the built-in fallback. [Comparison and plugin tests](../tests/pty_compare_plugins.py)
 
@@ -191,7 +192,7 @@ The [Git tests](../tests/pty_git.py) cover search by hash and message, detached 
 [tree]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins
 [newarc]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc
 [newarcex]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc.ex
-[farma]: https://github.com/mpakus/farma/tree/v0.39.0
+[farma]: https://github.com/mpakus/farma/tree/v0.40.0
 [netbox-project]: https://github.com/michaellukashov/Far-NetBox
 [docker]: https://docs.docker.com/reference/cli/docker/context/
 [dockerlogs]: https://docs.docker.com/reference/cli/docker/container/logs/

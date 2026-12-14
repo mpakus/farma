@@ -2,7 +2,7 @@
 
 Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-**New in v0.39.0** · [Save named filters](#named-filters) for size and date ranges, [search several encodings at once](#find-files-with-altf7) and [compare marked folders to a chosen depth](#recursive-comparison).
+**New in v0.40.0** · [Launch a file directly](#run-farma), [search with regex in F3 and set F4 bookmarks](#advanced-viewing-and-editing), and [copy paths or text to the system clipboard](#system-clipboard).
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.39.0
+## Download prebuilt binaries · v0.40.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.39.0/farma-0.39.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.39.0/farma-0.39.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.39.0/farma-0.39.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.39.0/farma-0.39.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.39.0/farma-0.39.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.39.0/farma-0.39.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.39.0/farma-0.39.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.39.0/farma-0.39.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.40.0/farma-0.40.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.40.0/farma-0.40.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.40.0/farma-0.40.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.40.0/farma-0.40.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.40.0/farma-0.40.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.40.0/farma-0.40.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.40.0/farma-0.40.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.40.0/farma-0.40.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.39.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.39.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.40.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.40.0) · [Changelog](CHANGELOG.md)
 
 ## Feature guide
 
@@ -63,6 +63,16 @@ Run the downloaded binary as `./bin/farma /path/to/left /path/to/right` from the
 cargo run --locked -- /path/to/left /path/to/right
 ```
 
+Open a local file directly from a terminal with any of these commands.
+
+```sh
+farma -v server.log
+farma -e notes.txt
+farma -e70:2 src/main.rs
+```
+
+**-v** opens the viewer. **-e** edits a file or starts a draft if it does not exist. The optional line and column start at 1. Press **F2** to save. **Esc** closes the document and returns to your shell after any unsaved changes are resolved. If you used **F6** from a standalone viewer, closing the editor returns to that viewer first. Standalone sessions leave saved panel paths alone. Use **F12** in a normal panel session to switch documents.
+
 Explicit paths take precedence over the last saved directories. A missing or unavailable saved path falls back to the current directory. Tab switches panels. Use the arrows, Home, End, and Page Up/Down to move and press **Enter** on `..` to go to the parent directory. **Enter** opens directories and supported archives in the panel. On a local file it launches the default desktop application using `open` on macOS or `xdg-open` on Linux. Space toggles a mark, and Insert toggles and advances. F5 copies the marked items or the current entry to the other panel. Press Enter to confirm. If the destination exists, [choose how to handle the conflict](#copy-conflicts).
 
 | Key | Action |
@@ -72,7 +82,7 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | F2 | Open the user menu to record or replay a macro. Commands can prompt for input and use the cursor file or marked names. |
 | F9 | Open the top menu. Left and Right switch menus, Up and Down select an item, Enter runs it, and Esc closes the menu. |
 | Ctrl+O | Switch between your current panel layout and command output. [More panel shortcuts](#panel-controls) |
-| F3 | View the current file. Shift+F8 chooses the text encoding. F4 or X toggles text and hex. Arrow keys, Page Up/Down, Home and End navigate the view. Esc or F3 returns to the panels. |
+| F3 | View the current file. Shift+F8 chooses the text encoding. F4 or X toggles hex. Shift+F4 toggles dump view. Arrow keys, Page Up/Down, Home and End navigate the view. Esc or F3 returns to the panels. |
 | F4 | Edit the current local text file. Shift+F8 changes the source encoding. F2 saves. Shift+F2 or Ctrl+Shift+S opens Save As with a choice of encoding. Esc returns to the panels. |
 | Ctrl+G | [Apply a command](#apply-a-command-to-each-entry) to each marked local entry or the current entry. In a ready Git preview it opens history. |
 | F5 | Copy the marks or the cursor item. In the local copy dialog, F6 toggles newer-only copying, F7 edits the mask and F8 enables multiple destinations. |
@@ -555,7 +565,7 @@ Press **Enter** on an archive, navigate to a member, and press **F3** to read it
 
 Press **Shift+F8** in the viewer to read a file as UTF-8, UTF-16LE, UTF-16BE, Windows-1251, Windows-1252 or CP866. The viewer recognizes Unicode byte-order marks (BOMs). Switching encodings keeps your position in the original bytes and leaves the file untouched.
 
-In the viewer, press **F7** or **Ctrl+F**, enter case-sensitive text and press **Enter**. **Shift+F7** finds the next match and **Alt+F7** finds the previous one. Both wrap at the end of the file. **Esc** cancels a running search and leaves the viewer open. **Ctrl+G** jumps to a byte offset, such as `1048576` or `0x100000`, in text or hex mode. These actions are also available through **F1** help.
+In the viewer, press **F7** or **Ctrl+F**, enter case-sensitive text and press **Enter**. **Shift+F7** finds the next match and **Alt+F7** finds the previous one. Both wrap at the end of the file. **Esc** cancels a running search and leaves the viewer open. **Ctrl+G** jumps to a byte offset, such as `1048576` or `0x100000`, in text, dump or hex mode. These actions are also available through **F1** help.
 
 | Choose the source encoding with Shift+F8 | Find Cyrillic text at its original byte offset |
 | --- | --- |
@@ -573,17 +583,33 @@ Open a file with **F4**, then press **F11**. The built-in actions work offline.
 
 Use **Ctrl+Z** to undo a change in one step and **F2** to save. Rectangular selections need to be cleared first. For custom transformations, [configure an editor extension](docs/plugins.md#editor-actions). Only run programs you trust.
 
+### System clipboard
+
+| Where | Keys and result |
+| --- | --- |
+| File panels | **Ctrl+Insert** copies the marked names in panel order, or the current name with no marks. **Alt+Shift+Insert** copies full paths. Archive members use `archive.zip!/folder/file`. |
+| Command line | **Ctrl+Insert** copies a nonempty command. **Ctrl+Shift+Insert** always copies panel names. **Shift+Insert** or **Ctrl+V** pastes text into the command line. Line breaks become spaces. Check the command before pressing Enter. |
+| F3 | **Ctrl+Insert** copies the current search match as text in the viewer’s encoding. |
+| F4 | **Ctrl+Insert** copies a selection, **Shift+Delete** or **Ctrl+X** cuts it. With no selection these keys use the current line. **Shift+Insert** or **Ctrl+V** pastes. **Ctrl+Z** undoes a cut or paste. |
+
+Rectangular blocks stay on Farma’s internal clipboard across editors. Paste uses the last copied block until a successful system copy. **Ctrl+Alt+V** always requests the system clipboard. Farma keeps your text when a cut fails. Clipboard text is limited to 8 MiB. Names containing line breaks or invalid UTF-8 cannot be copied as a list.
+
+macOS supplies `pbcopy` and `pbpaste`. Linux uses `wl-copy` and `wl-paste` from `wl-clipboard` on Wayland or `xclip` on X11. A desktop clipboard must be available on the host running Farma. Terminal paste still works without these helpers. If your keyboard lacks Insert, use **F1** or [remap the keys](config/farma.toml).
+
 ### Advanced viewing and editing
 
 | In the F3 viewer | Keys |
 | --- | --- |
 | Wrap text to the terminal width | **F2** toggles wrapping. **Shift+F2** selects character or word wrapping. |
+| Read a continuous dump | **Shift+F4** switches between text and dump. **F4** toggles hex and returns to the previous mode. **F2** in dump returns to text. Dump rows ignore newlines and reserve a cell per byte or UTF-16 unit. Dots stand in for controls and characters that cannot fit. |
+| Find a pattern | **F7 → F6** switches to regular expressions. Try `^ERROR [0-9]+`. **Shift+F7** and **Alt+F7** repeat in either direction with wraparound. Matches use the selected encoding and report byte offsets, including in archives. The Rust regex engine checks each line separately, skips empty matches and stops with a message if a line exceeds 1 MiB. |
 | Set or recall one of ten positions in the open viewer | **Ctrl+Shift+digit** sets a bookmark. **Ctrl+digit** recalls it. When the terminal intercepts these keys, use **Alt+B** to set or **Alt+J** to recall, then enter the digit. |
 | Find exact bytes | **F7** opens search. Use **F4** in the prompt to switch between text and hex. Enter pairs such as `DE AD BE EF`. Repeat forward with **Shift+F7** or backward with **Alt+F7**. |
 | Edit at this position | **F6** opens a local file in the built-in editor using the viewer’s encoding. **F12** switches back to the viewer. If the file already has an editor with unsaved changes, Farma resumes that buffer and its cursor. Archive members can be extracted with **F5** from the panels. |
 
 | In the F4 editor | Keys |
 | --- | --- |
+| Bookmark an editor position | **Alt+B** sets a bookmark and **Alt+J** recalls it. Enter a digit from 0 to 9 and press **Enter**. **Ctrl+Shift+digit** and **Ctrl+digit** are direct shortcuts. Each open editor keeps its own bookmarks through edits, undo and F12 switches. |
 | Go to a line | **Alt+F8** or **Ctrl+G**, then a one-based line or `line:column`. |
 | Find or replace a pattern | **Ctrl+F** finds and **Ctrl+R** replaces. **F6** in the search prompt toggles regex. Patterns match within each line. Use numbered or named captures in the replacement, such as `$1` or `${name}`. In the replacement prompt, **Enter** replaces one match and **F6** replaces all. **Ctrl+Z** undoes a replace-all. |
 | Edit a rectangle | Hold **Alt+Shift** and use the arrows. **Ctrl+Insert** copies, **Shift+Delete** cuts and **Shift+Insert** pastes the block, including into another open editor. **Ctrl+U** clears the selection. |
@@ -643,6 +669,7 @@ python3 tests/pty_recursive.py target/debug/farma
 python3 tests/pty_classic.py
 python3 tests/pty_foreground.py target/debug/farma
 python3 tests/pty_advanced_documents.py target/debug/farma
+python3 tests/pty_document_controls.py target/debug/farma
 python3 tests/pty_advanced_copy.py target/debug/farma
 python3 tests/pty_attributes.py target/debug/farma
 python3 tests/pty_temp_panel.py target/debug/farma
@@ -659,7 +686,7 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature and plugin roadmap](docs/PLAN.md) | 40 of 42 items shipped through v0.39.0. [Remaining work](docs/PLAN.md#remaining-work) covers interactive agents and patch review. |
+| [Feature and plugin roadmap](docs/PLAN.md) | 40 of 42 items shipped through v0.40.0. [Remaining work](docs/PLAN.md#remaining-work) covers interactive agents and patch review. |
 | [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | Shipped panel and preview protocols, editor integrations, archive formats and proposed API extensions |

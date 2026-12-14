@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.40.0 · 2026-12-14
+
+- Launch a document directly with `farma -v FILE`, `farma -e FILE` or `farma -e70:2 FILE`. Closing it returns to the terminal.
+- F3 adds Shift+F4 dump view and F7 → F6 regular expressions. Search, bookmarks and F6 editing keep the source byte position.
+- F4 supports ten bookmarks per open editor. Use Alt+B or Alt+J followed by a digit and Enter.
+- Copy names, paths, viewer matches and editor text with the system clipboard. Rectangular blocks stay inside Farma. Failed cuts leave the source text intact.
+- The new controls are available in all eight interface languages.
+
 ## v0.39.0 · 2026-12-13
 
 - Ctrl+Alt+F → F4 saves a named mask with size and modification date limits. F5 recalls it for panels, marking, search and local copies.
