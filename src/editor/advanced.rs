@@ -160,7 +160,7 @@ impl LineEnding {
 }
 
 impl Editor {
-    pub(super) fn go_to_line(&mut self, input: &str) {
+    pub(crate) fn go_to_line(&mut self, input: &str) {
         let (line, col) = input.trim().split_once([':', ',']).unwrap_or((input, "1"));
         let positive = |s: &str| s.trim().parse::<usize>().ok()?.checked_sub(1);
         if let (Some(line), Some(col)) = (positive(line), positive(col))

@@ -27,6 +27,7 @@ use crate::panels::display_path;
 use crate::syntax::Highlight;
 
 mod columns;
+pub(crate) use columns::clear_block_clipboard;
 
 const HISTORY_BYTES: usize = 8 * 1024 * 1024;
 const HISTORY_EDITS: usize = 512;
@@ -41,6 +42,7 @@ struct Edit {
     before: u64,
     after: u64,
     block_cursors: Option<(usize, usize)>,
+    removed_bookmarks: Vec<(usize, usize)>,
 }
 
 impl Edit {
@@ -53,6 +55,7 @@ enum Prompt {
     Search { replace: bool, regex: bool },
     Replace(Query),
     GoTo,
+    Bookmark(bool),
     SaveAs,
     Overwrite(Overwrite),
     Unsaved,
@@ -66,7 +69,8 @@ impl Prompt {
                 true,
                 0,
             ),
-            Self::GoTo => (&[("Go to", KeyCode::Enter), CANCEL], true, 0),
+            Self::Bookmark(true) => (&[("Set bookmark", KeyCode::Enter), CANCEL], true, 0),
+            Self::Bookmark(false) | Self::GoTo => (&[("Go to", KeyCode::Enter), CANCEL], true, 0),
             Self::Replace(_) => (
                 &[
                     ("Replace", KeyCode::Enter),
@@ -118,6 +122,7 @@ pub(crate) struct Editor {
     document: Document,
     buffer: Rope,
     cursor: usize,
+    bookmarks: [Option<usize>; 10],
     anchor: Option<usize>,
     block: Option<columns::Block>,
     top: usize,
@@ -170,6 +175,7 @@ impl Editor {
             document,
             buffer,
             cursor: 0,
+            bookmarks: [None; 10],
             anchor: None,
             block: None,
             top: 0,
@@ -326,6 +332,14 @@ impl Editor {
         }
         self.typing = false;
         match key.code {
+            KeyCode::Char('b' | 'j') if key.modifiers == KeyModifiers::ALT => {
+                self.ask(Prompt::Bookmark(key.code == KeyCode::Char('b')));
+            }
+            KeyCode::Char(c @ '0'..='9')
+                if control && !key.modifiers.contains(KeyModifiers::ALT) =>
+            {
+                self.bookmark(usize::from(c as u8 - b'0'), shift);
+            }
             KeyCode::F(2) if shift => self.ask(Prompt::SaveAs),
             KeyCode::F(2) => {
                 self.save();
@@ -361,6 +375,31 @@ impl Editor {
             code => self.navigate(code, control, shift),
         }
         true
+    }
+
+    fn bookmark(&mut self, slot: usize, set: bool) {
+        if set {
+            // Undo may restore a deleted location, but never an explicitly reassigned slot.
+            for edit in self.undo.iter_mut().chain(&mut self.redo) {
+                edit.removed_bookmarks.retain(|&(id, _)| id != slot);
+            }
+            self.bookmarks[slot] = Some(self.cursor);
+            self.status = i18n::format(
+                "Bookmark {0} set on line {1}",
+                &[&slot, &(self.buffer.byte_to_line(self.cursor) + 1)],
+            );
+        } else if let Some(pos) = self.bookmarks[slot] {
+            let prev = grapheme_boundary(&self.buffer, pos, false);
+            let at = if grapheme_boundary(&self.buffer, prev, true) > pos {
+                prev
+            } else {
+                pos
+            };
+            self.move_to(at, None);
+            self.status.clear();
+        } else {
+            self.status = i18n::format("Bookmark {0} is empty", &[&slot]);
+        }
     }
 
     pub(crate) fn paste(&mut self, text: &str) {
@@ -481,6 +520,12 @@ impl Editor {
         self.history_bytes -= self.redo.iter().map(Edit::bytes).sum::<usize>();
         self.redo.clear();
         let start = range.start;
+        let removed_bookmarks = self
+            .bookmarks
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, &pos)| pos.filter(|at| range.contains(at)).map(|at| (slot, at)))
+            .collect();
         self.apply(range, insert);
         let before = self.state;
         self.state = self.revision;
@@ -501,6 +546,7 @@ impl Editor {
                 before,
                 after: self.state,
                 block_cursors: None,
+                removed_bookmarks,
             };
             self.history_bytes += edit.bytes();
             self.undo.push_back(edit);
@@ -519,6 +565,13 @@ impl Editor {
         let row = self.buffer.byte_to_line(range.start);
         let start = self.buffer.byte_to_char(range.start);
         let end = self.buffer.byte_to_char(range.end);
+        for pos in self.bookmarks.iter_mut().flatten() {
+            if *pos >= range.end {
+                *pos = *pos - range.len() + insert.len();
+            } else if *pos >= range.start {
+                *pos = range.start;
+            }
+        }
         self.buffer.remove(start..end);
         self.buffer.insert(start, insert);
         self.move_to(range.start + insert.len(), None);
@@ -531,6 +584,9 @@ impl Editor {
     fn undo(&mut self) {
         if let Some(edit) = self.undo.pop_back() {
             self.apply(edit.start..edit.start + edit.inserted.len(), &edit.removed);
+            for &(slot, pos) in &edit.removed_bookmarks {
+                self.bookmarks[slot] = Some(pos);
+            }
             if let Some((before, _)) = edit.block_cursors {
                 self.move_to(before, None);
             }
@@ -632,6 +688,13 @@ impl Editor {
                 }
             },
             Prompt::Replace(query) => self.replace_matches(query, &value, false),
+            Prompt::Bookmark(set) => {
+                if let [digit @ b'0'..=b'9'] = value.as_bytes() {
+                    self.bookmark(usize::from(digit - b'0'), set);
+                } else {
+                    self.status = i18n::tr("Bookmark number (0–9)").into();
+                }
+            }
             Prompt::GoTo => self.go_to_line(&value),
             Prompt::SaveAs => self.save_as(PathBuf::from(value)),
             Prompt::Overwrite(_) | Prompt::Unsaved => {}
@@ -994,6 +1057,14 @@ impl Editor {
         }
         if let Some(prompt) = &self.prompt {
             let (title, body) = match prompt {
+                Prompt::Bookmark(set) => (
+                    i18n::tr(if *set {
+                        "Set bookmark"
+                    } else {
+                        "Go to bookmark"
+                    }),
+                    i18n::tr("Bookmark number (0–9)").into(),
+                ),
                 Prompt::GoTo => (
                     i18n::tr("Go to line"),
                     i18n::tr("Line or line:column (starting at 1)").into(),
@@ -1103,7 +1174,11 @@ fn safe_text(text: &str) -> String {
 fn prompt_takes_text(prompt: &Prompt) -> bool {
     matches!(
         prompt,
-        Prompt::Search { .. } | Prompt::Replace(_) | Prompt::GoTo | Prompt::SaveAs
+        Prompt::Search { .. }
+            | Prompt::Replace(_)
+            | Prompt::GoTo
+            | Prompt::Bookmark(_)
+            | Prompt::SaveAs
     )
 }
 
@@ -1159,6 +1234,36 @@ mod tests {
 
     fn press(editor: &mut Editor, code: KeyCode, modifiers: KeyModifiers) -> bool {
         editor.key(KeyEvent::new(code, modifiers))
+    }
+
+    #[test]
+    fn bookmark_tracks_unicode_edits_and_undo() {
+        let (_dir, mut e) = fixture("a雪🦀z".as_bytes());
+        let jump = |editor: &mut Editor| {
+            press(editor, KeyCode::Char('3'), KeyModifiers::CONTROL);
+            editor.cursor
+        };
+        e.go_to_line("1:3");
+        press(
+            &mut e,
+            KeyCode::Char('3'),
+            KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+        );
+        e.edit(0..1, "привет", false);
+        assert_eq!(jump(&mut e), "привет雪".len());
+        e.undo();
+        assert_eq!(jump(&mut e), "a雪".len());
+        e.redo();
+        assert_eq!(jump(&mut e), "привет雪".len());
+        e.edit(0..e.buffer.len_bytes(), "x", false);
+        assert_eq!(jump(&mut e), 0);
+        e.undo();
+        assert_eq!(jump(&mut e), "привет雪".len());
+        e.redo();
+        e.move_to(1, None);
+        e.bookmark(3, true);
+        e.undo();
+        assert_eq!(jump(&mut e), e.buffer.len_bytes());
     }
 
     fn type_text(editor: &mut Editor, text: &str) {

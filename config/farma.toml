@@ -22,6 +22,10 @@ quick_view = false
 # view = "less -- !.!"
 
 [panels]
+# paste_command = ["Shift+Insert", "Ctrl+V"]
+# copy_panel_names = "Ctrl+Shift+Insert"
+# copy_names = "Ctrl+Insert"
+# copy_paths = "Alt+Shift+Insert"
 # Each action accepts one key, a list of keys, or [] for no shortcut.
 # copy = ["F5", "Alt+C"]
 # preview = ["Ctrl+Q", "V"]
@@ -72,6 +76,12 @@ quick_view = false
 # Pick = "Ctrl+Alt+K"
 
 [editor]
+# set_bookmark = "Alt+B"
+# go_bookmark = "Alt+J"
+# block_copy = "Ctrl+Insert"
+# block_cut = ["Shift+Delete", "Ctrl+X"]
+# block_paste = ["Shift+Insert", "Ctrl+V"]
+# system_paste = "Ctrl+Alt+V"
 # editor_actions = "F11"
 # encoding = "Shift+F8"
 # save_as = ["Shift+F2", "Ctrl+Shift+S"]
@@ -79,6 +89,8 @@ quick_view = false
 # complete = "Ctrl+N"
 
 [viewer]
+# copy_match = "Ctrl+Insert"
+# dump = "Shift+F4"
 # encoding = "Shift+F8"
 # toggle_mode = ["F4", "X"]
 # find = ["F7", "Ctrl+F"]

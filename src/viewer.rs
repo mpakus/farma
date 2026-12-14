@@ -34,6 +34,7 @@ const MAX_CHECKPOINTS: usize = 32;
 enum Mode {
     Text,
     Hex,
+    Dump,
 }
 
 pub(crate) struct ViewerFile {
@@ -53,6 +54,7 @@ pub(crate) struct Viewer {
     source: ViewerFile,
     offset: u64,
     columns: u16,
+    dump: bool,
     wrap: bool,
     word_wrap: bool,
     bookmarks: [Option<u64>; 10],
@@ -145,8 +147,8 @@ impl Viewer {
                 (source.encoding, source.mode, source.syntax) =
                     detect_format(&source.file, &source.title, source.length, Some(encoding))?;
             }
-            if self.source.mode == Mode::Hex {
-                source.mode = Mode::Hex;
+            if self.source.mode != Mode::Text {
+                source.mode = self.source.mode;
             }
             self.source = source;
             self.checkpoints.clear();
@@ -164,6 +166,7 @@ impl Viewer {
             source,
             offset: 0,
             columns: 0,
+            dump: false,
             wrap: false,
             word_wrap: false,
             bookmarks: [None; 10],
@@ -208,6 +211,22 @@ impl Viewer {
         let code = key.code;
         let result = match code {
             KeyCode::Esc | KeyCode::F(3) | KeyCode::Char('q' | 'Q') => return false,
+            KeyCode::F(2) if self.source.mode != Mode::Text => {
+                self.dump = self.source.mode == Mode::Hex && !self.dump;
+                self.error = self
+                    .show_mode(if self.dump { Mode::Dump } else { Mode::Text })
+                    .err()
+                    .map(|e| e.to_string());
+                return true;
+            }
+            KeyCode::F(4) if key.modifiers == KeyModifiers::SHIFT => {
+                self.dump = self.source.mode != Mode::Dump;
+                self.error = self
+                    .show_mode(if self.dump { Mode::Dump } else { Mode::Text })
+                    .err()
+                    .map(|e| e.to_string());
+                return true;
+            }
             KeyCode::Up => self.advance(1, true),
             KeyCode::Down => self.advance(1, false),
             KeyCode::PageUp => self.advance(self.rows, true),
@@ -218,7 +237,9 @@ impl Viewer {
                 Ok(())
             }
             KeyCode::End => self.go_to_end(),
-            KeyCode::Left | KeyCode::Right if self.wrapping() => return true,
+            KeyCode::Left | KeyCode::Right if self.wrapping() || self.source.mode == Mode::Dump => {
+                return true;
+            }
             KeyCode::Left => {
                 self.columns = self.columns.saturating_sub(HORIZONTAL_STEP);
                 Ok(())
@@ -251,6 +272,7 @@ impl Viewer {
         let mode = match self.source.mode {
             Mode::Text => i18n::tr("Text viewer"),
             Mode::Hex => i18n::tr("Hex viewer"),
+            Mode::Dump => i18n::tr("Dump viewer"),
         };
         let block = Block::bordered()
             .border_type(ratatui::widgets::BorderType::Double)
@@ -264,7 +286,7 @@ impl Viewer {
         self.rows = usize::from(inner.height).clamp(1, MAX_ROWS);
         let resized = self.view_width != inner.width;
         self.view_width = inner.width;
-        if resized && self.wrapping() {
+        if resized && (self.wrapping() || self.source.mode == Mode::Dump) {
             self.reflow();
         }
 
@@ -305,16 +327,22 @@ impl Viewer {
         }
     }
 
+    fn dump_width(&self) -> u64 {
+        u64::from(self.view_width.clamp(1, 1024)) * self.source.encoding.unit_width() as u64
+    }
+
     fn advance(&mut self, count: usize, backwards: bool) -> io::Result<()> {
         for _ in 0..count {
             let next = if backwards {
                 match self.source.mode {
                     Mode::Hex => self.offset.saturating_sub(HEX_ROW),
+                    Mode::Dump => self.offset.saturating_sub(self.dump_width()),
                     Mode::Text => self.previous_text_offset(self.offset)?,
                 }
             } else {
                 match self.source.mode {
                     Mode::Hex => self.offset + HEX_ROW,
+                    Mode::Dump => self.offset + self.dump_width(),
                     Mode::Text => {
                         self.offset + self.text_row(self.offset, &mut [0; TEXT_WINDOW])? as u64
                     }
@@ -330,8 +358,15 @@ impl Viewer {
 
     fn go_to_end(&mut self) -> io::Result<()> {
         self.offset = match self.source.mode {
-            Mode::Hex => (self.source.length.saturating_sub(1) / HEX_ROW * HEX_ROW)
-                .saturating_sub((self.rows.saturating_sub(1) as u64) * HEX_ROW),
+            Mode::Hex | Mode::Dump => {
+                let width = if self.source.mode == Mode::Hex {
+                    HEX_ROW
+                } else {
+                    self.dump_width()
+                };
+                (self.source.length.saturating_sub(1) / width * width)
+                    .saturating_sub((self.rows.saturating_sub(1) as u64) * width)
+            }
             Mode::Text => {
                 let mut offset = self.source.length;
                 for _ in 0..self.rows {
@@ -401,6 +436,16 @@ impl Viewer {
                     );
                     rows.push(line);
                     offset += consumed as u64;
+                }
+                Mode::Dump => {
+                    let width = usize::try_from(self.dump_width()).expect("bounded dump row");
+                    let mut buf = [0; 2052];
+                    let n = read_at(&self.source.file, &mut buf[..width + 4], offset)?;
+                    rows.push(
+                        self.find
+                            .dump_line(self.source.encoding, offset, &buf[..n], width),
+                    );
+                    offset += width as u64;
                 }
                 Mode::Hex => {
                     let length = read_at(
@@ -852,6 +897,29 @@ mod tests {
             viewer.poll();
             std::thread::yield_now();
         }
+    }
+
+    #[test]
+    fn dump_keeps_unit_offsets_and_neutralizes_controls() -> io::Result<()> {
+        for encoding in [Encoding::Utf8, Encoding::Utf16LeRaw, Encoding::Utf16BeRaw] {
+            let mut viewer = fixture(&encoding.encode("a\nb\tc\u{1b}de雪12")?)?;
+            viewer.select_encoding(encoding)?;
+            viewer.view_width = 8;
+            viewer.rows = 2;
+            viewer.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::SHIFT));
+            assert_eq!(viewer.page()?.lines[0].to_string(), "a·b·c·de");
+            viewer.key(KeyCode::Down);
+            let pos = 8 * encoding.unit_width() as u64;
+            assert_eq!(viewer.offset, pos);
+            viewer.key(KeyCode::F(4));
+            assert_eq!(viewer.edit_position().0, pos);
+            viewer.key(KeyCode::F(4));
+            assert_eq!(viewer.source.mode, Mode::Dump);
+            assert_eq!(viewer.edit_position().0, pos);
+            viewer.key(KeyCode::F(2));
+            assert_eq!(viewer.source.mode, Mode::Text);
+        }
+        Ok(())
     }
 
     #[test]

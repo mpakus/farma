@@ -24,6 +24,10 @@ pub(super) struct Block {
     caret: Point,
 }
 
+pub(crate) fn clear_block_clipboard() {
+    CLIPBOARD.set(None);
+}
+
 impl Block {
     fn rows(self) -> Range<usize> {
         self.anchor.row.min(self.caret.row)..self.anchor.row.max(self.caret.row) + 1
@@ -227,12 +231,32 @@ impl Editor {
                 } else {
                     self.status = i18n::tr("Editor size limit reached.").into();
                 }
+            } else {
+                self.typing = false;
+                let mut range = self.range();
+                if range.is_empty() {
+                    let row = self.buffer.byte_to_line(self.cursor);
+                    range = self.buffer.line_to_byte(row)..self.buffer.line_to_byte(row + 1);
+                }
+                match crate::clipboard::copy(&self.buffer.byte_slice(range.clone()).to_string()) {
+                    Ok(_) if cut => self.edit(range, "", false),
+                    Ok(message) | Err(message) => self.status = message.into(),
+                }
             }
             return true;
         }
-        if (key.code, key.modifiers) == (Insert, M::SHIFT)
+        let system = key.code == Char('v') && key.modifiers == M::CONTROL | M::ALT;
+        if system
+            || (key.code, key.modifiers) == (Insert, M::SHIFT)
             || matches!(key.code, Char('v' | 'V')) && key.modifiers == M::CONTROL
         {
+            if system || CLIPBOARD.with_borrow(Option::is_none) {
+                match crate::clipboard::paste() {
+                    Ok(text) => self.paste(&text),
+                    Err(message) => self.status = message.into(),
+                }
+                return true;
+            }
             CLIPBOARD.with_borrow(|clip| {
                 if let Some(text) = clip {
                     let here = self.block_position();

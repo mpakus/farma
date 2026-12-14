@@ -5,6 +5,7 @@ mod attributes;
 mod batch;
 mod classic;
 mod cli_panel;
+mod clipboard;
 mod command_template;
 mod console;
 mod copy;
@@ -86,6 +87,7 @@ use settings::{Context, Keymap, Profile};
 use viewer::{Viewer, ViewerFile};
 use zip_write::Change;
 
+const DIRECT_USAGE: &str = "Usage: farma -v FILE | farma -e[LINE[:COLUMN]] FILE";
 const USAGE: &str = "Usage: farma [--] [LEFT [RIGHT]]";
 const JOB_REFRESH: Duration = Duration::from_millis(50);
 
@@ -288,6 +290,7 @@ impl Drop for BracketedPaste {
 }
 
 struct App {
+    standalone: bool,
     parked: Vec<screens::Screen>,
     recorded_editor: Option<PathBuf>,
     profile: Profile,
@@ -873,6 +876,9 @@ impl App {
                 opening.cancel.store(true, Relaxed);
                 self.status = i18n::tr("Cancelling open…").into();
             }
+            return true;
+        }
+        if self.viewer.is_none() && self.dialog.is_none() && self.clipboard_key(key) {
             return true;
         }
         if self.viewer.is_some() && key == KeyCode::F(6).into() {
@@ -1726,6 +1732,12 @@ impl App {
 
     fn close_editor(&mut self) {
         self.editor = None;
+        if self.standalone {
+            if !self.parked.is_empty() {
+                self.switch_screen(self.parked.len());
+            }
+            return;
+        }
         self.recorded_editor = None;
         self.status.clear();
         if let Some(error) = self.refresh_panels() {
@@ -2573,6 +2585,9 @@ impl App {
             drop(job.events);
             let _ = job.thread.join();
         }
+        if self.standalone {
+            return;
+        }
         let paths = self
             .panels
             .each_ref()
@@ -2609,6 +2624,9 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
     let mut child_status = signal(SignalKind::child())?;
     let mut next_progress = Instant::now() + JOB_REFRESH;
     loop {
+        if app.standalone && app.viewer.is_none() && app.editor.is_none() {
+            return Ok(());
+        }
         if let Some(launch) = app.console.foreground.take() {
             app.quick_view.clear_graphics()?;
             // The event stream is idle while the child owns the terminal. Recreating it
@@ -2643,7 +2661,9 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
         app.quick_view.begin_frame();
         terminal.draw(|frame| app.draw(frame))?;
         app.quick_view.finish_frame()?;
-        app.observe_folders();
+        if !app.standalone {
+            app.observe_folders();
+        }
         let elapsed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
@@ -2709,6 +2729,7 @@ async fn main() -> io::Result<()> {
     ) {
         settings::preferred_language().activate();
     }
+    let mut direct = None;
     match args.peek().and_then(|arg| arg.to_str()) {
         Some("-h" | "--help") => {
             println!(
@@ -2722,6 +2743,7 @@ async fn main() -> io::Result<()> {
                 "{}",
                 i18n::tr("Run farma --doctor to check video and PDF preview tools.")
             );
+            println!("{}", i18n::tr(DIRECT_USAGE));
             println!("{}", i18n::tr(safe::USAGE));
             return Ok(());
         }
@@ -2734,6 +2756,30 @@ async fn main() -> io::Result<()> {
                 std::process::exit(1);
             }
             return Ok(());
+        }
+        Some(flag)
+            if flag == "-v"
+                || flag == "-e"
+                || flag
+                    .strip_prefix("-e")
+                    .is_some_and(|s| s.starts_with(|c: char| c.is_ascii_digit())) =>
+        {
+            let invalid = || io::Error::new(io::ErrorKind::InvalidInput, i18n::tr(DIRECT_USAGE));
+            let position = flag.strip_prefix("-e");
+            if let Some(s) = position.filter(|s| !s.is_empty()) {
+                let (line, column) = s.split_once(':').unwrap_or((s, "1"));
+                if [line, column]
+                    .iter()
+                    .any(|p| p.parse::<usize>().unwrap_or(0) == 0)
+                {
+                    return Err(invalid());
+                }
+            }
+            direct = Some(position.map(str::to_owned));
+            args.next();
+            if args.len() != 1 {
+                return Err(invalid());
+            }
         }
         Some("--safe") => return safe::command(),
         Some("--") => {
@@ -2759,19 +2805,49 @@ async fn main() -> io::Result<()> {
             i18n::tr("A terminal is required."),
         ));
     }
-    run_ui(left, right).await
+    let mut left = left;
+    let opened = direct
+        .map(|position| {
+            open_direct(
+                left.take().expect("checked file argument"),
+                position.as_deref(),
+            )
+        })
+        .transpose()?;
+    run_ui(left, right, opened).await
+}
+
+fn open_direct(file: OsString, position: Option<&str>) -> io::Result<Opened> {
+    let path = std::path::absolute(file)?;
+    Ok(if let Some(position) = position {
+        let mut editor = match Editor::open(path.clone()) {
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Editor::new_file(path)?,
+            result => result?,
+        };
+        if !position.is_empty() {
+            editor.go_to_line(position);
+        }
+        Opened::Editor(Box::new(editor))
+    } else {
+        Opened::Viewer(ViewerFile::open(path)?)
+    })
 }
 
 async fn run_ui(
     left: Option<std::ffi::OsString>,
     right: Option<std::ffi::OsString>,
+    opened: Option<Opened>,
 ) -> io::Result<()> {
     let profile = Profile::load()?;
     let [remembered_left, remembered_right] = &profile.state.panels;
-    let panels = [
-        starting_panel(left, remembered_left.as_ref())?,
-        starting_panel(right, remembered_right.as_ref())?,
-    ];
+    let panels = if opened.is_some() {
+        std::array::from_fn(|_| Panel::inactive())
+    } else {
+        [
+            starting_panel(left, remembered_left.as_ref())?,
+            starting_panel(right, remembered_right.as_ref())?,
+        ]
+    };
     let footers = Footers::new(&profile.settings.keymap);
     let status = profile
         .warning
@@ -2785,6 +2861,7 @@ async fn run_ui(
     let mut console = console::Console::default();
     console.persist_history(profile.settings.remember_commands);
     let mut app = App {
+        standalone: opened.is_some(),
         parked: Vec::new(),
         recorded_editor: None,
         console,
@@ -2821,6 +2898,9 @@ async fn run_ui(
         zip_index: None,
         status,
     };
+    if let Some(document) = opened {
+        app.finish_open(Ok(document));
+    }
     let mut terminal = ratatui::try_init().inspect_err(|_| {
         let _ = ratatui::try_restore();
     })?;

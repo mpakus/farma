@@ -21,6 +21,7 @@ enum Input {
 
 pub(super) struct Prompt {
     kind: Input,
+    regex: bool,
     hex: bool,
     value: String,
     state: State,
@@ -35,12 +36,14 @@ impl Prompt {
                     ("Find", KeyCode::Enter),
                     ("Find backward", KeyCode::F(7)),
                     ("Text / hex", KeyCode::F(4)),
+                    ("Regex", KeyCode::F(6)),
                     dialog_ui::CANCEL,
                 ],
                 Input::FindBackward => &[
                     ("Find backward", KeyCode::F(7)),
                     ("Find", KeyCode::Enter),
                     ("Text / hex", KeyCode::F(4)),
+                    ("Regex", KeyCode::F(6)),
                     dialog_ui::CANCEL,
                 ],
                 Input::Offset | Input::Bookmark(false) => {
@@ -63,13 +66,18 @@ impl Prompt {
                 }),
                 i18n::tr("Bookmark number (0–9)"),
             ),
+            Input::Find | Input::FindBackward if self.regex => (
+                i18n::tr("Find text"),
+                i18n::tr("Search for · F6: regular expression"),
+            ),
             Input::Find | Input::FindBackward if self.hex => (
                 i18n::tr("Find bytes"),
                 i18n::tr("Enter pairs of hexadecimal digits"),
             ),
-            Input::Find | Input::FindBackward => {
-                (i18n::tr("Find text"), i18n::tr("Case-sensitive text"))
-            }
+            Input::Find | Input::FindBackward => (
+                i18n::tr("Find text"),
+                i18n::tr("Case-sensitive text · F6: regex"),
+            ),
             Input::Offset => (
                 i18n::tr("Go to byte"),
                 i18n::tr("Zero-based byte offset in decimal or 0x hexadecimal"),
@@ -104,6 +112,7 @@ struct Target {
 pub(super) struct Find {
     query: String,
     encoded_len: usize,
+    regex: bool,
     hex: bool,
     target: Option<Target>,
     job: Option<search::Job>,
@@ -153,6 +162,7 @@ impl Find {
         self.job = None;
         self.prompt = Some(Prompt {
             kind,
+            regex: self.regex,
             hex: self.hex,
             value: match kind {
                 Input::Find | Input::FindBackward => self.query.clone(),
@@ -196,6 +206,52 @@ impl Find {
         let left = safe_text(&encoding.display(&bytes[..start], 1)).len();
         let width = safe_text(&encoding.display(&bytes[start..end], 1)).len();
         mark_line(line, left..left + width);
+    }
+
+    // Reserve a cell per source unit. Never pass raw control bytes to the terminal.
+    pub(super) fn dump_line(
+        &self,
+        enc: Encoding,
+        offset: u64,
+        raw: &[u8],
+        width: usize,
+    ) -> Line<'static> {
+        let unit = enc.unit_width();
+        let mut text = String::new();
+        let mark = self.marked_bytes(offset, raw.len().min(width));
+        let mut highlight = None;
+        let mut start = 0;
+        while start < raw.len().min(width) {
+            let end = enc.boundary_after(raw, (start + unit).min(raw.len()));
+            let cells = (end.min(width) - start).div_ceil(unit);
+            let bytes = &raw[start..end];
+            let decoded = enc.display(bytes, 1);
+            let from = text.len();
+            let used = decoded.width();
+            if used == 0
+                || used > cells
+                || decoded
+                    .chars()
+                    .any(|ch| ch.is_control() || super::bidi_or_unicode_break(ch) || ch == '�')
+            {
+                text.extend(std::iter::repeat_n('·', cells));
+            } else {
+                text.push_str(&decoded);
+                text.extend(std::iter::repeat_n('›', cells - used));
+            }
+            if mark
+                .as_ref()
+                .is_some_and(|m| start < m.end && m.start < end)
+            {
+                highlight.get_or_insert(from..text.len()).end = text.len();
+            }
+            start = end;
+        }
+        let mut line = Line::raw(text);
+        if let Some(range) = highlight {
+            mark_line(&mut line, range);
+        }
+        line
     }
 
     pub(super) fn mark_hex(&self, line: &mut Line<'static>, offset: u64, length: usize) {
@@ -274,6 +330,12 @@ impl Viewer {
             KeyCode::Esc | KeyCode::F(10) => self.find.prompt = None,
             KeyCode::F(4) if matches!(prompt.kind, Input::Find | Input::FindBackward) => {
                 prompt.hex = !prompt.hex;
+                prompt.regex = false;
+                prompt.error = None;
+            }
+            KeyCode::F(6) if matches!(prompt.kind, Input::Find | Input::FindBackward) => {
+                prompt.regex = !prompt.regex;
+                prompt.hex = false;
                 prompt.error = None;
             }
             KeyCode::Enter | KeyCode::F(7)
@@ -302,6 +364,7 @@ impl Viewer {
                     }
                     Input::Find | Input::FindBackward => {
                         self.find.hex = prompt.hex;
+                        self.find.regex = prompt.regex;
                         self.find.query = mem::take(&mut prompt.value);
                         let at = self.find.target.map_or(self.offset, |t| t.offset);
                         let backwards = key.code == KeyCode::F(7);
@@ -341,8 +404,28 @@ impl Viewer {
         }
     }
 
+    fn copy_match(&self) -> io::Result<&'static str> {
+        let Some(Target {
+            offset,
+            kind: Location::Match,
+        }) = self.find.target
+        else {
+            return Ok(i18n::tr("No match"));
+        };
+        let mut bytes = vec![0; self.find.encoded_len];
+        if read_at(&self.source.file, &mut bytes, offset)? != bytes.len() {
+            return Ok(i18n::tr("File changed during search"));
+        }
+        let text = self.source.encoding.display(&bytes, offset);
+        Ok(crate::clipboard::copy(&text).unwrap_or_else(std::convert::identity))
+    }
+
     pub(super) fn find_key(&mut self, key: KeyEvent) -> bool {
         match (key.code, key.modifiers) {
+            (KeyCode::Insert, KeyModifiers::CONTROL) => match self.copy_match() {
+                Ok(message) => self.set_notice(message.into()),
+                Err(error) => self.error = Some(error.to_string()),
+            },
             (KeyCode::Esc, _) if self.has_pending() => {
                 self.find.job = None;
                 self.find.message = Some(i18n::tr("Search stopped").into());
@@ -378,26 +461,29 @@ impl Viewer {
         self.find.message = None;
         self.error = None;
         let encoding = self.source.encoding;
-        let bytes = if self.find.hex {
-            crate::search_matcher::parse_hex(&self.find.query)
+        let pattern = if self.find.regex {
+            search::Pattern::Regex(self.find.query.clone(), encoding)
         } else {
-            encoding
-                .encode(&self.find.query)
-                .map(std::borrow::Cow::into_owned)
+            let bytes = if self.find.hex {
+                crate::search_matcher::parse_hex(&self.find.query)
+            } else {
+                encoding
+                    .encode(&self.find.query)
+                    .map(std::borrow::Cow::into_owned)
+            };
+            let needle = match bytes {
+                Ok(bytes) => bytes,
+                Err(error) => {
+                    self.find.message = Some(error.to_string());
+                    return;
+                }
+            };
+            search::Pattern::Literal(needle, !self.find.hex && encoding.utf16())
         };
-        let needle = match bytes {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                self.find.message = Some(error.to_string());
-                return;
-            }
-        };
-        self.find.encoded_len = needle.len();
         match search::Job::start(
             &self.source.file,
             self.source.length,
-            needle,
-            !self.find.hex && encoding.utf16(),
+            pattern,
             start,
             backwards,
         ) {
@@ -410,7 +496,8 @@ impl Viewer {
         if let Some(result) = self.find.job.as_ref().and_then(search::Job::poll) {
             self.find.job = None;
             match result {
-                Ok(Some(offset)) => {
+                Ok(Some((offset, size))) => {
+                    self.find.encoded_len = size;
                     self.error = self
                         .seek_to(Target {
                             offset,
@@ -445,7 +532,12 @@ impl Viewer {
         .2;
         self.source.encoding = encoding;
         self.source.explicit_encoding = true;
-        self.source.mode = Mode::Text;
+        self.source.mode = if self.source.mode == Mode::Dump {
+            Mode::Dump
+        } else {
+            Mode::Text
+        };
+        self.dump = self.source.mode == Mode::Dump;
         self.checkpoints.clear();
         self.find.clear_location();
         self.seek_to(Target {
@@ -455,14 +547,19 @@ impl Viewer {
     }
 
     pub(super) fn toggle_mode(&mut self) -> io::Result<()> {
+        self.show_mode(match self.source.mode {
+            Mode::Text | Mode::Dump => Mode::Hex,
+            Mode::Hex if self.dump => Mode::Dump,
+            Mode::Hex => Mode::Text,
+        })
+    }
+
+    pub(super) fn show_mode(&mut self, mode: Mode) -> io::Result<()> {
         let target = self.find.target.unwrap_or(Target {
-            offset: self.offset,
+            offset: self.edit_position().0,
             kind: Location::Cursor,
         });
-        self.source.mode = match self.source.mode {
-            Mode::Text => Mode::Hex,
-            Mode::Hex => Mode::Text,
-        };
+        self.source.mode = mode;
         self.seek_to(target)
     }
 
@@ -524,6 +621,7 @@ impl Viewer {
         let at = target.offset;
         self.columns = 0;
         match self.source.mode {
+            Mode::Dump => self.offset = at - at % self.dump_width(),
             Mode::Hex => {
                 self.offset = at - at % HEX_ROW;
                 let cell = format!("{:08X}  ", self.offset).len()

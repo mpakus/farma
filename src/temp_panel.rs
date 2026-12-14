@@ -150,6 +150,17 @@ pub(crate) struct Panel {
 }
 
 impl Panel {
+    pub(crate) fn selected_locations(&self) -> impl Iterator<Item = &Location> {
+        self.order.iter().enumerate().filter_map(|(row, &id)| {
+            let selected = if self.snapshot.marked.is_empty() {
+                row == self.cursor
+            } else {
+                self.snapshot.marked.contains(&id)
+            };
+            selected.then(|| &self.snapshot.hits[id].location)
+        })
+    }
+
     pub(crate) fn selected_local_path(&self) -> Option<&std::path::Path> {
         let hit = &self.snapshot.hits[*self.order.get(self.cursor)?];
         let (path, member) = hit.location.parts();

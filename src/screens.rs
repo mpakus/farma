@@ -198,6 +198,9 @@ impl App {
     }
 
     pub(crate) fn show_screens(&mut self) {
+        if self.standalone {
+            return;
+        }
         if self.job.is_some() {
             self.status = i18n::tr("A file operation is in progress.").into();
             return;

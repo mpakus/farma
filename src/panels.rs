@@ -75,6 +75,11 @@ struct Mount {
 }
 
 impl Panel {
+    // Direct -v/-e sessions must not read saved panel directories.
+    pub(crate) fn inactive() -> Self {
+        Self::at(PathBuf::new(), Listing::default(), Vec::new())
+    }
+
     pub(crate) fn new(path: PathBuf) -> io::Result<Self> {
         let path = fs::canonicalize(path)?;
         let listing = Listing::default();

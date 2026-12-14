@@ -125,7 +125,7 @@ impl Viewer {
 
 // Translate a decoded UTF-8 prefix back to a source byte count, including the
 // actual byte length of malformed sequences represented by a replacement character.
-fn source_prefix(encoding: Encoding, bytes: &[u8], decoded: &str, used: usize) -> usize {
+pub(super) fn source_prefix(encoding: Encoding, bytes: &[u8], decoded: &str, used: usize) -> usize {
     let prefix = &decoded[..used];
     match encoding {
         Encoding::Utf16Le | Encoding::Utf16Be | Encoding::Utf16LeRaw | Encoding::Utf16BeRaw => {

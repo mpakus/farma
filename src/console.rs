@@ -173,6 +173,10 @@ impl Console {
         self.job.is_some()
     }
 
+    pub(crate) fn command_text(&self) -> &str {
+        &self.input
+    }
+
     pub(crate) fn editing(&self) -> bool {
         !self.input.is_empty()
     }
