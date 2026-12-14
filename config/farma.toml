@@ -53,6 +53,7 @@ quick_view = false
 # insert_name = ["Ctrl+Enter", "Ctrl+J"]
 # insert_marked = "Ctrl+Alt+J"
 # insert_path = "Ctrl+Alt+P"
+# apply_command = "Ctrl+G"
 # complete_command = "Ctrl+Space"
 # mark_mask = ["Ctrl+Alt+M", "Plus"]
 # unmark_mask = ["Ctrl+Alt+U", "-"]

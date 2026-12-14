@@ -57,6 +57,7 @@ const PANELS: &[Action] = &[
         "Insert passive folder",
         &["Ctrl+Shift+]"],
     ),
+    ("apply_command", "Apply command", &["Ctrl+G"]),
     ("complete_command", "Complete command line", &["Ctrl+Space"]),
     ("user_menu", "User menu", &["F2"]),
     ("save_working_set", "Save working set", &["Alt+Shift+F2"]),

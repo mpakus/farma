@@ -95,6 +95,9 @@ pub(crate) struct Prepared {
     label: String,
     foreground: bool,
     directory: PathBuf,
+    // Rebind only the active name and extension. Prompt answers and !& stay fixed.
+    per_entry: Vec<(usize, bool)>,
+    entries: Option<std::vec::IntoIter<PathBuf>>,
 }
 
 impl Prepared {
@@ -108,6 +111,8 @@ impl Prepared {
         let mut command = Self {
             script: String::with_capacity(template.len()),
             label: template.to_owned(),
+            per_entry: Vec::new(),
+            entries: None,
             arguments: Vec::new(),
             prompts: VecDeque::new(),
             foreground,
@@ -195,6 +200,9 @@ impl Prepared {
                     self.argument(OsString::new());
                 }
                 _ => {
+                    if *side == active && matches!(symbol, "!.!" | "!`") {
+                        self.per_entry.push((self.arguments.len(), symbol == "!`"));
+                    }
                     for (index, value) in sources[*side].arguments(symbol)?.into_iter().enumerate()
                     {
                         if index > 0 {
@@ -206,6 +214,21 @@ impl Prepared {
             }
         }
         Ok(())
+    }
+
+    pub(crate) fn next_entry(&mut self) -> Option<(PathBuf, &str, &[OsString])> {
+        let path = self.entries.as_mut()?.next()?;
+        for &(index, extension) in &self.per_entry {
+            let value = if extension {
+                path.extension()
+            } else {
+                path.file_name()
+            };
+            value
+                .unwrap_or_default()
+                .clone_into(&mut self.arguments[index]);
+        }
+        Some((path, &self.script, &self.arguments))
     }
 
     pub(crate) fn answer(&mut self, value: String) {
@@ -246,6 +269,49 @@ fn symbol_length(text: &str) -> io::Result<usize> {
 }
 
 impl App {
+    pub(crate) fn ask_apply_command(&mut self) {
+        if self.job.is_some() || self.opening.is_some() {
+            return;
+        }
+        if self.console.running() {
+            self.status = i18n::tr("A shell command is already running.").into();
+            return;
+        }
+        if let Err(error) = self.command_sources()[self.active].directory() {
+            self.status = error.to_string();
+            return;
+        }
+        let paths = self.panels[self.active].sources();
+        if paths.is_empty() {
+            self.status = i18n::tr("Select a panel entry for this command.").into();
+            return;
+        }
+        self.console.visible = false;
+        self.dialog_state = crate::dialog_ui::State::default();
+        self.dialog = Some(Dialog::Name {
+            action: crate::NamedAction::ApplyCommand(paths),
+            input: String::new(),
+        });
+    }
+
+    pub(crate) fn apply_command(&mut self, template: &str, paths: Vec<PathBuf>) {
+        if template.trim().is_empty() {
+            return;
+        }
+        let mut sources = self.command_sources();
+        sources[self.active] = Source::Result {
+            path: &paths[0],
+            marks: Some(&paths),
+        };
+        let cwd = paths[0].parent().expect("local panel entry").to_owned();
+        let command =
+            Prepared::new(template, sources, self.active, false, cwd).map(|mut command| {
+                command.entries = Some(paths.into_iter());
+                command
+            });
+        self.start_template(command);
+    }
+
     pub(crate) fn run_user_command(&mut self, index: usize) {
         if let Some((_, command)) = self.profile.settings.user_menu().into_iter().nth(index) {
             let command = command.to_owned();
@@ -318,6 +384,10 @@ impl App {
             });
         } else {
             self.console_panel = self.active;
+            if command.entries.is_some() {
+                self.console.apply(command);
+                return;
+            }
             self.console.run_template(
                 command.script,
                 command.arguments,

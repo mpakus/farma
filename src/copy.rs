@@ -24,14 +24,23 @@ pub(crate) use file_ops::{RemovalTarget, RenameSource, batch, mkdir, start_delet
 
 const CHUNK_SIZE: usize = 128 * 1024;
 
-pub(crate) enum Decision {
+#[derive(Clone, Copy)]
+pub(crate) enum Choice {
     Overwrite,
     Skip,
+    AutoRename,
+    Append,
+}
+
+pub(crate) enum Decision {
+    Choose(Choice, bool),
+    Rename(String),
     Cancel,
 }
 
 pub(crate) enum Event {
     Conflict {
+        regular: bool,
         target: PathBuf,
         respond: SyncSender<Decision>,
     },
@@ -172,6 +181,7 @@ fn start_job(
         buffer: vec![0; CHUNK_SIZE],
         report: Report::default(),
         newer_only: false,
+        remembered: None,
         mask: Masks::default(),
     };
     let thread = thread::Builder::new()
@@ -200,6 +210,7 @@ struct Worker {
     buffer: Vec<u8>,
     report: Report,
     newer_only: bool,
+    remembered: Option<Choice>,
     mask: Masks,
 }
 
@@ -383,6 +394,8 @@ impl Worker {
                 }
             }
         }
+        let mut append = false;
+        let mut renamed = None;
         if let Some(existing) = &existing {
             if existing.is_dir() != file_type.is_dir() {
                 return Err(io::Error::other(tr(
@@ -392,18 +405,37 @@ impl Worker {
             if !existing.is_file() && !existing.is_dir() && !existing.file_type().is_symlink() {
                 return Err(io::Error::other(tr("cannot replace a special file")));
             }
-            let replace = if self.newer_only {
-                file_type.is_dir()
-                    || (original.mtime(), original.mtime_nsec())
-                        > (existing.mtime(), existing.mtime_nsec())
+            if self.newer_only {
+                if !file_type.is_dir()
+                    && (original.mtime(), original.mtime_nsec())
+                        <= (existing.mtime(), existing.mtime_nsec())
+                {
+                    self.report.skipped += 1;
+                    return Ok(());
+                }
             } else {
-                self.resolve_conflict(target)?
-            };
-            if !replace {
-                self.report.skipped += 1;
-                return Ok(());
+                // Never extend approval for regular files to a symlink or directory.
+                let regular = original.is_file() && existing.is_file();
+                match self.resolve_conflict(target, regular)? {
+                    Decision::Rename(name) => {
+                        file_ops::validate_leaf(name.as_ref())?;
+                        renamed = Some(target.with_file_name(name));
+                    }
+                    Decision::Choose(Choice::AutoRename, _) => {
+                        renamed = Some(self.numbered_copy(target)?);
+                    }
+                    Decision::Choose(Choice::Skip, _) => {
+                        self.report.skipped += 1;
+                        return Ok(());
+                    }
+                    Decision::Choose(Choice::Append, _) => append = true,
+                    Decision::Choose(Choice::Overwrite, _) => {}
+                    Decision::Cancel => unreachable!("cancellation interrupts the worker"),
+                }
             }
         }
+        let existing = existing.filter(|_| renamed.is_none());
+        let target = renamed.as_deref().unwrap_or(target);
 
         if file_type.is_dir() {
             self.check_publish(target, parent, existing.as_ref())?;
@@ -412,18 +444,40 @@ impl Worker {
             if file_type.is_symlink() {
                 self.copy_symlink(source, target, &original, parent, existing.as_ref())?;
             } else {
-                self.copy_file(source, target, &original, parent, existing.as_ref())?;
+                self.copy_file(source, target, &original, parent, existing.as_ref(), append)?;
             }
             self.report.copied += 1;
         }
         Ok(())
     }
 
-    fn resolve_conflict(&self, target: &Path) -> io::Result<bool> {
+    fn numbered_copy(&self, target: &Path) -> io::Result<PathBuf> {
+        let mut index = 1_u64;
+        loop {
+            self.check_cancel()?;
+            let mut name = target.file_stem().unwrap().to_owned();
+            name.push(format!(" ({index})"));
+            if let Some(extension) = target.extension() {
+                name.push(".");
+                name.push(extension);
+            }
+            let candidate = target.with_file_name(name);
+            if metadata_if_exists(&candidate)?.is_none() {
+                return Ok(candidate);
+            }
+            index += 1;
+        }
+    }
+
+    fn resolve_conflict(&mut self, target: &Path, regular: bool) -> io::Result<Decision> {
+        if regular && let Some(choice) = self.remembered {
+            return Ok(Decision::Choose(choice, true));
+        }
         let (respond, answer) = mpsc::sync_channel(1);
         if self
             .send
             .send(Event::Conflict {
+                regular,
                 target: target.to_owned(),
                 respond,
             })
@@ -431,9 +485,13 @@ impl Worker {
         {
             while !self.cancelled() {
                 match answer.recv_timeout(Duration::from_millis(25)) {
-                    Ok(Decision::Overwrite) => return Ok(true),
-                    Ok(Decision::Skip) => return Ok(false),
                     Ok(Decision::Cancel) | Err(RecvTimeoutError::Disconnected) => break,
+                    Ok(answer) => {
+                        if regular && let Decision::Choose(choice, true) = answer {
+                            self.remembered = Some(choice);
+                        }
+                        return Ok(answer);
+                    }
                     Err(RecvTimeoutError::Timeout) => {}
                 }
             }
@@ -452,18 +510,30 @@ impl Worker {
         original: &Metadata,
         parent: &Metadata,
         existing: Option<&Metadata>,
+        append: bool,
     ) -> io::Result<Metadata> {
         self.check_publish(target, parent, existing)?;
-        let mut input = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(source)?;
-        check_same_version(original, &input.metadata()?)?;
-        let staged = self.stage_file(
-            &mut input,
-            target.parent().expect("target parent"),
-            original,
-        )?;
+        let open = |path: &Path, expected: &Metadata| -> io::Result<File> {
+            let file = OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                .open(path)?;
+            check_same_version(expected, &file.metadata()?)?;
+            Ok(file)
+        };
+        let mut input = open(source, original)?;
+        let dir = target.parent().expect("target parent");
+        let staged = if append {
+            let before = existing.expect("append requires a regular target");
+            let prefix = open(target, before)?;
+            let staged = self.stage_file(&mut prefix.chain(&mut input), dir, before, true)?;
+            if staged.as_file().metadata()?.len() != before.len() + original.len() {
+                return Err(io::Error::other(tr("file changed during copy")));
+            }
+            staged
+        } else {
+            self.stage_file(&mut input, dir, original, false)?
+        };
         check_same_version(original, &input.metadata()?)?;
         check_same_version(original, &fs::symlink_metadata(source)?)?;
         self.check_publish(target, parent, existing)?;
@@ -482,6 +552,7 @@ impl Worker {
         input: &mut impl Read,
         dir: &Path,
         original: &Metadata,
+        append: bool,
     ) -> io::Result<NamedTempFile> {
         let mut staged = tempfile::Builder::new()
             .prefix(".farma-copy-")
@@ -500,7 +571,13 @@ impl Worker {
         }
         self.check_cancel()?;
         staged.flush()?;
-        apply_file_metadata(staged.as_file(), original)?;
+        if append {
+            staged
+                .as_file()
+                .set_permissions(Permissions::from_mode(original.mode() & 0o777))?;
+        } else {
+            apply_file_metadata(staged.as_file(), original)?;
+        }
         staged.as_file().sync_all()?;
         Ok(staged)
     }
@@ -760,8 +837,9 @@ mod tests {
         }
         fs::write(destinations[1].join("file"), "original")?;
         let job = start_options(vec![file], destinations.to_vec(), false, Masks::default())?;
-        let Event::Conflict { target, respond } =
-            job.events.recv_timeout(Duration::from_secs(5)).unwrap()
+        let Event::Conflict {
+            target, respond, ..
+        } = job.events.recv_timeout(Duration::from_secs(5)).unwrap()
         else {
             panic!("expected second-destination conflict");
         };
@@ -806,6 +884,7 @@ mod tests {
             buffer: vec![0; CHUNK_SIZE],
             report: Report::default(),
             newer_only: false,
+            remembered: None,
             mask: Masks::default(),
         };
         let mut input = CancelAfterChunk {
@@ -813,7 +892,7 @@ mod tests {
             cancel: Arc::clone(&worker.cancel),
         };
         let error = worker
-            .stage_file(&mut input, dir.path(), &fs::metadata(&target)?)
+            .stage_file(&mut input, dir.path(), &fs::metadata(&target)?, false)
             .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::Interrupted);
         assert_eq!(worker.bytes.load(Ordering::Relaxed), CHUNK_SIZE as u64);
@@ -838,7 +917,9 @@ mod tests {
             panic!("expected conflict")
         };
         fs::write(&target, "new external content")?;
-        respond.send(Decision::Overwrite).unwrap();
+        respond
+            .send(Decision::Choose(Choice::Overwrite, false))
+            .unwrap();
         let Event::Finished(report) = job.events.recv_timeout(Duration::from_secs(5)).unwrap()
         else {
             panic!("expected result")

@@ -75,7 +75,7 @@ use tokio::task::{JoinHandle, spawn_blocking};
 use tokio::time::{Instant, sleep_until};
 
 use archive::Archive;
-use copy::{Decision, Event as CopyEvent, Job, Report};
+use copy::{Choice, Decision, Event as CopyEvent, Job, Report};
 use editor::Editor;
 use help::{Help, MenuAction};
 use panels::compare::{CompareJob, Comparison, Mode};
@@ -172,6 +172,8 @@ impl Operation {
 }
 
 enum NamedAction {
+    ApplyCommand(Vec<PathBuf>),
+    CopyName(SyncSender<Decision>),
     WorkingSet,
     Macro(Vec<String>),
     Link(links::Plan),
@@ -225,9 +227,23 @@ enum Dialog {
         change: Change,
     },
     Collision {
+        regular: bool,
+        remember: bool,
         target: PathBuf,
         respond: SyncSender<Decision>,
     },
+}
+
+fn collision_key(key: KeyCode, regular: bool, remember: bool) -> Option<Decision> {
+    let choice = match key {
+        KeyCode::Char('o' | 'O') => Choice::Overwrite,
+        KeyCode::Char('s' | 'S') => Choice::Skip,
+        KeyCode::Char('a' | 'A') if regular => Choice::Append,
+        KeyCode::Char('r' | 'R') if regular && remember => Choice::AutoRename,
+        KeyCode::Esc | KeyCode::Char('c' | 'C') => return Some(Decision::Cancel),
+        _ => return None,
+    };
+    Some(Decision::Choose(choice, remember))
 }
 
 enum Opened {
@@ -939,6 +955,9 @@ impl App {
         }
 
         match key.code {
+            KeyCode::Char('g') if key.modifiers == KeyModifiers::CONTROL => {
+                self.ask_apply_command();
+            }
             KeyCode::Tab | KeyCode::BackTab => self.active ^= 1,
             KeyCode::Up => self.panels[self.active].up(),
             KeyCode::Down => self.panels[self.active].down(),
@@ -1267,6 +1286,7 @@ impl App {
                     self.show_panel_view(side, id);
                 }
             }
+            Some(Command::Binding("apply_command")) => self.ask_apply_command(),
             Some(Command::Binding(id)) => {
                 if matches!(menu.group, 0 | 4) && !matches!(id, "left_volumes" | "right_volumes") {
                     self.tree = None;
@@ -2091,6 +2111,17 @@ impl App {
             self.dialog = Some(dialog);
             return;
         };
+        if let Dialog::Collision {
+            regular,
+            remember,
+            respond,
+            ..
+        } = &dialog
+            && let Some(decision) = collision_key(key.code, *regular, *remember)
+        {
+            let _ = respond.send(decision);
+            return;
+        }
         let option_changed = match &mut dialog {
             Dialog::Name {
                 action: NamedAction::CreateArchive { format, .. },
@@ -2108,6 +2139,15 @@ impl App {
             }
             Dialog::Attributes(form) if key.code == KeyCode::F(6) => {
                 form.next();
+                state = dialog_ui::State::default();
+                true
+            }
+            Dialog::Collision {
+                regular: true,
+                remember,
+                ..
+            } if matches!(key.code, KeyCode::Char('m' | 'M')) => {
+                *remember = !*remember;
                 state = dialog_ui::State::default();
                 true
             }
@@ -2200,17 +2240,16 @@ impl App {
             {
                 self.start_zip(change, archive);
             }
-            Dialog::Collision { respond, .. } if matches!(key.code, KeyCode::Char('o' | 'O')) => {
-                let _ = respond.send(Decision::Overwrite);
-            }
-            Dialog::Collision { respond, .. } if matches!(key.code, KeyCode::Char('s' | 'S')) => {
-                let _ = respond.send(Decision::Skip);
-            }
-            Dialog::Collision { respond, .. }
-                if matches!(key.code, KeyCode::Esc | KeyCode::Char('c' | 'C')) =>
-            {
-                self.cancel_job();
-                let _ = respond.send(Decision::Cancel);
+            Dialog::Collision {
+                regular: true,
+                remember: false,
+                respond,
+                ..
+            } if matches!(key.code, KeyCode::Char('r' | 'R')) => {
+                self.dialog = Some(Dialog::Name {
+                    action: NamedAction::CopyName(respond),
+                    input: String::new(),
+                });
             }
             _ if key.code == KeyCode::Esc => {}
             Dialog::Name { action, input } if key.code == KeyCode::Enter => {
@@ -2273,6 +2312,10 @@ impl App {
 
     fn apply_name(&mut self, action: NamedAction, input: String) {
         match action {
+            NamedAction::ApplyCommand(paths) => self.apply_command(&input, paths),
+            NamedAction::CopyName(respond) => {
+                let _ = respond.send(Decision::Rename(input));
+            }
             NamedAction::WorkingSet => self.save_set(&input, None),
             NamedAction::Macro(steps) => self.save_macro(input, steps),
             NamedAction::Link(plan) => self.start_job(Operation::Links, plan.start(&input)),
@@ -2394,9 +2437,19 @@ impl App {
             return;
         };
         match job.events.try_recv() {
-            Ok(CopyEvent::Conflict { target, respond }) if !job.cancel.load(Relaxed) => {
+            Ok(CopyEvent::Conflict {
+                regular,
+                target,
+                respond,
+            }) if !job.cancel.load(Relaxed) => {
                 self.help = None;
-                self.dialog = Some(Dialog::Collision { target, respond });
+                self.dialog_state = dialog_ui::State::default();
+                self.dialog = Some(Dialog::Collision {
+                    regular,
+                    remember: false,
+                    target,
+                    respond,
+                });
             }
             Ok(CopyEvent::Conflict { respond, .. }) => {
                 let _ = respond.send(Decision::Cancel);

@@ -114,7 +114,7 @@ pub(crate) fn start_delete(sources: Vec<RemovalTarget>) -> io::Result<Job> {
     })
 }
 
-fn validate_leaf(name: &OsStr) -> io::Result<()> {
+pub(super) fn validate_leaf(name: &OsStr) -> io::Result<()> {
     if name.is_empty() || name == "." || name == ".." || name.as_bytes().contains(&b'/') {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -270,10 +270,11 @@ impl Worker {
                     "cannot replace a directory with a file or vice versa",
                 )));
             }
-            if !self
-                .resolve_conflict(&target)
-                .map_err(retained_if_cancelled)?
-            {
+            if !matches!(
+                self.resolve_conflict(&target, false)
+                    .map_err(retained_if_cancelled)?,
+                super::Decision::Choose(super::Choice::Overwrite, _)
+            ) {
                 self.report.skipped += 1;
                 return Ok(());
             }
@@ -382,6 +383,7 @@ impl Worker {
                 &source_before,
                 &target_parent,
                 target_before.as_ref(),
+                false,
             )?
         };
         if self.cancelled() {
@@ -579,7 +581,9 @@ mod tests {
             panic!("expected collision");
         };
         fs::write(&target, b"existing file changed")?;
-        respond.send(Decision::Overwrite).unwrap();
+        respond
+            .send(Decision::Choose(crate::copy::Choice::Overwrite, false))
+            .unwrap();
         let report = finish(job);
         assert_eq!(report.copied, 0);
         assert_eq!(report.errors.len(), 1);

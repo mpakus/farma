@@ -19,7 +19,7 @@ use tempfile::NamedTempFile;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
-use crate::{classic::COMMAND, panels::display_path};
+use crate::{classic::COMMAND, command_template::Prepared, i18n, panels::display_path};
 
 const LINE_BYTES: usize = 8192;
 const OUTPUT_LINES: usize = 300;
@@ -134,6 +134,13 @@ impl Transcript {
     }
 }
 
+struct Batch {
+    command: Prepared,
+    completed: usize,
+    failures: usize,
+    cancelled: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct Console {
     pub(crate) visible: bool,
@@ -145,6 +152,7 @@ pub(crate) struct Console {
     history_pos: Option<usize>,
     draft: String,
     job: Option<Job>,
+    batch: Option<Box<Batch>>,
     transcript: Transcript,
 }
 
@@ -253,6 +261,48 @@ impl Console {
         self.remember(command);
     }
 
+    pub(crate) fn apply(&mut self, command: Prepared) {
+        self.visible = true;
+        self.transcript.scroll = 0;
+        self.batch = Some(Box::new(Batch {
+            command,
+            completed: 0,
+            failures: 0,
+            cancelled: false,
+        }));
+        self.next_command();
+    }
+
+    fn next_command(&mut self) {
+        let Some(batch) = self.batch.as_mut() else {
+            return;
+        };
+        if !batch.cancelled
+            && let Some((path, script, args)) = batch.command.next_entry()
+        {
+            self.transcript.line(format!("> {}", display_path(&path)));
+            match Job::start(script, path.parent().expect("local entry"), args) {
+                Ok(job) => {
+                    self.job = Some(job);
+                    return;
+                }
+                Err(error) => {
+                    batch.failures += 1;
+                    self.transcript.line(i18n::format("Shell: {0}", &[&error]));
+                    batch.cancelled = true;
+                }
+            }
+        }
+        let summary = if batch.cancelled {
+            "Commands cancelled · {0} succeeded · {1} failed"
+        } else {
+            "Commands finished · {0} succeeded · {1} failed"
+        };
+        self.transcript
+            .line(i18n::format(summary, &[&batch.completed, &batch.failures]));
+        self.batch = None;
+    }
+
     pub(crate) fn run_template(
         &mut self,
         script: String,
@@ -331,6 +381,15 @@ impl Console {
     }
 
     pub(crate) fn key(&mut self, key: KeyEvent, cwd: &Path) -> bool {
+        if let Some(batch) = &mut self.batch
+            && (crate::control_c(key) || key.code == KeyCode::Esc)
+        {
+            batch.cancelled = true;
+            if let Some(job) = &mut self.job {
+                job.cancel();
+            }
+            return true;
+        }
         if key.code == KeyCode::Enter && key.modifiers == KeyModifiers::SHIFT && self.editing() {
             self.request_foreground_command(cwd);
             return true;
@@ -439,6 +498,15 @@ impl Console {
                 if !self.transcript.partial.is_empty() {
                     self.transcript.finish_line();
                 }
+                if let Some(batch) = &mut self.batch
+                    && !batch.cancelled
+                {
+                    if matches!(&result, Ok(Some(status)) if status.success()) {
+                        batch.completed += 1;
+                    } else {
+                        batch.failures += 1;
+                    }
+                }
                 match result {
                     Ok(Some(status)) if !status.success() => {
                         self.transcript.line(status.to_string());
@@ -451,6 +519,10 @@ impl Console {
             }
         }
         let job = self.job.take()?;
+        if self.batch.is_some() {
+            self.next_command();
+            return self.job.is_none().then_some((job.directory, None));
+        }
         Some((job.directory.clone(), job.changed_directory()))
     }
 

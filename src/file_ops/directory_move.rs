@@ -701,6 +701,7 @@ mod tests {
             buffer: vec![0; 1024],
             report: Report::default(),
             newer_only: false,
+            remembered: None,
             mask: crate::masks::Masks::default(),
         }
     }

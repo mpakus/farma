@@ -338,6 +338,28 @@ fn trash_prompt(sources: &[crate::copy::RemovalTarget]) -> String {
     i18n::format("Move {0} to Trash?\n{1}", &[&selection, &recovery])
 }
 
+const COPY_CHOICES: &[Button] = &[
+    ("Overwrite", KeyCode::Char('o')),
+    ("Skip", KeyCode::Char('s')),
+    ("Rename", KeyCode::Char('r')),
+    ("Append", KeyCode::Char('a')),
+    ("M Remember", KeyCode::Char('m')),
+    CANCEL,
+];
+
+fn conflict_body(target: &std::path::Path, regular: bool, remember: bool) -> String {
+    let path = crate::display_path(target);
+    if !regular {
+        return i18n::format("Replace the existing destination?\n{0}", &[&path]);
+    }
+    let hint = if remember {
+        i18n::tr("[x] All file conflicts in this job. R numbers copies.")
+    } else {
+        i18n::tr("[ ] This file only. R renames, A appends.")
+    };
+    format!("{path}\n{hint}")
+}
+
 impl crate::Dialog {
     pub(crate) fn controls(&self) -> Controls {
         use crate::zip_write::Change;
@@ -415,6 +437,7 @@ impl crate::Dialog {
                 ..
             } => (&[("Delete", KeyCode::Char('y')), CANCEL], false, 1),
             Dialog::Zip { .. } => (&[("Update", KeyCode::Enter), CANCEL], false, 0),
+            Dialog::Collision { regular: true, .. } => (COPY_CHOICES, false, 1),
             Dialog::Collision { .. } => (
                 &[
                     ("Overwrite", KeyCode::Char('o')),
@@ -461,6 +484,8 @@ impl crate::Dialog {
             | Self::Name {
                 action:
                     crate::NamedAction::WorkingSet
+                    | crate::NamedAction::ApplyCommand(_)
+                    | crate::NamedAction::CopyName(_)
                     | crate::NamedAction::CopyCursor(_)
                     | crate::NamedAction::Link(_),
                 input,
@@ -561,6 +586,7 @@ impl crate::Dialog {
                         let labels = steps.iter().map(|id| crate::settings::panel_action_label(id)).collect::<Vec<_>>();
                         i18n::format("New name · {0}", &[&labels.join(" → ")])
                     },
+                    NamedAction::ApplyCommand(paths) => i18n::format("Run once per entry ({0}). Use !.! for the name.", &[&paths.len()]),
                     NamedAction::Link(plan) => plan.body(),
                     NamedAction::Rename(source) => i18n::format("New name · {0}", &[&crate::panels::display_name(source.path.file_name().unwrap_or_default())]),
                     NamedAction::CopyCursor(source) => i18n::format("Copy {0} to", &[&display_path(source)]),
@@ -594,9 +620,9 @@ impl crate::Dialog {
                 ),
                 Change::Create { .. } => return,
             },
-            Dialog::Collision { target, .. } => (
+            Dialog::Collision { regular, target, remember, .. } => (
                 i18n::tr("Destination exists"),
-                i18n::format("Replace the existing destination?\n{0}", &[&display_path(target)]),
+                conflict_body(target, *regular, *remember),
                 None,
                 true,
             ),
@@ -609,6 +635,8 @@ impl crate::NamedAction {
     fn title(&self) -> &'static str {
         use crate::NamedAction;
         match self {
+            NamedAction::ApplyCommand(_) => i18n::tr("Apply command"),
+            NamedAction::CopyName(_) => i18n::tr("Rename"),
             NamedAction::WorkingSet => i18n::tr("Save working set"),
             NamedAction::Macro(_) => i18n::tr("Save macro"),
             NamedAction::Link(_) => i18n::tr("Create links"),

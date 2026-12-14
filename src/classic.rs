@@ -388,6 +388,7 @@ impl Menu {
                 ("Create archive", Binding("create_zip")),
                 ("Create links", Binding("create_links")),
                 ("File attributes", Binding("attributes")),
+                ("Apply command", Binding("apply_command")),
                 ("Quit", Binding("quit")),
             ],
             2 => COMMANDS,
