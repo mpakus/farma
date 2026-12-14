@@ -35,14 +35,16 @@ def check_settings(binary, root):
         term.send(F1)
         term.wait_for("Help · Panels")
         # The binding list can span several screens as panel commands are added.
+        binding = "c                      Copy"
         for _ in range(16):
             try:
-                term.wait_for("c                      Copy", timeout=0.2)
+                term.wait_for(binding, timeout=0.3)
                 break
             except AssertionError:
-                term.send(DOWN * 4)
+                # Overlap successive 32-row screens even with the help frame.
+                term.send(DOWN * 12)
         else:
-            term.wait_for("c                      Copy")
+            term.wait_for(binding)
         term.send(ESC)
         term.wait_for("alpha.txt", absent="Help · Panels")
         term.send(HOME + DOWN + DOWN)
