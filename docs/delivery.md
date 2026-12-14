@@ -1,6 +1,6 @@
 # Implementation order and release gates
 
-The first deliverable is a Rust binary that copies a selected file between two local panels on macOS and Linux. The first feature-complete release also needs working editor plugins, writable ZIP archives and image, document and video previews. Each milestone below has an end-to-end test through the terminal. Keep one host binary and introduce a separate package when an actual plugin needs it.
+The table preserves the original development sequence and proposed exit tests. For delivered features and pending work, use the [roadmap](PLAN.md). For example, archive browsing shipped with a private worker, while external panel providers use a separate [read-only protocol](plugins.md#panel-protocol-10).
 
 | Milestone | Deliver | Exit test |
 | --- | --- | --- |
@@ -13,9 +13,9 @@ The first deliverable is a Rust binary that copies a selected file between two l
 
 ## Current compatibility and release evidence
 
-The milestones above describe the original implementation sequence. The [compatibility audit](far-parity.md) compares the shipped v0.10.0 workflows with Far 3, including partial implementations and platform-specific behavior. The [numbered plan](PLAN.md) records accepted work. Performance results below apply to the builds named in the [measurement report](benchmark-gates.md).
+The milestones above describe the original implementation sequence. The [compatibility audit](far-parity.md) compares the shipped v0.36.1 workflows with Far 3, including partial implementations and platform-specific behavior. The [numbered plan](PLAN.md) records accepted work. Performance results below apply to the builds named in the [measurement report](benchmark-gates.md).
 
-The release archive includes the executable, the standalone CSV/TSV preview provider, sample configuration and dependency notices. Each archive has a SHA-256 sidecar. The clean-install suite uses a read-only prefix and a writable profile. The package metadata records the macOS deployment target or the minimum glibc symbol version. A public macOS release requires the distribution signing and notarization steps. [Packaging and clean-install instructions](install.md)
+The release archive includes the executable, the [CSV/TSV preview provider](../examples/plugins/delimited/), the [search results panel provider](../examples/plugins/search-results/), sample configuration and dependency notices. Each archive has a SHA-256 sidecar. The clean-install suite uses a read-only prefix and a writable profile. The [clean-install suite](../scripts/check_install.py) checks `--doctor` from v0.36.0. Pass `--with-helpers` for actual PDF and video rendering. The package metadata records the macOS deployment target or the minimum glibc symbol version. A public macOS release requires the distribution signing and notarization steps. [Packaging and clean-install instructions](install.md)
 
 ## Performance experiment
 

@@ -1,6 +1,6 @@
 # Farma roadmap
 
-**40 of 42 items shipped** as of [Farma v0.36.0][farma]. All 30 core items have shipped. Two plugins remain planned. The IDs stay fixed across releases. Last reviewed on 2026-12-12.
+**40 of 42 items shipped** as of [Farma v0.36.1][farma]. All 30 core items have shipped. Two plugins remain planned. The IDs stay fixed across releases. Reviewed on 2026-12-13 against implementation `0a40db2`. The totals count the defined workflows. Far Manager also has capabilities outside this roadmap.
 
 | Track | Shipped | Partial | Planned | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -8,12 +8,31 @@
 | [Plugins and host features](#plugin-roadmap) | 10 | 0 | 2 | 12 |
 | **Total** | **40** | **0** | **2** | **42** |
 
+**Fixed in v0.36.1** · Shift+F6 renames the current local entry even with other items marked. The dialog shows its name and the worker rejects a changed source. [Compatibility](far-parity.md#differences-that-affect-the-result-of-a-command) · [Terminal regression](../tests/pty_cursor_ops.py)
+
 ## Remaining work
 
 - **P11 · Interactive AI agent** is next in plugin order. Send approved input to a local agent and support cancellation. P03 currently reads local exports only.
 - **P12 · Review and apply an agent patch** would apply selected hunks from P03 or P11 to an open buffer with one-step undo.
 
 **Shipped** means the workflow in that row is available. **Partial** identifies a working subset. **Planned** identifies a workflow still to build. The [Far plugin inventory](#far-manager-plugin-inventory) and [compatibility audit](far-parity.md) track differences from Far Manager separately. For example, P04 shipped process inspection, while terminating a process remains outside its scope.
+
+### Proposed Far compatibility follow-ups
+
+These are recommendations in priority order. They have no assigned roadmap IDs. The [audit](far-parity.md) records the current behavior and upstream evidence.
+
+| Gap | How to verify a future change |
+| --- | --- |
+| Panel control and selection, building on 18, 23 and 24 | Refresh or swap by key, show one panel, resize, select ranges and mirror the active folder with SameFolder. Check focus, marks and scroll position after toggling back. Keep Ctrl+P playback reachable. |
+| Copy conflicts and repeated operations, building on 27 and 29 | Offer a new destination name, append and a remembered collision choice scoped to one job. Test two collisions and a cancellation. Run a prompted command once per selected file with literal names and visible failures. |
+| Filters, search and comparison, building on 23, 26 and P05 | Reuse a named filter with size and date limits. Search mixed encodings together and compare only selected subtrees to a requested depth. Verify exact results and marks. |
+| Viewer, editor and clipboard, building on 25 and 28 | Add F3 dump and regex search, F4 bookmarks, direct viewer/editor launch and explicit clipboard actions. Verify byte positions, Unicode, undo and unavailable clipboard handling. |
+| Histories and customization, building on 19, 25, 27 and P08 | Lock or remove individual history entries across restarts. Edit association rules and nested user menus interactively. Check key conflicts and scope in panels, dialogs and documents. |
+| [Provider operations](#what-a-plugin-can-do-today), building on 16, 30, P09 and P10 | Start with a cancellable SFTP download. Verify source changes and destination collisions. Define write and rollback behavior before enabling uploads, archive write-back or cross-provider moves. Test Far text-list import and export separately. |
+
+### Performance still to qualify
+
+The [December 9 comparison with far2l `v_2.9.1`](benchmark-gates.md) on Apple silicon macOS and Debian ARM64 in Docker passed warm startup and sampled idle memory on both platforms. It missed the 1 GiB and 10,000-file copy throughput targets and the highlighted editor’s peak memory target. Re-run the same fixtures on current builds before claiming an improvement. Preserve file contents, metadata, cancellation and recovery when optimizing. These measurements predate v0.36.0.
 
 ## Core roadmap
 
@@ -41,7 +60,7 @@ The release column records when the first complete workflow shipped. The descrip
 | 18 | Shipped | v0.14.0 | Fast find in the current panel | Ctrl+F or a free Alt+character starts incremental, case-insensitive filename lookup. Cycle through matching visible entries in either direction, including inside archives. Wildcards, directory-only lookup and bracketed paste work. Marks and panel order are preserved. [Test](../tests/pty_fast_find.py) |
 | 19 | Shipped | v0.15.0 | Persistent folder history and folder shortcuts | Alt+F12 reopens recently visited local and archive folders in either panel. Ten persistent slots support direct save/recall and a keyboard-accessible management list. Concurrent sessions merge their updates. Recording can be turned off independently of startup directories. [Test](../tests/pty_folders.py) [Controls](../README.md#folder-history-and-shortcuts) · [Storage](../src/folders.rs) |
 | 20 | Shipped | v0.16.0 | Optional automatic updates | Options offers a manual check and an opt-in daily background check. The prompt shows both versions, release notes and a link. Update now starts installation, Later postpones the offer, and Skip this version persists across restarts. Homebrew owns its upgrades. Standalone packages use a verified archive and an atomic switch. [Test](../tests/pty_updates.py) [Installation](install.md#updates-from-inside-farma) |
-| 21 | Shipped | v0.17.0 | Far-compatible copy, delete and comparison | Mark A and B, leave the cursor on C. Shift+F5 copies C under a new name, Shift+F8 deletes C according to the Trash setting, and Shift+Delete permanently deletes A and B after confirmation. Metadata comparison marks the newer side, both files on an equal-time size mismatch, and skips directories. [Test](../tests/pty_cursor_ops.py) [Comparison](../tests/pty_compare_plugins.py) |
+| 21 | Shipped | v0.17.0 | Far-compatible copy, delete and comparison | Mark A and B, leave the cursor on C. Shift+F5 copies C under a new name, [Shift+F6](../src/main.rs) renames C in place since v0.36.1, Shift+F8 deletes C according to the Trash setting, and Shift+Delete permanently deletes A and B after confirmation. Metadata comparison marks the newer side, both files on an equal-time size mismatch, and skips directories. [Test](../tests/pty_cursor_ops.py) [Comparison](../tests/pty_compare_plugins.py) |
 | 22 | Shipped | v0.18.0 | Left and right location menus | Alt+F1 and Alt+F2 list mounted volumes for the left and right panel. Enter opens the selected root, preserving focus and the opposite panel. Esc cancels. [Terminal tests](../tests/pty_volumes.py) |
 | 23 | Shipped | v0.19.0 | Selection, masks and sorting | Mark or unmark by mask, invert or restore panel marks, and sort by extension. Panel filters and Alt+F7 share include/exclude lists. F2 preserves [marks on saved files](../tests/pty_cursor_ops.py). [Terminal tests](../tests/pty_selection.py) |
 | 24 | Shipped | v0.20.0 | Folder totals, Info and Tree panels | Ctrl+Q counts local and archive folders with cancellation. Ctrl+L shows filesystem space and Ctrl+T opens a lazy directory tree. [Terminal tests](../tests/pty_folder_panels.py) |
@@ -51,8 +70,6 @@ The release column records when the first complete workflow shipped. The descrip
 | 28 | Shipped | v0.24.0 | Advanced viewing and editing | F3 reads mixed CR, LF and CRLF, wraps text, stores numbered bookmarks, searches hex bytes and hands a local file to the editor at the current position with [automatic or explicit decoding](../tests/pty_encoding.py). F4 adds go-to-line, regex/replace-all, column blocks, Shift+F4 creation and selectable save line endings. [Terminal tests](../tests/pty_advanced_documents.py) |
 | 29 | Shipped | v0.25.0 | File operations and metadata | Copy missing or newer files from a filtered selection to one or more local directories. Create symbolic or hard links and edit Unix mode, modification time and access time. [Copy](../tests/pty_advanced_copy.py) · [Links](../tests/pty_links.py) · [Attributes](../tests/pty_attributes.py) |
 | 30 | Shipped | v0.26.0 | Plugin-provided panels | F6 in Find results opens a temporary panel with the current matches, marks and cursor. Results follow an editor save and reject external replacements. F11 opens independently installed providers that list folders, serve file bytes and may advertise optional writes. The external browser only lists and reads. [Panel](../src/temp_panel.rs) · [Protocol](plugins.md#install-a-panel-provider) · [Terminal tests](../tests/pty_temp_panel.py) |
-
-Original estimates for items 1–10 ranged from small (2) to medium (3–7, 9), medium–large (1) and large (8, 10).
 
 ## Plugin roadmap
 
@@ -67,11 +84,11 @@ P01–P10 are built in and enabled by default. Docker and Kubernetes use the ins
 | P05 | Shipped | v0.31.0 | Recursive comparison panel | F11 → Recursive comparison lists left-only, right-only and changed relative paths. Reveal either side with ← or →. | The [worker](../src/panels/compare/recursive.rs) pins both root identities and compares file bytes and symlink targets. [Terminal tests](../tests/pty_recursive.py) cover nested paths, repeated names, loops, stale entries and cancellation. |
 | P06 | Shipped | v0.32.0 | Batch rename | F11 → Batch rename previews the marked entries or cursor item. F4 chooses a rule, F6 changes its scope and F2 applies it. | The [worker](../src/file_ops/batch.rs) checks collisions on the active volume and stages swaps and case-only renames. [Terminal tests](../tests/pty_batch.py) cover cancellation, an occupied target, duplicate outputs and a replaced source. Inspired by [FileCase][filecase]. |
 | P07 | Shipped | v0.33.0 | Editor actions | F4 → F11 matches brackets, selects their contents, converts case or reflows text. A configured extension can propose a selection or replacement. | The [editor](../src/editor/actions.rs) checks the revision and UTF-8 range before applying a [proposal](../src/editor_plugins/actions.rs). [Terminal tests](../tests/pty_actions.py) cover Unicode, undo, stale and out-of-range replies and cancellation. |
-| P08 | Shipped | v0.33.0 | Named commands and macros | F2 or Ctrl+. records a sequence of panel actions. Name it and replay from F2 or a [configured shortcut](../README.md#panel-macros). | [Playback](../src/macros.rs) checks the active panel and dispatches [action IDs](../src/settings.rs). [Terminal tests](../tests/pty_actions.py) replay three actions after restart and remapping, and check dialog and archive stops. |
+| P08 | Shipped | v0.33.0 | Named commands and macros | Start recording from F2 or press Ctrl+. to record up to 64 panel actions per macro. Name it and replay from F2 or a [configured shortcut](../README.md#panel-macros). | [Playback](../src/macros.rs) checks the active panel and dispatches [action IDs](../src/settings.rs). [Terminal tests](../tests/pty_actions.py) replay three actions after restart and remapping, and check dialog and archive stops. |
 | P09 | Shipped | v0.34.0 | SFTP workspace | F11 → SFTP lists named OpenSSH profiles. Enter browses folders and F3 views files. F4 and F8 manage an encrypted password on the profile. | [SFTP](../src/sftp.rs) reuses one connection and requires a known host key. [Farma Safe](../src/safe.rs) separates credentials by protocol and profile. [Tests](../tests/pty_sftp.py) cover key and password logins, changed host keys, drops and cancellation. Transfers remain open. |
 | P10 | Shipped | v0.35.0 | Saved working sets | F2 or Alt+Shift+F2 saves the temporary panel. F11 → Working sets restores the rows, order, cursor and marks on either side. | [Storage and validation](../src/temp_panel/working_sets.rs) preserve raw paths and archive identities. [Terminal tests](../tests/pty_working_sets.py) cover restarts, changed archives, missing and replaced files, marked copies, cancellation and concurrent updates. |
-| P11 | **Planned** | — | Interactive AI agent | In the panel or editor, ask a configured local agent to explain marked files or a selected block. Show the proposed input, accept streamed progress and cancel a run. Store an opted-in transcript for P03. | Add contextual commands, explicit input selection and cancellable long-lived sessions. An ACP adapter is one option. A fixture agent must receive only the approved text through the host, handle cancellation and leave the editor unchanged. Keep filesystem and terminal tool grants explicit. [Agent Client Protocol][acp] |
-| P12 | **Planned** | — | Review and apply an agent patch | Open a proposed diff from P03 or P11, inspect individual hunks and apply selected edits to an open buffer. | Reuse P07 revision checks and undo. Begin with a single open document. Test a rejected hunk, a buffer changed after generation and an accepted Unicode edit that undoes cleanly. Multi-file publication needs its own transaction design. |
+| P11 | **Planned** | — | Interactive AI agent | In the panel or editor, ask a configured local agent to explain marked files or a selected block. Show the proposed input, accept streamed progress and cancel a run. Store an opted-in transcript for P03. | Add contextual commands, explicit input selection and cancellable long-lived sessions. An ACP adapter is one option. A fixture agent must receive only the approved text through the host, handle cancellation and leave the editor unchanged. Exclude Safe credentials and test that the default run saves no transcript. Keep filesystem and terminal tool grants explicit. [Agent Client Protocol][acp] |
+| P12 | **Planned** | — | Review and apply an agent patch | Open a proposed diff from P03 or P11, inspect individual hunks and apply selected edits to an open buffer. | Reuse P07 revision checks and undo. Begin with a single open document. Test a rejected hunk, a buffer changed after generation and accepted Unicode edits that undo together. Start with a local P03 fixture. Cancel must leave the buffer unchanged and writing to disk requires a separate save. Multi-file publication needs its own transaction design. |
 
 ## What a plugin can do today
 
@@ -89,7 +106,7 @@ Far exposes separate entry points for plugin metadata, panel listings, file tran
 
 ## Far Manager plugin inventory
 
-The original inventory compared Farma v0.26.0 with Far Group revision `70bbc268`. The coverage column reflects Farma v0.36.0. The first 16 rows follow the pinned nightly build. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
+Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma v0.36.1 covers part of 12 workflows. AutoWrap and SameFolder are open. DrawLine and HlfViewer are deferred. These are the first 16 rows below. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
 
 **Partial** means Farma covers part of the Far workflow. **Planned** points to a numbered proposal for the main workflow. **Open** means no numbered item covers it yet. **Deferred** identifies a possible later addition. These comparisons do not add tasks to the 42-item count.
 
@@ -121,7 +138,7 @@ The original inventory compared Farma v0.26.0 with Far Group revision `70bbc268`
 
 ## Verification
 
-The post-v0.10.0 maintenance audit records fixes and tests for stale deletion confirmations, ZIP timestamps and FFmpeg last-frame previews. [Maintenance checks](far-parity.md#maintenance-checks-after-v0100)
+The [maintenance checks](far-parity.md#maintenance-checks) cover fixes already shipped for stale deletion confirmations, ZIP timestamps and FFmpeg last-frame previews. See the [v0.36.1 audit](far-parity.md#verification-scope) for checks repeated in this review. The platform results below come from their respective feature and release runs.
 
 The comparison and plugin terminal tests copy marked differences in both directions, compare an archive with a folder, cancel a large comparison, and install a separate preview provider into a fresh profile. They exercise F11 reload, invalid manifests, failed launches and the built-in fallback. [Comparison and plugin tests](../tests/pty_compare_plugins.py)
 
@@ -137,7 +154,7 @@ The [Git tests](../tests/pty_git.py) cover search by hash and message, detached 
 
 ### Plugin delivery notes
 
-- **Test Docker and Kubernetes resource identity separately.** Have a fixture CLI record its arguments and return two pages of resources, delayed replies and failures. Freeze resource membership for each listing and log bytes for each read so offsets stay meaningful. Exercise actual Docker on macOS and Linux and a disposable Kubernetes cluster before calling the corresponding provider supported. Project only the status fields the UI uses. Container environment values, kubeconfig credentials and Kubernetes Secrets stay outside the proposed views.
+- **Test Docker and Kubernetes resource identity separately.** Have a fixture CLI record its arguments and return two pages of resources, delayed replies and failures. Freeze resource membership for each listing and log bytes for each read so offsets stay meaningful. Exercise actual Docker on macOS and Linux and a disposable Kubernetes cluster when qualifying a release. Distinguish fixture coverage from live integrations. Project only the status fields the UI uses. Container environment values, kubeconfig credentials and Kubernetes Secrets stay outside the proposed views.
 - **Keep daily file browsing independent of optional tools.** Discover manifests on demand. Start Docker or kubectl only when its provider is invoked. The inbox reads exports without launching an agent. Offer a usable diagnostic when a helper is missing. If realistic cold starts exceed the current deadline, measure them and extend the protocol explicitly. Snapshot viewing can ship ahead of live log streaming.
 - **Treat generated changes like editor input.** A trusted local executable has the account’s permissions even when its manifest advertises reads only. Host-side input selection governs what Farma sends. Strong filesystem or network isolation would require a separately restricted process. Keep transcripts and logs as data and route proposed changes through the review UI.
 - **Test the terminal entry point.** Extend the existing independent-provider PTY on macOS and Linux. Include repeated names, Esc during an operation and restoration of the original panel. New UI text ships in English, Russian, Ukrainian, Japanese, Spanish, German, Italian and Swedish, including narrow-terminal checks. [Provider PTY](../tests/pty_temp_panel.py) · [Project instructions](../AGENTS.md)
@@ -173,7 +190,7 @@ The [Git tests](../tests/pty_git.py) cover search by hash and message, detached 
 [tree]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins
 [newarc]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc
 [newarcex]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc.ex
-[farma]: https://github.com/mpakus/farma/tree/v0.36.0
+[farma]: https://github.com/mpakus/farma/tree/v0.36.1
 [netbox-project]: https://github.com/michaellukashov/Far-NetBox
 [docker]: https://docs.docker.com/reference/cli/docker/context/
 [dockerlogs]: https://docs.docker.com/reference/cli/docker/container/logs/

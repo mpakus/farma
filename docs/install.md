@@ -45,6 +45,8 @@ Install the helpers with the package manager you already use.
 | Homebrew on macOS or Linux | `brew install ffmpeg poppler` |
 | Debian or Ubuntu | `sudo apt install ffmpeg poppler-utils` |
 
+Run `farma --doctor` from the shell you use to start Farma. It checks `ffmpeg`, `ffprobe`, `pdfinfo`, `pdftotext` and `pdftoppm` and reports missing or broken tools with repair hints. A failed check returns exit status 1. This checks the helper programs. Use [the package tests](#verify-a-clean-install) with `--with-helpers` to verify rendering.
+
 The panels, editor, ZIP and TGZ writers, archive panels, image previews and office text previews work with the base source build.
 
 ## Optional RAR creation (v0.11.0)

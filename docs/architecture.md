@@ -1,8 +1,6 @@
 # Runtime and filesystem design
 
-Ship a Rust terminal executable with a local file provider. Keep the panel model, job engine, editor and viewer as modules in that executable. Give external plugins a small, versioned wire protocol. Move Rust types into a shared SDK crate when the first out-of-process plugin consumes them. This keeps local directory navigation independent of the plugin runtime and gives third-party authors a stable entry point.
-
-This document describes the design, including future work. For example, v0.10.0 reads panel listings synchronously, supports one file-operation job at a time, and supports UTF-8, UTF-16 LE/BE, Windows-1251 and CP866 in the viewer and editor. The [compatibility audit](far-parity.md) maps shipped behaviors to implementation and test evidence.
+Farma v0.36.1 ships one Rust terminal executable. The panel model, file jobs, viewer, editor and archive worker live in that binary. External panel and preview providers run as separate processes. The [plugin guide](plugins.md) documents their current contracts. The [compatibility audit](far-parity.md) links workflows to tests.
 
 ## Follow a keypress
 
@@ -11,17 +9,23 @@ flowchart LR
     K[Terminal input] --> A[UI event loop]
     A --> M[Panel or editor state]
     M --> R[Terminal renderer]
-    A --> J[Job scheduler]
-    J --> L[Bounded local workers]
+    A --> J[Operation dispatch]
+    J --> L[Local workers]
     J --> P[Plugin process over stdio]
     L --> Q[Result messages]
     P --> Q
     Q --> A
 ```
 
-The UI loop owns focus, modal dialogs, both panels, open documents, command history navigation and terminal output. Resolve raw keys into commands such as `CopySelection` or `SaveDocument` before dispatch. Callers from the function-key bar, menus, remapped keys and eventually macros all use the same command. Render once after a group of state changes. With no input, changes or pending timers, sleep until an event arrives.
+The [UI loop](../src/main.rs) owns focus, modal dialogs, both panels and open documents. Follow `App::key` through the active context and [keymap](../src/settings.rs) to `dispatch` and `dispatch_panel`. A dialog, editor, viewer or temporary panel can consume the same key differently. [Panel macros](../src/macros.rs) record eligible actions by ID.
 
-F5 snapshots the source view, marked entry IDs and passive destination. The user can navigate away while the transfer runs. A background job retains that snapshot and posts progress, collision questions and per-entry results. The UI can dismiss a progress overlay without cancelling the job. On completion, invalidate affected directories by identity wherever they are currently displayed.
+For ordinary local F5, the [panel](../src/panels.rs) supplies marked paths or the cursor path. The [copy dialog](../src/copy_dialog.rs) holds paths and an editable destination. These paths alone do not freeze file identities. The [worker](../src/copy.rs) stages each regular file beside its destination, syncs it and publishes it individually. Cancelling stops further work. Files already published remain. Compare the separate [delete confirmation checks](../src/file_ops.rs) and [cross-device tree move](../src/file_ops/directory_move.rs).
+
+`App::job` tracks one active file operation. Other work such as search and preview has separate cancellation. [Local directory listing](../src/panels/listing.rs) reads and sorts synchronously. A large or slow directory can still delay input.
+
+## Design goals
+
+The component choices below include proposed refinements. Concurrent file jobs, asynchronous directory listing, a disk-backed index and a common writable provider interface remain design work.
 
 | Component | First choice | Reason and limit |
 | --- | --- | --- |
@@ -39,11 +43,15 @@ F5 snapshots the source view, marked entry IDs and passive destination. The user
 
 ## Local and virtual files
 
+Today local operations use Unix paths, [archive operations](../src/archive.rs) validate indexed members, [external panels](../src/panel_provider.rs) use opaque IDs and [temporary panels](../src/temp_panel.rs) retain the provenance of each search hit. Only the host can route a temporary row back to its original file. The [SFTP browser](../src/provider_browser.rs) is read-only.
+
+### Proposed shared model
+
 Each panel holds a location stack, cursor entry ID, marked IDs, sort mode, filter and viewport. A location is a provider instance plus its directory handle. A listing supplies an opaque entry ID, display name, type and optional metadata. Distinct hard links and duplicate archive member names need separate entry IDs. A local provider keeps the original `PathBuf`/`OsString` and a parent-directory context. Escape controls and undecodable bytes at display time. A label, normalized Unicode string or row number must never become the source of a mutation. [Rust Unix path bytes](https://doc.rust-lang.org/std/os/unix/ffi/trait.OsStrExt.html)
 
 Start with list, stat, open-for-read and capabilities. Then add create-directory, staged writes, rename and delete to writable providers. Retain selection across refresh by matching directory entries, clearing ambiguous matches. Revalidate identities and collision decisions before a mutation, including aliases, case-only renames, overlapping source/destination trees and changes made by another program. Each local operation carries its own directory. Changing a panel never changes the host process’s working directory.
 
-| Operation | Commit rule | Failure visible to the user |
+| Operation | Target commit rule | Desired failure handling |
 | --- | --- | --- |
 | Copy or overwrite | Stream regular files into a private temporary sibling. Preserve requested metadata, check write/flush/close errors, then publish using platform no-replace or atomic replacement according to the collision decision. Flush file and parent directory where durability is required and supported. | The old destination survives a pre-commit error. Report the exact entry and allow retry, skip or cancel. A directory copy reports entries already committed. |
 | Move | Attempt a same-filesystem rename first. For a cross-device directory move, stage the tree on the destination volume and verify contents, links and metadata before publishing it. Recheck identities when removing the originals. | If source removal fails, show “copied, source retained.” Retrying begins with the recorded result and a fresh identity check. |
@@ -56,13 +64,15 @@ Use an OS-assisted copy path only after checking its semantics, correctness fixt
 
 ## Viewer, editor and shell
 
-F3 opens a read-only text/hex viewer with byte-offset navigation, wrap, search and a bounded window on either side of the viewport. Detect binary data from a prefix and allow the user to switch modes. If a source requires a seekable file, spool it privately with a size limit and clean up on close or error. Offer a bounded stream view for explicitly opened non-seekable data. A passive preview must never block on a FIFO.
+[F3](../src/viewer.rs) reads text or hex in windows and navigates by byte offset. F3 and F4 support UTF-8, UTF-16 LE and BE, Windows-1251, Windows-1252 and CP866. F6 from a local viewer honors a manually selected encoding or uses editor detection. [Encoding tests](../tests/pty_encoding.py)
 
-F4 opens a regular text file into an editable document. Preserve BOM and per-line endings through an unmodified round trip. Honor Unicode BOMs first. For unsigned files the editor checks UTF-16 byte patterns and valid UTF-8, then uses a bounded [chardetng](https://docs.rs/chardetng/1.0.0/chardetng/struct.EncodingDetector.html) sample to choose CP866, Windows-1251 or a Windows-1252 fallback. Validate the full text before opening. Shift+F8 lets users override the guess inside the editor. Check representability before publishing a converted file. Keep a dirty flag, grouped undo/redo, search and replace, and a base file identity/version. When the edit budget is exceeded, offer the windowed viewer. A corrupt or oversized file must never silently become a truncated editable buffer.
+F4 opens local text files up to 8 MiB directly. Preserve BOM and per-line endings through an unmodified round trip. Honor Unicode BOMs first. For unsigned files the editor checks UTF-16 byte patterns and valid UTF-8, then uses a bounded [chardetng](https://docs.rs/chardetng/1.0.0/chardetng/struct.EncodingDetector.html) sample to choose CP866, Windows-1251 or a Windows-1252 fallback. Validate the full text before opening. Shift+F8 lets users override the guess inside the editor. Check representability before publishing a converted file. Keep a dirty flag, grouped undo/redo, search and replace, and a base file identity/version. Use F3 for files over the editor limit.
 
-On F2, detect external changes, offer reload/save-as/explicit overwrite, stage the replacement beside the target, and clear the dirty flag only after commit. Save through a symlink to its verified target. Atomic replacement breaks hard-link sharing, so ask before detaching an edited hard link and offer Save As. Preserve supported permissions and metadata on the staged file. Keep the buffer open on permission failure or a full disk. Byte offsets exchanged with plugins refer to a particular revision of decoded UTF-8 text. Graphemes, tab expansion and terminal cell width belong to the UI.
+On [F2](../src/document.rs), detect external changes, offer reload/save-as/explicit overwrite, stage the replacement beside the target, and clear the dirty flag only after commit. Save through a symlink to its verified target. Atomic replacement breaks hard-link sharing, so ask before detaching an edited hard link and offer Save As. Preserve supported permissions and metadata on the staged file. Keep the buffer open on permission failure or a full disk. Byte offsets exchanged with plugins refer to a particular revision of decoded UTF-8 text. Graphemes, tab expansion and terminal cell width belong to the UI.
 
-Execute an explicitly entered shell command in the active local directory. Hand an interactive child the foreground terminal, leave raw mode and the alternate screen, wait for it, and restore the UI and refresh the panels. Handle suspend/resume, resize, child signals and error exits through the same restoration path. Ctrl+O hides/shows panels. A minimal release may hand off an interactive subshell for shell access. Stateful embedded shell sessions can follow once job control is tested. In a virtual directory, require an explicit local working directory for shell commands. Launch viewers and conversion helpers with an argument vector, separate from user-entered shell syntax.
+F12 preserves open documents and their unsaved state. Reopening a clean editor checks for an external change. A successful F2 save preserves marks and updates references to the saved file in temporary results. Check an external replacement separately. [Screens](../src/screens.rs) · [Document tests](../tests/pty_documents.py) · [Temporary panel tests](../tests/pty_temp_panel.py)
+
+The [console](../src/console.rs) uses the last local directory when browsing an archive. Enter runs a command with captured output. Foreground commands and the interactive shell receive the terminal until exit. Ctrl+O switches between panels and output. [Terminal handoff tests](../tests/pty_foreground.py)
 
 ## Portability checks
 
