@@ -86,6 +86,12 @@ def editor(binary, root, clip, env):
         clip.write_text("犬🐶")
         term.send(PASTE)
         term.wait_for("雪犬")
+        # Exercise short-lived helpers repeatedly. SIGCHLD may race the last read.
+        for _ in range(8):
+            term.send(CTRL_Z)
+            term.wait_for("Undone", absent="雪犬")
+            term.send(PASTE)
+            term.wait_for("雪犬")
         term.send(CTRL_Z + CTRL_Z + F2)
         term.wait_for("Saved")
         term.send(F10)

@@ -57,7 +57,10 @@ fn transfer(input: Option<&str>) -> io::Result<String> {
             let mut bytes = value.as_bytes();
             while !bytes.is_empty() {
                 local.set_write_timeout(Some(remaining()?))?;
-                let n = local.write(bytes)?;
+                let n = match local.write(bytes) {
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    result => result?,
+                };
                 if n == 0 {
                     return Err(io::ErrorKind::WriteZero.into());
                 }
@@ -68,7 +71,11 @@ fn transfer(input: Option<&str>) -> io::Result<String> {
             let mut bytes = Vec::new();
             loop {
                 local.set_read_timeout(Some(remaining()?))?;
-                let n = local.read(&mut buf)?;
+                // SIGCHLD can interrupt the final read just as the helper exits.
+                let n = match local.read(&mut buf) {
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    result => result?,
+                };
                 if n == 0 {
                     break;
                 }
@@ -84,7 +91,11 @@ fn transfer(input: Option<&str>) -> io::Result<String> {
         }
         drop(local);
         while Instant::now() < deadline {
-            if let Some(status) = child.try_wait()? {
+            let state = match child.try_wait() {
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                result => result?,
+            };
+            if let Some(status) = state {
                 return if status.success() {
                     Ok(text)
                 } else {
