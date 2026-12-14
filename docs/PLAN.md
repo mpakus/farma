@@ -1,6 +1,6 @@
 # Farma roadmap
 
-**40 of 42 items shipped** as of [Farma v0.40.0][farma]. All 30 core items have shipped. Two plugins remain planned. The IDs stay fixed across releases. Reviewed on 2026-12-14 against implementation `3cc4640`. The totals count the defined workflows. Far Manager also has capabilities outside this roadmap.
+**40 of 42 items shipped** as of [Farma v0.40.0][farma]. All 30 core items have shipped. Two plugins remain planned. The IDs stay fixed across releases. Reviewed on 2026-12-14 against implementation `07d9f9d`. The totals count the defined workflows. Far Manager also has capabilities outside this roadmap.
 
 | Track | Shipped | Partial | Planned | Total |
 | --- | ---: | ---: | ---: | ---: |
