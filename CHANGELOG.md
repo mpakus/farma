@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.39.0 · 2026-12-13
+
+- Ctrl+Alt+F → F4 saves a named mask with size and modification date limits. F5 recalls it for panels, marking, search and local copies.
+- Alt+F7 searches all six text encodings or a subset selected with Insert. Results include archive members and list each match once.
+- F11 → Recursive comparison → F4 sets the maximum depth. F6 restricts the comparison to names marked on either panel. Enter from the plugin list still compares full trees.
+- All new controls are translated into eight languages.
+
 ## v0.38.0 · 2026-12-13
 
 - F5 now offers Rename and Append on regular-file conflicts, including extraction. M remembers the choice for one copy job. Remembered Rename generates numbered copies.

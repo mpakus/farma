@@ -1,6 +1,6 @@
 # Plugin API and format support
 
-Farma 0.38.0 discovers file-panel and Quick View providers by manifest. External editor actions, highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The [unified protocol](#proposed-unified-wire-contract) and extension roles below are design proposals. Use [the current entry points](PLAN.md#what-a-plugin-can-do-today) for integrations. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
+Farma 0.39.0 discovers file-panel and Quick View providers by manifest. External editor actions, highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The [unified protocol](#proposed-unified-wire-contract) and extension roles below are design proposals. Use [the current entry points](PLAN.md#what-a-plugin-can-do-today) for integrations. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
 
 ## Editor plugins in Farma
 
@@ -175,7 +175,9 @@ The operation spans multiple filesystem calls. If cancelled or interrupted by an
 
 **F11 → Recursive comparison** runs the built-in `org.farma.compare` command. The host passes the two local roots to its comparison worker and keeps Unix paths and file identities in memory. Archive and temporary search panels require switching back to local folders first.
 
-The scan includes hidden entries and ignores display masks and selections. It pairs exact relative names, lists one-sided folders and their children, and reports changes in file type, file bytes or symlink target. Matching directories are traversed. Special files are compared by type and device without reading their contents. Timestamps and permissions alone do not count as differences. Esc cancels the worker. If there are more than 10,000 differences or an input cannot be read, the scan reports an error and discards the partial list.
+**Enter** compares both complete trees. **F4** opens the depth and scope dialog. **F6** selects the union of marked top-level names from both sides. Each name is compared on both sides even when marked on only one. The worker checks marked identities, requires marks in this mode, and skips unselected roots before reading their metadata. Depth zero compares root entries, one descends a single folder level, and blank is unlimited. These options are scoped to the scan. [Scope tests](../tests/pty_filter_scope.py)
+
+The scan includes hidden entries and ignores display masks. It pairs exact relative names, lists one-sided folders and their children, and reports changes in file type, file bytes or symlink target. Matching directories are traversed. Special files are compared by type and device without reading their contents. Timestamps and permissions alone do not count as differences. Esc cancels the worker. If there are more than 10,000 differences or an input cannot be read, the scan reports an error and discards the partial list.
 
 Use **←** and **→** to reveal the chosen side. **Enter** prefers the active side and falls back to the other side for a one-sided result. Farma checks both roots and the selected pair before and after loading the target panel. If the file has been replaced or a missing counterpart has appeared, rerun the comparison. Closing the list preserves the original selections. Revealing a result follows normal panel navigation, which clears marks when changing folders. [Worker](../src/panels/compare/recursive.rs) · [Temporary list](../src/temp_panel.rs) · [Terminal checks](../tests/pty_recursive.py)
 
@@ -292,7 +294,7 @@ We evaluated the Rust `rars` 0.13.2 builder as an embedded writer. The published
 
 Ctrl+Q previews the selected entry in the other panel. Farma debounces cursor changes, cancels superseded work and retains one decoded result. Local terminals with Kitty graphics support display pixel images. Other terminals and SSH sessions use RGB half-blocks. `NO_COLOR` or a dumb terminal uses grayscale characters. [Quick View controls](../README.md#preview-files-and-update-zip-archives)
 
-| Content | Quick View in v0.38.0 | Limits and fallback |
+| Content | Quick View in v0.39.0 | Limits and fallback |
 | --- | --- | --- |
 | Text, source, binary | The [built-in preview](../src/preview.rs) reads up to 32 KiB, including UTF-16 and legacy text. | Binary data can show metadata. Open F3 for text/hex switching, wrap, search and byte navigation. |
 | PNG, JPEG, GIF, WebP | The built-in decoder bounds dimensions and decoded bytes. Still previews retain up to 1280 pixels on the longest edge for fit and centered zoom. | Animated GIF/WebP show their first frame. Unsupported terminals use character cells. |

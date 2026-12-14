@@ -2,7 +2,7 @@
 
 Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-**New in v0.38.0** · [Keep both files or append during copy](#copy-conflicts), remember a choice for one job, and [run a command per marked entry](#apply-a-command-to-each-entry) with **Ctrl+G**.
+**New in v0.39.0** · [Save named filters](#named-filters) for size and date ranges, [search several encodings at once](#find-files-with-altf7) and [compare marked folders to a chosen depth](#recursive-comparison).
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.38.0
+## Download prebuilt binaries · v0.39.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.38.0/farma-0.38.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.38.0/farma-0.38.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.38.0/farma-0.38.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.38.0/farma-0.38.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.38.0/farma-0.38.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.38.0/farma-0.38.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.38.0/farma-0.38.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.38.0/farma-0.38.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.39.0/farma-0.39.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.39.0/farma-0.39.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.39.0/farma-0.39.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.39.0/farma-0.39.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.39.0/farma-0.39.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.39.0/farma-0.39.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.39.0/farma-0.39.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.39.0/farma-0.39.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.38.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.38.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.39.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.39.0) · [Changelog](CHANGELOG.md)
 
 ## Feature guide
 
@@ -82,7 +82,7 @@ Explicit paths take precedence over the last saved directories. A missing or una
 | F7 | Create a directory in the active panel. |
 | Ctrl+F3 / Ctrl+F4 / Ctrl+F5 / Ctrl+F6 | Sort the active panel by name / extension / modification time / size. Repeat to reverse. |
 | Ctrl+H | Toggle hidden entries in the active panel. |
-| Ctrl+Alt+F / Ctrl+Alt+M | Filter the panel / mark files by filename mask. |
+| Ctrl+Alt+F / Ctrl+Alt+M | Filter the panel / mark files by mask or [saved filter](#named-filters). |
 | `+` / `-` / `*` | Mark by mask / unmark by mask / invert the visible selection. Ctrl+Alt+M, Ctrl+Alt+U and Ctrl+Alt+I also work. |
 | Ctrl+Alt+R | Restore the previous group selection in this panel. Press again to switch back. |
 | Alt+F7 | Find files, folders and archive members, or return to a background search. Also available under F9 → Commands → Find files. |
@@ -169,7 +169,13 @@ The command works on UTF-8 names in one local folder. It renames folders and lin
 
 ### Recursive comparison
 
-Open one local folder in each panel and choose **F11 → Recursive comparison**. The built-in plugin scans both trees, including hidden files, regardless of panel filters or marks. It compares exact relative names and file contents. Symlinks are compared by target without following them.
+Open one local folder in each panel. Press **F11** and highlight **Recursive comparison**. Press **Enter** for both full trees or **F4** to set the scope.
+
+- **F6** switches between **Both trees** and **Marked entries**. Mark a file or folder on either side to include that name and its counterpart. Farma uses the union of the marked names and requires at least one mark in this mode.
+- Leave depth blank for unlimited recursion. **0** checks only entries directly in the two panel folders. **1** also checks the contents of their immediate subfolders. Press **Enter** to start.
+- For example, mark `src` on the left and `tests` on the right. Choose **F4 → F6**, enter `1` and press **Enter**. The comparison includes `src/main.rs` and `tests/smoke.rs` on both sides and skips `src/ui/menu.rs`.
+
+Within the chosen scope the plugin includes hidden files and ignores display filters. It compares exact relative names and file contents. Symlinks are compared by target without following them.
 
 The temporary list shows **Left only**, **Right only** and **Changed** entries. Use **↑/↓**, **PageUp/PageDown** or **Home/End** to navigate. Press **←** or **→** to open the containing folder and select the entry on that side. **Enter** uses the active panel when possible and otherwise goes to the side containing the entry.
 
@@ -216,6 +222,18 @@ Press **+** and enter `*.rs,*.toml | test*;build.rs` to mark Rust and TOML files
 
 Filter, Mark by mask, Unmark by mask and Alt+F7 share case-sensitive filename masks. Separate patterns with commas or semicolons. Put exclusions after one `|`, or use `|*.bak` to include everything except backups. Quote literal separators, as in `"draft,final.txt"`. In **Filter**, directories remain visible for navigation. Clear the field with **Ctrl+U**, then press **Enter** to show all files again. Entries that leave the listing also leave its current and saved selections.
 
+### Named filters
+
+1. Press **Ctrl+Alt+F** or choose **F9 → Left / Right → Filter**. Press **F4** to create a filter. A mask already in the field becomes its starting mask.
+2. Enter a name such as `reports`. Use **F6** to move through the mask, minimum and maximum sizes, and first and last modification dates. **Ctrl+U** clears the current field. Leave any limit blank to omit it.
+3. For example, enter `*.csv|draft*`, minimum `1K`, maximum `2M`, and dates `2026-01-01` and `2026-01-31`. Press **Enter** to save and apply. **Esc** discards edits.
+
+Both endpoints are included. Sizes use bytes or binary K, M, G, T and P units. Dates use local calendar days in `YYYY-MM-DD` format. ZIP timestamps use the recorded calendar date. Entries without a known modification date fail a date limit. Folders remain navigable and size or date limits apply to files.
+
+Press **F5** in a mask field to cycle through saved filters, or type `<reports>`. This works in panel filters, **+** and **-**, the **Alt+F7** file mask and **F5 → F7** for local copy. Copying a folder applies the rule to files inside it. To match a literal name such as `<reports>`, quote it as `"<reports>"`.
+
+To edit a filter, recall it with **F5** in a panel mask dialog and press **F4**. A new name saves a separate filter. Press **F8** twice in the editor to delete the saved definition. Filters persist in `filters.json` in the Farma profile. Clear the panel filter with **Ctrl+U → Enter**.
+
 ### Find files with Alt+F7
 
 In the directory you want to search, press **Alt+F7** or choose **F9 → Commands → Find files**. For example, enter `*.toml`, press **Tab**, enter `edition`, then press **Enter**. Matches appear as Farma finds them.
@@ -230,7 +248,10 @@ Use **Tab** or **Shift+Tab** to move between controls, **Space** or the **arrow 
 | Folders by name | Enable **Find folders** and leave the content field empty. |
 | Files inside an archive | Enable **Search archives** while browsing a local folder, or open an archive panel and press **Alt+F7** there. |
 | A word in an older text file | Enter the word, enable **Whole words** and choose the encoding. Text search is case-sensitive and supports UTF-8, UTF-16LE, UTF-16BE, Windows-1251, Windows-1252 and CP866. |
+| Mixed encodings | On **Encoding**, press **←** from UTF-8 for **All encodings**. For a subset, move to each encoding with the arrows and press **Insert** to toggle it. The count shows how many are checked. Moving to **All encodings** clears the subset. |
 | A sequence of bytes | Enable **Hex search** and enter byte pairs such as `50 4B 03 04`. Hex search ignores the text encoding and whole-word setting. |
+
+A mixed search reads each stream once and lists a matching file or archive member once. Encodings that cannot represent the query are skipped. If none can represent it, the form reports an error. Unicode byte-order marks guide mixed searches. Whole-word matching also checks for a UTF-16 byte pattern to avoid treating every second byte as a word separator. Unmarked text can be ambiguous. Choose one encoding to restrict the search.
 
 Archive search examines one archive level and uses the same format readers as archive panels. Results arrive during the search. The status reports unreadable entries and whether the 10,000-result limit was reached.
 
@@ -638,7 +659,7 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature and plugin roadmap](docs/PLAN.md) | 40 of 42 items shipped through v0.38.0. [Remaining work](docs/PLAN.md#remaining-work) covers interactive agents and patch review. |
+| [Feature and plugin roadmap](docs/PLAN.md) | 40 of 42 items shipped through v0.39.0. [Remaining work](docs/PLAN.md#remaining-work) covers interactive agents and patch review. |
 | [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | Shipped panel and preview protocols, editor integrations, archive formats and proposed API extensions |
