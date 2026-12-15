@@ -17,6 +17,15 @@ When behavior changes, update the relevant audit row and any affected plan item.
 
 ## Regression checks
 
+### Thumbnail gallery
+
+- Follow [item 31](docs/PLAN.md#thumbnail-gallery) through [panel dispatch](src/main.rs), [the grid](src/panels/gallery.rs) and [full-screen review](src/panels/gallery/review.rs). Run `python3 tests/pty_gallery.py target/debug/farma` on macOS and Linux. Test each panel independently, F3, Alt+4, Alt+5, their menu entries and remaps, a narrow Japanese terminal and Esc back to the original layout.
+- Mark A and B with C focused. Comparison must show A and B until exit, even after unmarking one. Also check a single mark paired with the cursor. In single-image review, check F5, F6 and F8 against the marks and Shift+F8 against C. Verify cancellation, the resulting files and the next cursor position. Keep archive members in their list and preserve their archive identity.
+- Run `python3 tests/pty_gallery_media.py target/debug/farma` with [the camera and video tools](docs/install.md#optional-camera-previews). Check actual pixels, missing helpers, stale requests, cancellation, Kitty placement and cleanup. Use only local regular files for gallery decoding. Keep the open descriptor, size bounds and deadline through [photo decoding](src/preview/photos.rs) and [video poster extraction](src/preview/video.rs).
+- For the [README gallery](README.md#review-photos-in-a-thumbnail-grid), capture the running TUI with a disposable camera folder, a separate destination and an isolated `FARMA_HOME`. Show the same two marked shots in the grid and comparison. Check that the screenshots expose no personal paths, profile data or unrelated windows.
+
+### Other workflows
+
 - For SFTP downloads, run `python3 tests/pty_sftp.py target/debug/farma` and repeat with `--live` using AsyncSSH on macOS and Linux. The live fixture uses a disposable loopback server. Verify F5 through F11, marks A/B with C focused, stale path and handle metadata, changing destinations during confirmation and streaming, cancellation after a completed file, staging cleanup and a file over 64 MiB. Keep the SFTP snapshot private to the built-in browser. External panel IDs carry no local filesystem authority.
 
 - For history and customization changes, run `tests/pty_customization.py`, `tests/pty_folders.py`, `tests/pty_documents.py`, `tests/pty_commands.py` and `tests/pty_actions.py` on both platforms. Verify Insert and Shift+Delete inside each list, lock retention across restart and eviction, disabled recording and independent shortcut slots. Exercise nested F2 keys, duplicate siblings, remapped panel actions and F2 save in the editor. Check the original flat menu, concurrent settings changes, unrelated TOML comments, cancellation and the arguments received by a disposable command.

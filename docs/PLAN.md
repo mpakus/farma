@@ -1,12 +1,14 @@
 # Farma roadmap
 
-**40 of 42 items shipped** as of [Farma v0.43.0][farma]. All 30 core items have shipped. Two plugins remain planned. The IDs stay fixed across releases. Reviewed on 2026-12-14 against implementation `233d3f0`. The totals count the defined workflows. Far Manager also has capabilities outside this roadmap.
+**41 of 43 workflows shipped through [Farma v0.44.0][farma].** Two plugins remain planned. The IDs stay fixed across releases. Reviewed on 2026-12-15.
 
 | Track | Shipped | Partial | Planned | Total |
 | --- | ---: | ---: | ---: | ---: |
-| [Core features](#core-roadmap) | 30 | 0 | 0 | 30 |
+| [Core features](#core-roadmap) | 31 | 0 | 0 | 31 |
 | [Plugins and host features](#plugin-roadmap) | 10 | 0 | 2 | 12 |
-| **Total** | **40** | **0** | **2** | **42** |
+| **Total** | **41** | **0** | **2** | **43** |
+
+**Shipped in v0.44.0** · [Thumbnail gallery](#thumbnail-gallery) adds photo and video thumbnails to either local panel. Alt+4 fills the terminal with one image. Alt+5 compares two shots at the same zoom. [Screenshots and controls](../README.md#review-photos-in-a-thumbnail-grid)
 
 **Shipped in v0.43.0** · [SFTP uploads](../README.md#sftp-and-farma-safe) extend P09. Tab focuses the opposite local panel. F5 sends marked regular files or the cursor file with per-file conflicts, cancellation and [overwrite recovery](plugins.md#upload-recovery). [Worker](../src/sftp/upload.rs) · [Tests](../tests/pty_sftp_upload.py)
 
@@ -77,6 +79,18 @@ The release column records when the first complete workflow shipped. The descrip
 | 28 | Shipped | v0.24.0 | Advanced viewing and editing | F3 reads mixed CR, LF and CRLF, wraps text, stores numbered bookmarks, supports continuous dumps and regex or hex searches, and hands a local file to the editor at the current position with [automatic or explicit decoding](../tests/pty_encoding.py). F4 adds bookmarks, clipboard cut/copy/paste, go-to-line, regex/replace-all, column blocks, Shift+F4 creation and selectable save line endings. [Terminal tests](../tests/pty_advanced_documents.py) |
 | 29 | Shipped | v0.25.0 | File operations and metadata | Copy missing or newer files from a filtered selection to one or more local directories. [F5 conflicts](../src/copy.rs) support rename, append and job-scoped choices. Create symbolic or hard links and edit Unix mode, modification time and access time. [Copy](../tests/pty_advanced_copy.py) · [Links](../tests/pty_links.py) · [Attributes](../tests/pty_attributes.py) |
 | 30 | Shipped | v0.26.0 | Plugin-provided panels | F6 in Find results opens a temporary panel with the current matches, marks and cursor. Results follow an editor save and reject external replacements. F11 opens independently installed providers that list folders, serve file bytes and may advertise optional writes. The external browser only lists and reads. [Panel](../src/temp_panel.rs) · [Protocol](plugins.md#install-a-panel-provider) · [Terminal tests](../tests/pty_temp_panel.py) |
+| 31 | Shipped | v0.44.0 | [Thumbnail gallery](#thumbnail-gallery) | Browse local photos and video posters, compare two shots, then copy, move or delete the selection. [Panel](../src/panels/gallery.rs) · [Review](../src/panels/gallery/review.rs) · [Terminal tests](../tests/pty_gallery.py) |
+
+### Thumbnail gallery
+
+Choose **F9 → Left or Right → Thumbnails** for either panel independently. Keep the destination visible or display thumbnails on both sides. The grid uses the panel’s cursor, marks, sort order and filter. Folders and other file types stay reachable. [Controls](../README.md#review-photos-in-a-thumbnail-grid)
+
+- **Local photo selection.** Navigate the grid with the arrows. Space toggles a mark. Insert marks or unmarks and advances. F3 enlarges the current image in its panel. Left and Right step through images. Esc returns to the grid on the same file. Preserve the destination and all marks while reviewing photos.
+- **File operations.** F5 copies and F6 moves to the opposite panel. F8 follows the existing deletion setting. With A and B marked and C enlarged, these commands act on A and B. Shift+F8 targets C alone. Show the selection count, retain confirmation and cancellation, and keep the next photo ready after removing the current one.
+- **Rendering.** Alt+=, Alt+- and Alt+0 adjust the grid or zoom the enlarged picture. [Background decoding](../src/preview.rs) respects camera orientation and keeps a bounded cache of visible thumbnails. [Rendering](../src/quick_view/images.rs) supports multiple native images and the cell fallback. The [gallery PTY](../tests/pty_gallery.py) covers scrolling through 10,000 entries, refresh, malformed photos and a narrow Japanese terminal. Throughput with 10,000 distinct photos remains unmeasured.
+- **Full-screen review.** Alt+4 opens a local photo or video poster from a list, the grid or the F3 view. Keep marking and file actions available. Esc returns to the previous layout. Both review commands are also in F9 → Files. [Key bindings](../src/settings.rs) · [Dispatch](../src/main.rs)
+- **Compare two shots.** Alt+5 shows two marked files in panel order, even when a third file has focus. With one mark, pair it with a different current file. Keep both visible as the user changes marks. Tab switches focus. Zoom applies to both. Stack the images in narrow terminals. Esc restores the original cursor and layout. [Comparison and navigation](../src/panels/gallery/review.rs)
+- **Media.** [Scaled JPEG decoding and row sampling for PNG](../src/preview/photos.rs) cover large photos. Use libheif for HEIC, LibRaw for camera RAW and [FFmpeg](../src/preview/video.rs) for the first video frame. Reuse open files, cancel off-screen requests and keep missing tools local to the affected preview. [Limits](plugins.md#gallery-media) · [Real decoder tests](../tests/pty_gallery_media.py)
 
 ## Plugin roadmap
 
@@ -113,9 +127,9 @@ Far exposes separate entry points for plugin metadata, panel listings, file tran
 
 ## Far Manager plugin inventory
 
-Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma v0.43.0 covers the core SameFolder workflow and part of 12 others. AutoWrap remains open. DrawLine and HlfViewer are deferred. These are the first 16 rows below. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
+Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma v0.44.0 covers the core SameFolder workflow and part of 12 others. AutoWrap remains open. DrawLine and HlfViewer are deferred. These are the first 16 rows below. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
 
-**Available** covers the stated workflow through a Farma action. **Partial** means Farma covers part of the Far workflow. **Planned** points to a numbered proposal for the main workflow. **Open** means no numbered item covers it yet. **Deferred** identifies a possible later addition. These comparisons do not add tasks to the 42-item count.
+**Available** covers the stated workflow through a Farma action. **Partial** means Farma covers part of the Far workflow. **Planned** points to a numbered proposal for the main workflow. **Open** means no numbered item covers it yet. **Deferred** identifies a possible later addition. These comparisons do not add tasks to the 43-item count.
 
 | Far plugin | Coverage | Far workflow | Farma support and gaps |
 | --- | --- | --- | --- |
@@ -145,7 +159,7 @@ Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma 
 
 ## Verification
 
-The [maintenance checks](far-parity.md#maintenance-checks) cover fixes already shipped for stale deletion confirmations, ZIP timestamps and FFmpeg last-frame previews. See the [v0.43.0 audit](far-parity.md#verification-scope) for checks repeated in this review. The platform results below come from their respective feature and release runs.
+The [maintenance checks](far-parity.md#maintenance-checks) cover fixes already shipped for stale deletion confirmations, ZIP timestamps and FFmpeg last-frame previews. See the [v0.44.0 audit](far-parity.md#verification-scope) for checks repeated in this review. The platform results below come from their respective feature and release runs.
 
 The comparison and plugin terminal tests copy marked differences in both directions, compare an archive with a folder, cancel a large comparison, and install a separate preview provider into a fresh profile. They exercise F11 reload, invalid manifests, failed launches and the built-in fallback. [Comparison and plugin tests](../tests/pty_compare_plugins.py)
 
@@ -197,7 +211,7 @@ The [Git tests](../tests/pty_git.py) cover search by hash and message, detached 
 [tree]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins
 [newarc]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc
 [newarcex]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc.ex
-[farma]: https://github.com/mpakus/farma/tree/v0.43.0
+[farma]: https://github.com/mpakus/farma/tree/v0.44.0
 [netbox-project]: https://github.com/michaellukashov/Far-NetBox
 [docker]: https://docs.docker.com/reference/cli/docker/context/
 [dockerlogs]: https://docs.docker.com/reference/cli/docker/container/logs/

@@ -49,6 +49,20 @@ Run `farma --doctor` from the shell you use to start Farma. It checks `ffmpeg`, 
 
 The panels, editor, ZIP and TGZ writers, archive panels, image previews and office text previews work with the base source build.
 
+## Optional camera previews
+
+[Thumbnails and full-screen review](../README.md#review-photos-in-a-thumbnail-grid) use the same camera decoders as Quick View. Install only the formats you need.
+
+| Preview | Homebrew | Debian 12 | Executable override |
+| --- | --- | --- | --- |
+| HEIC / HEIF | `brew install libheif` | `sudo apt install heif-thumbnailer` | `FARMA_HEIF_THUMBNAILER` |
+| Camera RAW | `brew install libraw` | `sudo apt install libraw-bin` | `FARMA_DCRAW_EMU` |
+| Video posters | `brew install ffmpeg` | `sudo apt install ffmpeg` | `FARMA_FFMPEG` |
+
+Run `farma --doctor` to see the paths to `heif-thumbnailer` and `dcraw_emu`. Camera tool discovery is informational. The five PDF and video probes above still determine the exit code. Set an override to an absolute executable path, or to an empty string to disable that helper. Camera and codec support depends on the installed builds.
+
+For a rendering check, run `python3 tests/pty_gallery_media.py target/debug/farma` from the checkout. It generates disposable DNG, HEIC, JPEG, PNG and MP4 files. The fixture generator also needs `heif-enc` (Debian package `libheif-examples`). [Decode limits](plugins.md#gallery-media)
+
 ## Optional RAR creation (v0.11.0)
 
 Install the RAR command-line writer for your platform, then run `command -v rar` in the shell that starts Farma. Choose RAR with F6 in the Shift+F1 dialog. To verify a local installation of the writer, run `python3 tests/pty_pack.py target/debug/farma --rar-dir /path/to/rar-directory` from the source checkout with `bsdtar` on PATH. [RARLAB downloads](https://www.rarlab.com/download.htm) · [Archive controls](../README.md#create-an-archive)
@@ -92,7 +106,7 @@ python3 scripts/check_install.py target/dist/PACKAGE.tar.gz
 python3 scripts/check_install.py target/dist/PACKAGE.tar.gz --with-helpers
 ```
 
-The second command requires the media helpers and exercises video and PDF previews. Pass `--rust-analyzer PATH` to include real language-server completion. Pass `--cross-device-dir DIR` to exercise Trash recovery and folder moves with a writable test directory on a separate mounted filesystem. Source and native test coverage, signature state, and benchmark results remain separate parts of release qualification.
+The standard suite includes grid navigation, full-screen review and two-shot comparison for v0.44.0 and later. The second command requires the media helpers and exercises video and PDF previews. Add `--with-gallery-media` with the [camera tools](#optional-camera-previews) installed to check HEIC, DNG, large photos and video posters against the packaged binary. Pass `--rust-analyzer PATH` to include real language-server completion. Pass `--cross-device-dir DIR` to exercise Trash recovery and folder moves with a writable test directory on a separate mounted filesystem. Source and native test coverage, signature state, and benchmark results remain separate parts of release qualification.
 
 
 ## Publish installers for a release

@@ -13,7 +13,7 @@ The table preserves the original development sequence and proposed exit tests. F
 
 ## Current compatibility and release evidence
 
-The milestones above describe the original implementation sequence. The [compatibility audit](far-parity.md) compares the shipped v0.43.0 workflows with Far 3, including partial implementations and platform-specific behavior. The [numbered plan](PLAN.md) records accepted work. Performance results below apply to the builds named in the [measurement report](benchmark-gates.md).
+The milestones above describe the original implementation sequence. The [compatibility audit](far-parity.md) compares the shipped v0.44.0 workflows with Far 3, including partial implementations and platform-specific behavior. The [numbered plan](PLAN.md) records accepted work. Performance results below apply to the builds named in the [measurement report](benchmark-gates.md).
 
 The release archive includes the executable, the [CSV/TSV preview provider](../examples/plugins/delimited/), the [search results panel provider](../examples/plugins/search-results/), sample configuration and dependency notices. Each archive has a SHA-256 sidecar. The clean-install suite uses a read-only prefix and a writable profile. The [clean-install suite](../scripts/check_install.py) checks `--doctor` from v0.36.0. Pass `--with-helpers` for actual PDF and video rendering. The package metadata records the macOS deployment target or the minimum glibc symbol version. A public macOS release requires the distribution signing and notarization steps. [Packaging and clean-install instructions](install.md)
 

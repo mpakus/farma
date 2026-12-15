@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.44.0 · 2026-12-15
+
+- Choose F9 → Left or Right → Thumbnails to browse a local folder as a grid. Keep the destination in the opposite panel and use F5 or F6 to copy or move the files you mark.
+- Press F3 to enlarge a photo inside its panel or Alt+4 to fill the terminal. Use the arrows to browse, Space to mark and Insert to mark and advance. F8 targets the selection. Shift+F8 targets only the current file.
+- Press Alt+5 to compare two marked shots or one marked shot and the current file. Zoom both together, change marks and press Esc to return to the original cursor.
+- Preview large JPEG and PNG files with built-in decoders. Optional libheif, LibRaw and FFmpeg tools add HEIC, camera RAW and video posters. Run `farma --doctor` to check helper paths. The new controls are available in all eight interface languages.
+
 ## v0.43.0 · 2026-12-14
 
 - In F11 → SFTP, open the destination, press Tab to focus local files, mark files with Insert or Space and press F5. Confirm the remote profile and folder.

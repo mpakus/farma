@@ -1,6 +1,6 @@
 # Runtime and filesystem design
 
-Farma v0.43.0 ships one Rust terminal executable. The panel model, file jobs, viewer, editor and archive worker live in that binary. External panel and preview providers run as separate processes. The [plugin guide](plugins.md) documents their current contracts. The [compatibility audit](far-parity.md) links workflows to tests.
+Farma v0.44.0 ships one Rust terminal executable. The panel model, file jobs, viewer, editor and archive worker live in that binary. External panel and preview providers run as separate processes. The [plugin guide](plugins.md) documents their current contracts. The [compatibility audit](far-parity.md) links workflows to tests.
 
 [History entries](../src/history.rs) retain their original JSON representation when unlocked. A locked row wraps the original value in a `locked` field. [Profile writes](../src/profile_data.rs) serialize cooperating writers using a separate lock file. [Interactive customization](../src/customize.rs) checks the loaded TOML against disk under that lock, replaces one section, validates the full configuration and atomically publishes the new file before changing live settings.
 
@@ -24,6 +24,12 @@ The [UI loop](../src/main.rs) owns focus, modal dialogs, both panels and open do
 For ordinary local F5, the [panel](../src/panels.rs) supplies marked paths or the cursor path. The [copy dialog](../src/copy_dialog.rs) holds paths and an editable destination. These paths alone do not freeze file identities. The [worker](../src/copy.rs) stages each regular file beside its destination, syncs it and publishes it individually. Cancelling stops further work. Files already published remain. Compare the separate [delete confirmation checks](../src/file_ops.rs) and [cross-device tree move](../src/file_ops/directory_move.rs).
 
 `App::job` tracks one active file operation. Other work such as search and preview has separate cancellation. [Local directory listing](../src/panels/listing.rs) reads and sorts synchronously. A large or slow directory can still delay input.
+
+## Gallery rendering
+
+[Thumbnails](../src/panels/gallery.rs) reuse the panel listing, cursor and inode-backed marks. [Review](../src/panels/gallery/review.rs) saves the original cursor for a comparison and keeps the pair fixed as marks change. A listing refresh drops the pair and its cached pixels. Single-image review follows the refreshed cursor.
+
+Each panel queues up to two decoders. A cancelled request keeps its slot until the worker exits. A [shared renderer](../src/quick_view/images.rs) tracks one Kitty placement or cell image per rectangle and removes stale graphics when menus or dialogs cover them. See [media limits](plugins.md#gallery-media) and the [terminal tests](../tests/pty_gallery.py).
 
 ## Design goals
 

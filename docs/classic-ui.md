@@ -12,6 +12,14 @@ The reference screen is an 80-column by 25-row console. Farma uses the supplied 
 
 The screenshot’s panel background is `#000080`, its cursor and menu background are `#008080`, and its frames are `#00ffff`. Farma sends these as RGB colors. Glyph shape and pixel size depend on the terminal font and rendering engine.
 
+## Review photos in one panel
+
+Choose **F9 → Left → Thumbnails** in a local folder. Press **F3** on a tile to enlarge it while keeping the destination on the right. Left and Right step through images and video posters. **Esc** returns to the grid. A custom View association takes priority over F3.
+
+![Dawn.heic enlarged in the left panel with two files selected and the destination still visible](screenshots/gallery-panel.png)
+
+The two marks still determine the source files for **F5**, **F6** and **F8**. **Shift+F8** targets only the cursor file. Press **Alt+4** for a [full-screen view](screenshots/gallery-fullscreen.png) or **Alt+5** to [compare the pair](screenshots/gallery-compare.png). Comparison keeps the pair visible while you change marks. Exit with **Esc** before acting on the selection. [Gallery walkthrough](../README.md#review-photos-in-a-thumbnail-grid)
+
 ## Coverage
 
 F9 → Commands exposes the [panel controls](../README.md#panel-controls). Ctrl+Left and Ctrl+Right move the divider. Ctrl+Up and Ctrl+Down change both heights. Add Shift to resize just the active side vertically. Ctrl+Alt+Left resets width and Ctrl+Alt+Up resets heights. Terminals that report the center keypad key as KeypadBegin also accept Far’s Ctrl and Ctrl+Alt keypad resets. Ordinary Ctrl+5 remains a folder shortcut.

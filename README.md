@@ -2,7 +2,7 @@
 
 Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-**New in v0.43.0** · [Upload files over SFTP](#sftp-and-farma-safe). In a remote folder, press **Tab**, mark local files and press **F5**. Choose what to do with each conflict. Esc cancels the transfer.
+**New in v0.44.0** · [Sort photos in a thumbnail gallery](#review-photos-in-a-thumbnail-grid). Keep the destination folder in view, compare two shots with **Alt+5**, then copy the keepers with **F5**.
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.43.0
+## Download prebuilt binaries · v0.44.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.43.0/farma-0.43.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.43.0/farma-0.43.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.43.0/farma-0.43.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.43.0/farma-0.43.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.43.0/farma-0.43.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.43.0/farma-0.43.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.43.0/farma-0.43.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.43.0/farma-0.43.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.44.0/farma-0.44.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.44.0/farma-0.44.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.44.0/farma-0.44.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.44.0/farma-0.44.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.44.0/farma-0.44.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.44.0/farma-0.44.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.44.0/farma-0.44.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.44.0/farma-0.44.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.43.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.43.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.44.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.44.0) · [Changelog](CHANGELOG.md)
 
 ## Feature guide
 
@@ -223,6 +223,38 @@ Open the destination drive in the opposite panel, select the folder and press **
 Press **Esc** to cancel. Before publication, a cancellation or a full destination leaves the original folder intact. If cleanup is interrupted after publication, the complete destination and any remaining source entries are reported. Press **Ctrl+O** to read the full error paths. Farma retains sources when it cannot preserve their metadata or layout, including sparse files, multiply linked files and nested mounts.
 
 ![Farma after moving the Autumn survey folder onto a separate mounted volume](docs/screenshots/cross-drive-move.png)
+
+### Review photos in a thumbnail grid
+
+Open your camera folder on the left and a destination on the right. Choose **F9 → Left → Thumbnails**. Use the arrows to browse and **Space** to mark a shot. **Insert** toggles the mark and advances. The two yellow `[+]` marks below are the files that **F5** will copy to `Selects`.
+
+![Two marked images in the Camera grid, with the Selects folder open in the right panel](docs/screenshots/gallery.png)
+
+Each side has its own layout. Choose **F9 → Right → Thumbnails** to see both folders as grids. **Full** and **Names only** restore a list with the same cursor and marks. Archives use the list layout.
+
+| In the grid or single-image view | Action |
+| --- | --- |
+| F3 or click a picture | Enlarge it inside the panel. Left and Right step through media. Esc returns to the grid. Custom F3 associations take precedence. |
+| Click a caption or its `[ ]` box | Focus the file or toggle its mark. |
+| Alt+= / Alt+- / Alt+0 | Enlarge, shrink or reset the tiles. When an image is open, zoom or fit it. With the grid and Quick View open, these keys control Quick View. |
+| F5 / F6 | Copy or move the marked files to the opposite folder. With no marks, use the current file. |
+| F8 / Shift+F8 | Confirm [deletion](#move-to-trash-or-delete-permanently) of the selection or just the current file. |
+
+**Compare two shots with Alt+5.** Mark one file and move the cursor to another, or mark exactly two files. Two marks take priority over the cursor. Use **Tab** or click a shot to focus it. **Alt+=** zooms both images together. Below 60 columns the images stack vertically.
+
+![Alt+5 compares the marked Dusk JPEG and Dawn HEIC at the same zoom](docs/screenshots/gallery-compare.png)
+
+Press **Space** to unmark the shot you want to leave behind. The pair stays on screen. Press **Esc** to return to the original cursor, then **F5** to copy the remaining marked file. Check the selection count before confirming.
+
+**Review one shot with Alt+4.** The picture fills the terminal. Use the arrows to browse, **Space** to mark and **Esc** to return to the previous layout. To keep the destination visible, use [F3 inside the panel](docs/classic-ui.md#review-photos-in-one-panel).
+
+![Full-screen preview of Fjord.png with two other files marked](docs/screenshots/gallery-fullscreen.png)
+
+In this example, **Shift+F8** targets only `04 Fjord.png`. **F8** targets the two marked files. Both commands ask for confirmation.
+
+Alt+4 and Alt+5 also work from a local list. If your terminal intercepts them, choose **F9 → Files → Full-screen preview** or **Compare two shots**. The settings keys are `gallery_fullscreen` and `gallery_compare` in `[panels]`.
+
+**Supported media.** JPEG, PNG, WebP and GIF work out of the box. JPEG and non-interlaced PNG previews support up to 80 megapixels with [format-specific limits](docs/plugins.md#gallery-media). HEIC, camera RAW and video use [optional helpers](docs/install.md#optional-camera-previews). A **▶** marks the first frame of an MP4, M4V, MOV, WebM or MKV. Use [Quick View](#preview-files-and-update-zip-archives) to seek through a video.
 
 ### Sort, filter and mark files in a panel
 
@@ -717,7 +749,7 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature and plugin roadmap](docs/PLAN.md) | 40 of 42 items shipped through v0.43.0. [Remaining work](docs/PLAN.md#remaining-work) covers interactive agents and patch review. |
+| [Feature and plugin roadmap](docs/PLAN.md) | v0.44.0 includes 41 of 43 items, including the [gallery](docs/PLAN.md#thumbnail-gallery). [Remaining work](docs/PLAN.md#remaining-work) covers interactive agents and patch review. |
 | [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | Shipped panel and preview protocols, editor integrations, archive formats and proposed API extensions |
