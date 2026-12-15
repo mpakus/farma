@@ -1,6 +1,6 @@
 [package]
 name = "farma"
-version = "0.43.0"
+version = "0.44.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -19,9 +19,11 @@ encoding_rs = "0.8"
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 image = { version = "0.25.8", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+jpeg-decoder = { version = "0.3.2", default-features = false }
 libc = "0.2"
 libloading = "0.8.9"
 memchr = "2"
+png = "0.18"
 quick-xml = { version = "0.41", default-features = false }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 ropey = "1.6"

@@ -21,8 +21,10 @@ use crate::classic::{EXEC, FILE, FOLDER, FRAME, HEADER, MARK, PANEL, SELECT, loc
 use crate::i18n::{self, tr};
 
 pub(crate) mod compare;
+mod gallery;
 mod listing;
 use crate::masks::{Masks, matches_mask};
+use crate::quick_view::images::Graphics;
 use listing::Listing;
 pub(crate) use listing::SortBy;
 
@@ -55,6 +57,13 @@ pub(crate) enum TargetScope {
     Selection,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum View {
+    Full,
+    Names,
+    Thumbnails,
+}
+
 pub(crate) struct Panel {
     path: PathBuf,
     mount: Option<Mount>,
@@ -65,7 +74,8 @@ pub(crate) struct Panel {
     cursor: usize,
     top: usize,
     page_size: usize,
-    names_only: bool,
+    view: View,
+    gallery: gallery::Gallery,
     visible_details: HashMap<usize, Details>,
 }
 
@@ -98,7 +108,8 @@ impl Panel {
             cursor: 0,
             top: 0,
             page_size: 1,
-            names_only: false,
+            view: View::Full,
+            gallery: gallery::Gallery::default(),
             visible_details: HashMap::new(),
         }
     }
@@ -120,7 +131,7 @@ impl Panel {
         location: crate::folders::Location,
     ) -> impl FnOnce(&std::sync::atomic::AtomicBool) -> io::Result<Self> + use<> {
         let listing = self.listing.clone();
-        let names_only = self.names_only;
+        let view = self.view;
         move |cancel| {
             let (path, member) = location.parts();
             if !path.is_absolute() {
@@ -133,7 +144,7 @@ impl Panel {
                 path
             };
             let mut panel = Self::at(base.to_owned(), listing.clone(), listing.read(base, None)?);
-            panel.names_only = names_only;
+            panel.view = view;
             if let Some(member) = member {
                 let archive = Archive::open(path.to_owned(), cancel)?;
                 if !archive.contains_directory(member) {
@@ -194,7 +205,8 @@ impl Panel {
         };
         let entries = listing.archive_entries(&archive, Path::new(""));
         let mut mounted = Self::at(PathBuf::new(), listing, entries);
-        mounted.names_only = self.names_only;
+        self.gallery.reset();
+        mounted.view = self.view;
         let previous = std::mem::replace(self, mounted);
         self.mount = Some(Mount {
             archive,
@@ -269,9 +281,9 @@ impl Panel {
         if self.path.as_os_str().is_empty()
             && let Some(mount) = self.mount.take()
         {
-            let names_only = self.names_only;
+            let view = self.view;
             *self = *mount.previous;
-            self.names_only = names_only;
+            self.view = view;
             return self.refresh();
         }
         let Some(parent) = self.path.parent() else {
@@ -294,6 +306,7 @@ impl Panel {
             .listing
             .read(&path, self.mount.as_ref().map(|mount| &*mount.archive))?;
         self.path = path;
+        self.gallery.reset();
         self.visible_details.clear();
         self.entries = Arc::new(entries);
         self.cursor = 0;
@@ -335,6 +348,7 @@ impl Panel {
         };
         Arc::make_mut(&mut self.entries)[index].inode = after;
         self.visible_details.remove(&index);
+        self.gallery.invalidate();
         for marks in std::iter::once(&mut self.marks).chain(self.previous_marks.iter_mut()) {
             if marks.get(name) == Some(&before) {
                 Arc::make_mut(marks).insert(name.to_owned(), after);
@@ -362,6 +376,8 @@ impl Panel {
         }
         self.visible_details.clear();
         self.entries = Arc::new(entries);
+        self.gallery.invalidate();
+        self.review_after_refresh();
     }
 
     pub(crate) fn local_snapshot(&self) -> Self {
@@ -370,7 +386,7 @@ impl Panel {
         panel.entries = Arc::clone(&self.entries);
         panel.marks = Arc::clone(&self.marks);
         panel.previous_marks.clone_from(&self.previous_marks);
-        panel.names_only = self.names_only;
+        panel.view = self.view;
         panel
     }
 
@@ -677,11 +693,15 @@ impl Panel {
             .collect()
     }
 
-    pub(crate) fn set_full(&mut self, full: bool) {
-        self.names_only = !full;
+    pub(crate) fn set_view(&mut self, view: View) {
+        self.view = view;
+        self.gallery.reset();
     }
 
-    pub(crate) fn select_at(&mut self, area: Rect, y: u16) -> bool {
+    pub(crate) fn select_at(&mut self, area: Rect, x: u16, y: u16) -> bool {
+        if self.thumbnails() {
+            return self.gallery_click(area, x, y);
+        }
         let rows = listing_rows(area);
         if area.width < 3 || !rows.contains(&y) {
             return false;
@@ -732,7 +752,13 @@ impl Panel {
         title
     }
 
-    pub(crate) fn draw(&mut self, frame: &mut Frame<'_>, area: Rect, active: bool) {
+    pub(crate) fn draw(
+        &mut self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        active: bool,
+        graphics: &mut Graphics,
+    ) {
         let block = Block::bordered()
             .border_type(BorderType::Double)
             .style(PANEL)
@@ -742,7 +768,11 @@ impl Panel {
         if inner.is_empty() {
             return;
         }
-        let columns = columns(inner.width, self.names_only);
+        if self.thumbnails() {
+            self.draw_gallery(frame, area, active, graphics);
+            return;
+        }
+        let columns = columns(inner.width, self.view == View::Names);
         let rows = listing_rows(area);
         self.page_size = usize::from(rows.end.saturating_sub(rows.start)).max(1);
         self.top = self
@@ -860,6 +890,10 @@ impl Panel {
             );
             x += width;
         }
+        self.draw_title(frame, area, inner, active);
+    }
+
+    fn draw_title(&self, frame: &mut Frame<'_>, area: Rect, inner: Rect, active: bool) {
         let title = self.title();
         let title = tail(&title, usize::from(inner.width.saturating_sub(2)));
         frame.render_widget(
@@ -1059,7 +1093,8 @@ mod tests {
         let mut panel = Panel::new(directory.path().into()).unwrap();
         let mut term = Terminal::new(TestBackend::new(40, 22)).unwrap();
         let area = Rect::new(0, 0, 40, 22);
-        term.draw(|f| panel.draw(f, area, true)).unwrap();
+        term.draw(|f| panel.draw(f, area, true, &mut Graphics::new()))
+            .unwrap();
         let buf = term.backend().buffer();
         assert_eq!(buf[(0, 0)].symbol(), "╔");
         for x in [17, 24, 33] {
@@ -1070,18 +1105,20 @@ mod tests {
         assert_eq!(buf[(1, 20)].symbol(), ".");
         assert_eq!(buf[(23, 3)].symbol(), "5");
         assert_eq!(panel.visible_details.len(), 17);
-        assert!(!panel.select_at(area, 1));
-        assert!(panel.select_at(area, 3));
+        assert!(!panel.select_at(area, 1, 1));
+        assert!(panel.select_at(area, 1, 3));
         assert_eq!(
             panel.sources(),
             [directory.path().canonicalize().unwrap().join("file-00")]
         );
         panel.end();
-        term.draw(|f| panel.draw(f, area, true)).unwrap();
+        term.draw(|f| panel.draw(f, area, true, &mut Graphics::new()))
+            .unwrap();
         assert_eq!(panel.visible_details.len(), 17);
         assert!(!panel.visible_details.contains_key(&0));
-        panel.set_full(false);
-        term.draw(|f| panel.draw(f, area, false)).unwrap();
+        panel.set_view(View::Names);
+        term.draw(|f| panel.draw(f, area, false, &mut Graphics::new()))
+            .unwrap();
         assert_eq!(term.backend().buffer()[(17, 1)].symbol(), " ");
         panel.refresh().unwrap();
         assert!(panel.visible_details.is_empty());

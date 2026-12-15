@@ -251,6 +251,25 @@ pub(crate) fn doctor() -> io::Result<bool> {
             }
         }
     }
+    // The camera utilities have no common version flag. Report executable
+    // discovery separately and retain the original PDF/video exit status.
+    println!("{}", i18n::tr("Optional camera previews"));
+    for (name, tool) in [
+        ("HEIF_THUMBNAILER", "heif-thumbnailer"),
+        ("DCRAW_EMU", "dcraw_emu"),
+    ] {
+        let location = resolve(name, tool).and_then(|path| {
+            if path.is_file() && rustix::fs::access(&path, rustix::fs::Access::EXEC_OK).is_ok() {
+                Ok(crate::panels::display_path(&path))
+            } else {
+                Err(missing(tool))
+            }
+        });
+        println!(
+            "{tool} · FARMA_{name} · {}",
+            location.unwrap_or_else(|error| error.to_string())
+        );
+    }
     Ok(healthy)
 }
 

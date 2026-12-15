@@ -1,10 +1,13 @@
 use crate::{encoding::Encoding, i18n};
 pub(crate) mod git;
 mod office;
+mod photos;
 mod tools;
 mod video;
 
+pub(crate) use photos::gallery_media;
 pub(crate) use tools::doctor;
+pub(crate) use video::video_file;
 pub(crate) use video::{VideoFrame, VideoSeek, open_player};
 
 use std::fs::{self, File, OpenOptions};
@@ -16,6 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
+use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageEncoder as _, ImageFormat, ImageReader, Limits};
 
 const MIB: u64 = 1024 * 1024;
@@ -99,17 +103,15 @@ pub(crate) fn render(
     let mut file = BufReader::new(file);
     budget.check()?;
     let prefix = file.fill_buf()?;
-    let extension = display_path
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
+    let extension = photos::extension(display_path);
     if let Ok(
         format @ (ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Gif),
     ) = image::guess_format(prefix)
     {
-        let input = LimitedFile::new(file, length, 48 * MIB, &budget)?;
-        return still_image(BufReader::new(input), format, &budget);
+        return photos::decode(file, length, format, STILL_IMAGE_SIZE, &budget);
+    }
+    if let Some(camera) = photos::Camera::detect(prefix, &extension) {
+        return camera.preview(file.into_inner(), length, STILL_IMAGE_SIZE, &budget);
     }
     if prefix.starts_with(b"%PDF-") || extension == "pdf" {
         if !prefix[..prefix.len().min(1024)]
@@ -169,10 +171,54 @@ fn preview_text(mut bytes: &[u8], truncated: bool) -> Option<std::borrow::Cow<'_
     Some(text)
 }
 
+/// Only decode a listed local file. Camera and video helpers also require
+/// matching signatures and read the verified open file, never its pathname.
+pub(crate) fn gallery_image(
+    path: &Path,
+    inode: u64,
+    enlarged: bool,
+    cancel: &AtomicBool,
+) -> io::Result<Option<Thumbnail>> {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let budget = Budget {
+        cancel,
+        deadline: Instant::now() + PREVIEW_TIME,
+    };
+    budget.check()?;
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
+        .open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.ino() != inode {
+        return Ok(None);
+    }
+    let mut reader = BufReader::new(file);
+    let limit = if enlarged {
+        STILL_IMAGE_SIZE
+    } else {
+        THUMBNAIL_SIZE
+    };
+    let prefix = reader.fill_buf()?;
+    let extension = photos::extension(path);
+    if let Some(camera) = photos::Camera::detect(prefix, &extension) {
+        return Ok(camera
+            .preview(reader.into_inner(), metadata.len(), limit, &budget)?
+            .thumbnail);
+    }
+    if let Some(kind) = video::Container::detect(prefix, &extension) {
+        return video::gallery_poster(reader.into_inner(), kind, enlarged, &budget).map(Some);
+    }
+    let format = image::guess_format(prefix).map_err(io::Error::other)?;
+    Ok(photos::decode(reader, metadata.len(), format, limit, &budget)?.thumbnail)
+}
+
 fn still_image(
     file: impl BufRead + Seek,
     format: ImageFormat,
     budget: &Budget<'_>,
+    limit: u32,
 ) -> io::Result<Preview> {
     let kind = match format {
         ImageFormat::Png => "PNG",
@@ -185,7 +231,7 @@ fn still_image(
     preview.still_image = true;
     let mut reader = ImageReader::with_format(file, format);
     reader.limits(image_limits(12_000, 160 * MIB));
-    let decoder = reader.into_decoder().map_err(io::Error::other)?;
+    let mut decoder = reader.into_decoder().map_err(io::Error::other)?;
     let (width, height) = decoder.dimensions();
     preview.lines.push(dimensions(width, height));
     if u64::from(width) * u64::from(height) > 16_000_000 || decoder.total_bytes() > 128 * MIB {
@@ -194,11 +240,13 @@ fn still_image(
             .push(i18n::tr("Image exceeds the preview decode limit").into());
         return Ok(preview);
     }
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let image = DynamicImage::from_decoder(decoder).map_err(io::Error::other)?;
     budget.check()?;
     let pixels = thumbnail(
         image,
-        STILL_IMAGE_SIZE,
+        limit,
+        orientation,
         crate::quick_view::images::native_enabled(),
     )?;
     budget.check()?;
@@ -210,7 +258,11 @@ fn helper_image(output: Vec<u8>, max_edge: u32, native: bool) -> io::Result<Thum
     let mut reader = ImageReader::with_format(Cursor::new(output), ImageFormat::Png);
     reader.limits(image_limits(
         max_edge,
-        if native { 16 * MIB } else { 2 * MIB },
+        if max_edge > THUMBNAIL_SIZE {
+            16 * MIB
+        } else {
+            2 * MIB
+        },
     ));
     let image = reader.decode().map_err(io::Error::other)?;
     if image.width() > max_edge || image.height() > max_edge {
@@ -218,7 +270,7 @@ fn helper_image(output: Vec<u8>, max_edge: u32, native: bool) -> io::Result<Thum
             "helper thumbnail exceeds the pixel limit",
         )));
     }
-    thumbnail(image, max_edge, native)
+    thumbnail(image, max_edge, Orientation::NoTransforms, native)
 }
 
 fn image_limits(dimension: u32, allocation: u64) -> Limits {
@@ -229,12 +281,19 @@ fn image_limits(dimension: u32, allocation: u64) -> Limits {
     limits
 }
 
-fn thumbnail(image: DynamicImage, limit: u32, native: bool) -> io::Result<Thumbnail> {
-    let scaled = if image.width() > limit || image.height() > limit {
+fn thumbnail(
+    image: DynamicImage,
+    limit: u32,
+    orientation: Orientation,
+    native: bool,
+) -> io::Result<Thumbnail> {
+    let mut scaled = if image.width() > limit || image.height() > limit {
         image.thumbnail(limit, limit)
     } else {
         image
     };
+    // Rotate after shrinking so a phone photo doesn't need a second full-size buffer.
+    scaled.apply_orientation(orientation);
     let scaled = scaled.to_rgba8();
     let width = scaled.width();
     let height = scaled.height();
@@ -402,6 +461,47 @@ mod tests {
         }
         assert_eq!(preview_text(b"ok\xe2\x82", true).unwrap(), "ok");
         assert!(preview_text(b"binary\0data", false).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn gallery_respects_camera_orientation_and_checks_file_identity() -> io::Result<()> {
+        use std::os::unix::fs::{MetadataExt as _, symlink};
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("portrait.jpg");
+        let mut jpeg = Cursor::new(Vec::new());
+        DynamicImage::new_rgb8(320, 160)
+            .write_to(&mut jpeg, ImageFormat::Jpeg)
+            .map_err(io::Error::other)?;
+        let mut data = jpeg.into_inner();
+        // Little-endian TIFF, one SHORT orientation tag (6 = clockwise 90 degrees).
+        let exif = b"\xff\xe1\0\x22Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+        data.splice(2..2, exif.iter().copied());
+        fs::write(&path, &data)?;
+        let ino = fs::metadata(&path)?.ino();
+        let signal = AtomicBool::new(false);
+        for (large, expected) in [(false, (80, 160)), (true, (160, 320))] {
+            let image = gallery_image(&path, ino, large, &signal)?.unwrap();
+            assert_eq!((image.width, image.height), expected);
+        }
+        assert_eq!(fs::read(&path)?, data);
+        // A large trailing payload forces the scaled JPEG path without changing
+        // the pixels or the orientation tag. The original path remains intact.
+        let padded = dir.path().join("padded.jpg");
+        fs::write(&padded, &data)?;
+        OpenOptions::new()
+            .write(true)
+            .open(&padded)?
+            .set_len(49 * MIB)?;
+        let scaled = gallery_image(&padded, fs::metadata(&padded)?.ino(), false, &signal)?.unwrap();
+        assert_eq!((scaled.width, scaled.height), (80, 160));
+        let other = dir.path().join("other.jpg");
+        fs::rename(&path, &other)?;
+        fs::write(&path, &data)?;
+        assert!(gallery_image(&path, ino, false, &signal)?.is_none());
+        let link = dir.path().join("alias.jpg");
+        symlink(&other, &link)?;
+        assert!(gallery_image(&link, ino, false, &signal).is_err());
         Ok(())
     }
 

@@ -121,6 +121,8 @@ const PANELS: &[Action] = &[
     ),
     ("sort_extension", "Sort by extension", &["Ctrl+F4"]),
     ("view", "View", &["F3"]),
+    ("gallery_fullscreen", "Full-screen preview", &["Alt+4"]),
+    ("gallery_compare", "Compare two shots", &["Alt+5"]),
     ("edit", "Edit", &["F4"]),
     ("new_file", "Open or create file", &["Shift+F4"]),
     ("copy", "Copy", &["F5"]),

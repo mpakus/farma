@@ -1,4 +1,5 @@
 use crate::i18n;
+use std::collections::HashMap;
 use std::env;
 use std::io::{self, Write};
 use std::sync::Arc;
@@ -13,22 +14,22 @@ use ratatui::widgets::Paragraph;
 use crate::preview::Thumbnail;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(super) struct Zoom(u8);
+pub(crate) struct Zoom(u8);
 
 impl Zoom {
-    pub(super) fn increase(&mut self) {
+    pub(crate) fn increase(&mut self) {
         self.0 = (self.0 + 1).min(3);
     }
 
-    pub(super) fn decrease(&mut self) {
+    pub(crate) fn decrease(&mut self) {
         self.0 = self.0.saturating_sub(1);
     }
 
-    pub(super) fn fit(&mut self) {
+    pub(crate) fn fit(&mut self) {
         self.0 = 0;
     }
 
-    pub(super) fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         [i18n::tr("Fit"), "2×", "4×", "8×"][usize::from(self.0)]
     }
 }
@@ -162,7 +163,64 @@ impl Cells {
 
 type NativeImage = (Arc<str>, Placement);
 
-pub(super) struct Graphics {
+/// Quick View and both thumbnail grids share one terminal image namespace.
+pub(crate) struct Graphics {
+    slots: HashMap<Rect, Slot>,
+    next_id: u32,
+    color: bool,
+    native: bool,
+}
+
+impl Graphics {
+    pub(crate) fn new() -> Self {
+        Self {
+            slots: HashMap::new(),
+            next_id: 0xF000_0000 | std::process::id(),
+            color: env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
+                && env::var_os("TERM").is_none_or(|term| term != "dumb"),
+            native: false,
+        }
+    }
+
+    pub(crate) fn begin_frame(&mut self, unobstructed: bool) {
+        self.native = unobstructed;
+        for slot in self.slots.values_mut() {
+            slot.begin_frame();
+        }
+    }
+
+    pub(crate) fn draw(
+        &mut self,
+        frame: &mut Frame<'_>,
+        image: &Thumbnail,
+        area: Rect,
+        zoom: Zoom,
+    ) {
+        let slot = self.slots.entry(area).or_insert_with(|| {
+            let id = self.next_id;
+            self.next_id = self.next_id.wrapping_add(1);
+            Slot::new(id)
+        });
+        slot.draw(frame, image, area, zoom, self.color, self.native);
+    }
+
+    pub(crate) fn finish_frame(&mut self) -> io::Result<()> {
+        let mut out = io::stdout().lock();
+        for slot in self.slots.values_mut() {
+            slot.finish_frame(&mut out)?;
+        }
+        self.slots
+            .retain(|_, slot| slot.used_cells || slot.shown.is_some());
+        Ok(())
+    }
+
+    pub(crate) fn clear(&mut self) -> io::Result<()> {
+        self.begin_frame(false);
+        self.finish_frame()
+    }
+}
+
+struct Slot {
     cells: Option<Cells>,
     used_cells: bool,
     wanted: Option<NativeImage>,
@@ -170,23 +228,23 @@ pub(super) struct Graphics {
     id: u32,
 }
 
-impl Graphics {
-    pub(super) fn new() -> Self {
+impl Slot {
+    fn new(id: u32) -> Self {
         Self {
             cells: None,
             used_cells: false,
             wanted: None,
             shown: None,
-            id: 0xF000_0000 | std::process::id(),
+            id,
         }
     }
 
-    pub(super) fn begin_frame(&mut self) {
+    fn begin_frame(&mut self) {
         self.wanted = None;
         self.used_cells = false;
     }
 
-    pub(super) fn draw(
+    fn draw(
         &mut self,
         frame: &mut Frame<'_>,
         image: &Thumbnail,
@@ -228,7 +286,7 @@ impl Graphics {
         );
     }
 
-    pub(super) fn finish_frame(&mut self, out: &mut impl Write) -> io::Result<()> {
+    fn finish_frame(&mut self, out: &mut impl Write) -> io::Result<()> {
         if !self.used_cells {
             self.cells = None;
         }
@@ -288,12 +346,6 @@ impl Graphics {
         }
         Ok(())
     }
-
-    pub(super) fn clear(&mut self, out: &mut impl Write) -> io::Result<()> {
-        self.begin_frame();
-        self.cells = None;
-        self.remove_native(out)
-    }
 }
 
 #[cfg(test)]
@@ -336,7 +388,7 @@ mod tests {
             width: 12,
             height: 6,
         };
-        let mut graphics = Graphics::new();
+        let mut graphics = Slot::new(123);
         let mut out = Vec::new();
         graphics.wanted = Some((Arc::clone(&image), placement));
         graphics.finish_frame(&mut out)?;

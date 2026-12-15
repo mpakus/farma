@@ -339,6 +339,7 @@ struct App {
     editor: Option<Box<Editor>>,
     opening: Option<Opening>,
     quick_view: QuickView,
+    graphics: quick_view::images::Graphics,
     tree: Option<tree::Tree>,
     launchers: Vec<desktop::Launcher>,
     zip_index: Option<Receiver<io::Result<Archive>>>,
@@ -378,6 +379,9 @@ impl App {
     fn tick_background(&mut self) {
         self.observe_editor_path();
         self.quick_view.tick();
+        for panel in &mut self.panels {
+            panel.poll_gallery();
+        }
         self.poll_updates();
     }
 
@@ -386,6 +390,19 @@ impl App {
             editor.draw(frame, &self.footers.editor);
         } else if let Some(viewer) = &mut self.viewer {
             viewer.draw(frame, &self.footers.viewer);
+        } else if self.panels[self.active].reviewing() {
+            let status = if self.job.is_some() {
+                self.panel_status()
+            } else {
+                self.status.clone()
+            };
+            self.panels[self.active].draw_review(
+                frame,
+                &mut self.graphics,
+                &self.profile.settings.keymap,
+                &status,
+            );
+            self.draw_dialog(frame);
         } else {
             self.draw_panels(frame);
         }
@@ -429,6 +446,7 @@ impl App {
 
     fn panels_unobstructed(&self) -> bool {
         self.provider_browser.is_none()
+            && self.customization.is_none()
             && self.batch.is_none()
             && self.differences.is_none()
             && self.menu.is_none()
@@ -439,53 +457,8 @@ impl App {
             && !self.find_visible()
     }
 
-    fn draw_panels(&mut self, frame: &mut Frame) {
-        let [top, body, status, prompt, keys] =
-            panel_layout(frame.area(), self.status_height(), self.controls.hide_keys);
-        classic::top(frame, top, self.menu.as_ref().map(|m| m.group));
-        if self.controls.hidden == Some(self.active) {
-            self.controls.hidden = None;
-        }
-        let areas = self.controls.place(body);
-        let uploading = self
-            .provider_browser
-            .as_ref()
-            .is_some_and(|b| b.local_focus);
-        if self.console.visible
-            || self.controls.hidden.is_some()
-            || areas.iter().any(|a| a.height < body.height)
-        {
-            self.console.draw_output(frame, body);
-        }
-        if !self.console.visible {
-            let media_visible = self.panels_unobstructed();
-            for (index, (panel, area)) in self.panels.iter_mut().zip(areas).enumerate() {
-                if self.controls.hidden == Some(index) || area.is_empty() {
-                    continue;
-                }
-                if area.height < body.height || self.controls.hidden.is_some() {
-                    frame.render_widget(ratatui::widgets::Clear, area);
-                }
-                if let Some(temporary) = &mut self.temp_panels[index] {
-                    temporary.draw(frame, area, index == self.active);
-                } else if uploading && index != self.active {
-                    panel.draw(frame, area, true);
-                } else if index != self.active
-                    && let Some(tree) = &mut self.tree
-                {
-                    tree.draw(frame, area);
-                } else if self.quick_view.enabled() && index != self.active {
-                    self.quick_view.draw(frame, area, media_visible);
-                } else {
-                    panel.draw(
-                        frame,
-                        area,
-                        index == self.active && !self.tree.as_ref().is_some_and(|t| t.focused),
-                    );
-                }
-            }
-        }
-        let status_text = self.job.as_ref().map_or_else(
+    fn panel_status(&self) -> String {
+        self.job.as_ref().map_or_else(
             || {
                 if self.status.is_empty()
                     && let Some(find) = self.find.as_ref().filter(|f| !f.visible)
@@ -514,7 +487,56 @@ impl App {
                     )
                 }
             },
-        );
+        )
+    }
+
+    fn draw_panels(&mut self, frame: &mut Frame) {
+        let [top, body, status, prompt, keys] =
+            panel_layout(frame.area(), self.status_height(), self.controls.hide_keys);
+        classic::top(frame, top, self.menu.as_ref().map(|m| m.group));
+        if self.controls.hidden == Some(self.active) {
+            self.controls.hidden = None;
+        }
+        let areas = self.controls.place(body);
+        let uploading = self
+            .provider_browser
+            .as_ref()
+            .is_some_and(|b| b.local_focus);
+        if self.console.visible
+            || self.controls.hidden.is_some()
+            || areas.iter().any(|a| a.height < body.height)
+        {
+            self.console.draw_output(frame, body);
+        }
+        if !self.console.visible {
+            for (index, (panel, area)) in self.panels.iter_mut().zip(areas).enumerate() {
+                if self.controls.hidden == Some(index) || area.is_empty() {
+                    continue;
+                }
+                if area.height < body.height || self.controls.hidden.is_some() {
+                    frame.render_widget(ratatui::widgets::Clear, area);
+                }
+                if let Some(temporary) = &mut self.temp_panels[index] {
+                    temporary.draw(frame, area, index == self.active);
+                } else if uploading && index != self.active {
+                    panel.draw(frame, area, true, &mut self.graphics);
+                } else if index != self.active
+                    && let Some(tree) = &mut self.tree
+                {
+                    tree.draw(frame, area);
+                } else if self.quick_view.enabled() && index != self.active {
+                    self.quick_view.draw(frame, area, &mut self.graphics);
+                } else {
+                    panel.draw(
+                        frame,
+                        area,
+                        index == self.active && !self.tree.as_ref().is_some_and(|t| t.focused),
+                        &mut self.graphics,
+                    );
+                }
+            }
+        }
+        let status_text = self.panel_status();
         frame.render_widget(Paragraph::new(status_text).style(classic::COMMAND), status);
         self.draw_panel_prompt(frame, prompt);
         if self.temp_panels[self.active].is_some() {
@@ -595,6 +617,9 @@ impl App {
     }
 
     fn paste(&mut self, text: &str) {
+        if self.panels[self.active].reviewing() && self.dialog.is_none() {
+            return;
+        }
         if let Some(form) = &mut self.customization {
             form.paste(text);
             return;
@@ -665,6 +690,12 @@ impl App {
             self.record_key(key);
             return true;
         }
+        if self.panels[self.active].reviewing() && self.dialog.is_none() {
+            if let Some(key) = self.profile.settings.keymap.resolve(Context::Panels, key) {
+                self.review_key(key);
+            }
+            return true;
+        }
         if let Some(keep_running) = self.overlay_key(key) {
             return keep_running;
         }
@@ -731,6 +762,43 @@ impl App {
             return self.dispatch(key);
         }
         self.mapped_key(context, key)
+    }
+
+    fn review_key(&mut self, key: KeyEvent) {
+        use KeyCode::{Esc, F};
+        use KeyModifiers as M;
+        if key.modifiers == M::ALT && matches!(key.code, KeyCode::Char('4' | '5')) {
+            if self.job.is_none() {
+                self.status.clear();
+                let compare = key.code == KeyCode::Char('5');
+                let panel = &mut self.panels[self.active];
+                if compare == panel.comparing_shots() {
+                    panel.close_review();
+                } else {
+                    let result = panel.open_review(compare);
+                    self.navigation_result(result);
+                }
+            }
+        } else if control_c(key) || matches!(key.code, Esc | F(3 | 10)) {
+            if self.job.is_some() {
+                self.cancel_job();
+            } else {
+                self.panels[self.active].close_review();
+                self.status.clear();
+            }
+        } else if self.job.is_none() {
+            self.status.clear();
+            if !self.panels[self.active].comparing_shots()
+                && matches!(
+                    (key.code, key.modifiers),
+                    (F(5 | 6 | 8), M::NONE) | (F(5 | 8), M::SHIFT)
+                )
+            {
+                self.dispatch_panel(key);
+            } else {
+                self.panels[self.active].review_key(key);
+            }
+        }
     }
 
     fn mapped_key(&mut self, context: Context, key: KeyEvent) -> bool {
@@ -1076,6 +1144,10 @@ impl App {
         if self.updates.cancel_install() {
             return;
         }
+        if self.job.is_none() && self.panels[self.active].close_photo() {
+            self.status.clear();
+            return;
+        }
         self.cancel_job();
         if self.job.is_none() {
             self.quick_view.cancel_count();
@@ -1176,6 +1248,12 @@ impl App {
             (KeyCode::F(11), _) => {
                 self.plugins = Some(plugin_menu::PluginMenu::default());
                 return true;
+            }
+            (KeyCode::Char(ch @ ('4' | '5')), KeyModifiers::ALT) => {
+                if self.job.is_some() {
+                    return true;
+                }
+                panel.open_review(ch == '5')
             }
             (KeyCode::F(3), KeyModifiers::CONTROL) => panel.sort_by(SortBy::Name),
             (KeyCode::F(4), KeyModifiers::CONTROL) => panel.sort_by(SortBy::Extension),
@@ -1366,14 +1444,26 @@ impl App {
             Some(Command::Help) => {
                 self.help = Some(Help::new(Context::Panels, &self.profile.settings.keymap));
             }
-            Some(Command::Panel(full)) => {
+            Some(Command::Panel(view)) => {
+                if view == panels::View::Thumbnails {
+                    if self.temp_panels[side].is_some() {
+                        self.status =
+                            i18n::tr("This action is unavailable in the temporary panel.").into();
+                        return true;
+                    }
+                    if self.panels[side].local_directory().is_none() {
+                        self.status = i18n::tr("Thumbnails require a local folder.").into();
+                        return true;
+                    }
+                }
                 self.temp_panels[side] = None;
                 self.tree = None;
                 self.console.visible = false;
                 self.quick_view
                     .set_mode(crate::quick_view::ViewMode::Hidden);
                 self.active = side;
-                self.panels[side].set_full(full);
+                self.panels[side].set_view(view);
+                self.status.clear();
             }
             Some(Command::Refresh) => {
                 if menu.group == 0 || menu.group == 4 {
@@ -1452,6 +1542,10 @@ impl App {
             }
             return true;
         }
+        if self.panels[self.active].reviewing() {
+            self.panels[self.active].review_click(screen, point);
+            return true;
+        }
         if self
             .editor
             .as_ref()
@@ -1471,6 +1565,10 @@ impl App {
         {
             return true;
         }
+        self.click_workspace(event, screen)
+    }
+
+    fn click_workspace(&mut self, event: MouseEvent, screen: Rect) -> bool {
         let [top, body, _, prompt, keys] = panel_layout(
             screen,
             self.status_height(),
@@ -1531,12 +1629,18 @@ impl App {
                 tree.focused = false;
             }
             self.active = side;
-            self.panels[side].select_at(panels[side], event.row);
+            self.panels[side].select_at(panels[side], event.column, event.row);
         }
     }
 
     fn preview_key(&mut self, key: KeyEvent) -> bool {
         use preview::VideoSeek;
+        if !self.console.editing()
+            && self.panels[self.active].gallery_key(key, self.quick_view.enabled())
+        {
+            self.status.clear();
+            return true;
+        }
         if !self.quick_view.enabled() {
             return false;
         }
@@ -1710,7 +1814,9 @@ impl App {
     }
 
     fn open_viewer(&mut self) {
-        if self.panel_association(associations::Action::View) {
+        if self.panel_association(associations::Action::View)
+            || self.panels[self.active].toggle_photo()
+        {
             return;
         }
         let panel = &self.panels[self.active];
@@ -2738,7 +2844,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
             return Ok(());
         }
         if let Some(launch) = app.console.foreground.take() {
-            app.quick_view.clear_graphics()?;
+            app.graphics.clear()?;
             // The event stream is idle while the child owns the terminal. Recreating it
             // wakes the shared input poller and can swallow the first key after return.
             let result = launch.run(terminal).await;
@@ -2755,6 +2861,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
             app.quick_view.invalidate();
         }
         if app.quick_view.enabled()
+            && !app.panels[app.active].reviewing()
             && app.controls.hidden.is_none()
             && app.temp_panels.iter().all(Option::is_none)
             && !app.console.visible
@@ -2768,9 +2875,9 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
             app.quick_view.suspend();
         }
         app.tick_background();
-        app.quick_view.begin_frame();
+        app.graphics.begin_frame(app.panels_unobstructed());
         terminal.draw(|frame| app.draw(frame))?;
-        app.quick_view.finish_frame()?;
+        app.graphics.finish_frame()?;
         if !app.standalone {
             app.observe_folders();
         }
@@ -2798,7 +2905,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
                 None => return Ok(()),
             },
             () = sleep_until(next_progress),
-                if app.updates.busy() || app.console.running() || app.job.is_some() || app.comparing.is_some() || app.quick_view.pending() || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) || app.find.as_ref().is_some_and(|f| f.ui.running()) || app.viewer.as_ref().is_some_and(Viewer::has_pending) =>
+                if app.updates.busy() || app.console.running() || app.job.is_some() || app.comparing.is_some() || app.quick_view.pending() || app.panels.iter().any(Panel::gallery_pending) || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) || app.find.as_ref().is_some_and(|f| f.ui.running()) || app.viewer.as_ref().is_some_and(Viewer::has_pending) =>
             {
                 if let Some(viewer) = &mut app.viewer {
                     viewer.poll();
@@ -3005,6 +3112,7 @@ async fn run_ui(
         editor: None,
         opening: None,
         quick_view,
+        graphics: quick_view::images::Graphics::new(),
         tree: None,
         launchers: Vec::new(),
         zip_index: None,
@@ -3023,7 +3131,7 @@ async fn run_ui(
         return Err(error);
     }
     let result = run(&mut terminal, &mut app).await;
-    let graphics = app.quick_view.clear_graphics();
+    let graphics = app.graphics.clear();
     drop(paste);
     let restore = ratatui::try_restore();
     app.shutdown();

@@ -70,13 +70,24 @@ pub(super) enum Container {
     Matroska,
 }
 
+pub(crate) fn video_file(path: &Path) -> bool {
+    Container::from_extension(&super::photos::extension(path)).is_some()
+}
+
 impl Container {
-    pub(super) fn detect(bytes: &[u8], extension: &str) -> Option<Self> {
+    pub(super) fn from_extension(extension: &str) -> Option<Self> {
         match extension {
-            "mp4" | "m4v" | "mov" if bytes.get(4..8) == Some(b"ftyp") => Some(Self::Mov),
-            "webm" | "mkv" if bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) => Some(Self::Matroska),
+            "mp4" | "m4v" | "mov" => Some(Self::Mov),
+            "webm" | "mkv" => Some(Self::Matroska),
             _ => None,
         }
+    }
+
+    pub(super) fn detect(bytes: &[u8], extension: &str) -> Option<Self> {
+        Self::from_extension(extension).filter(|kind| match kind {
+            Self::Mov => bytes.get(4..8) == Some(b"ftyp"),
+            Self::Matroska => bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]),
+        })
     }
 
     fn input_options(self, command: &mut Command) -> &mut Command {
@@ -186,7 +197,15 @@ pub(super) fn render(
         return Ok(preview);
     }
     file.rewind()?;
-    match poster(&scratch, file, format, frame.seconds, last, budget) {
+    match poster(
+        &scratch,
+        file,
+        format,
+        frame.seconds,
+        last,
+        crate::quick_view::images::native_enabled(),
+        budget,
+    ) {
         Ok(image) => preview.thumbnail = Some(image),
         Err(error) => {
             budget.check()?;
@@ -237,23 +256,42 @@ fn parse_info(bytes: &[u8]) -> io::Result<VideoInfo> {
     })
 }
 
+pub(super) fn gallery_poster(
+    mut file: File,
+    format: Container,
+    enlarged: bool,
+    budget: &Budget<'_>,
+) -> io::Result<Thumbnail> {
+    file.rewind()?;
+    poster(
+        &super::tools::scratch()?,
+        file,
+        format,
+        0.0,
+        false,
+        enlarged,
+        budget,
+    )
+}
+
 fn poster(
     scratch: &TempDir,
     file: File,
     format: Container,
     seek: f64,
     last: bool,
+    enlarged: bool,
     budget: &Budget<'_>,
 ) -> io::Result<Thumbnail> {
     let end_png = scratch.path().join("last.png");
     let position = format!("{seek:.6}");
     let native = crate::quick_view::images::native_enabled();
-    let (edge, output_limit) = if native {
+    let (edge, output_limit) = if enlarged {
         (NATIVE_FRAME_SIZE, NATIVE_FRAME_BYTES)
     } else {
         (THUMBNAIL_SIZE, THUMBNAIL_OUTPUT)
     };
-    let filter = if native {
+    let filter = if enlarged {
         format!("scale='min(iw,{edge})':'min(ih,{edge})':force_original_aspect_ratio=decrease")
     } else {
         format!("scale={edge}:{edge}:force_original_aspect_ratio=decrease")

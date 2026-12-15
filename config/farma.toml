@@ -31,6 +31,8 @@ quick_view = false
 # Each action accepts one key, a list of keys, or [] for no shortcut.
 # copy = ["F5", "Alt+C"]
 # preview = ["Ctrl+Q", "V"]
+# gallery_fullscreen = "Alt+4"
+# gallery_compare = "Alt+5"
 # find_files = ["Alt+F7", "Ctrl+F"]
 # swap_panels = "Ctrl+U"
 # refresh = "Ctrl+R"

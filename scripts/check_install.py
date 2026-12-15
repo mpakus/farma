@@ -168,6 +168,10 @@ def verify_install(args):
                 suites.append("pty_document_controls.py")
             if major_minor >= (0, 41):
                 suites.append("pty_customization.py")
+            if major_minor >= (0, 44):
+                suites.append("pty_gallery.py")
+                if args.with_gallery_media:
+                    suites.append("pty_gallery_media.py")
             if args.with_helpers:
                 missing = [tool for tool in MEDIA_TOOLS if shutil.which(tool) is None]
                 if missing:
@@ -192,6 +196,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--with-helpers", action="store_true", help="require and test FFmpeg and Poppler")
+    parser.add_argument("--with-gallery-media", action="store_true",
+                        help="test HEIC, DNG, large photos and video posters with FFmpeg, libheif and LibRaw")
     parser.add_argument("--rust-analyzer", type=Path, help="run the editor PTY against this language server")
     parser.add_argument("--cross-device-dir", type=Path, help="writable test directory on a second filesystem")
     verify_install(parser.parse_args())

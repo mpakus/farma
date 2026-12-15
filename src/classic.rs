@@ -268,7 +268,7 @@ pub(crate) enum Command {
     SetLanguage(Language),
     CheckUpdates,
     ToggleUpdates,
-    Panel(bool), // Full details or names only.
+    Panel(crate::panels::View),
     Refresh,
     Shell,
     RunLine,
@@ -360,8 +360,9 @@ impl Menu {
         use Command::{Binding, Help, Panel, Refresh, User};
         let entries: &[(&str, Command)] = match group {
             0 | 4 => &[
-                ("Full", Panel(true)),
-                ("Names only", Panel(false)),
+                ("Full", Panel(crate::panels::View::Full)),
+                ("Names only", Panel(crate::panels::View::Names)),
+                ("Thumbnails", Panel(crate::panels::View::Thumbnails)),
                 ("Quick view", Binding("preview")),
                 ("Reread", Refresh),
                 ("Sort by name", Binding("sort_name")),
@@ -394,6 +395,8 @@ impl Menu {
                 ("Create links", Binding("create_links")),
                 ("File attributes", Binding("attributes")),
                 ("Apply command", Binding("apply_command")),
+                ("Full-screen preview", Binding("gallery_fullscreen")),
+                ("Compare two shots", Binding("gallery_compare")),
                 ("Quit", Binding("quit")),
             ],
             2 => COMMANDS,

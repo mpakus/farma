@@ -68,8 +68,6 @@ pub(crate) struct QuickView {
     mode: ViewMode,
     counter: totals::Counter,
     plugins: Arc<OnceLock<Registry>>,
-    color: bool,
-    graphics: Graphics,
     zoom: Zoom,
     seek: VideoSeek,
     dirty: bool,
@@ -88,12 +86,9 @@ impl QuickView {
             counter: totals::Counter::default(),
             repo: Repository::default(),
             plugins: Arc::default(),
-            graphics: Graphics::new(),
             zoom: Zoom::default(),
             seek: VideoSeek::Start,
             dirty: false,
-            color: std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
-                && std::env::var_os("TERM").is_none_or(|term| term != "dumb"),
             source: None,
             page: 1,
             result: None,
@@ -291,18 +286,6 @@ impl QuickView {
         preview::open_player(&source.path)
     }
 
-    pub(crate) fn begin_frame(&mut self) {
-        self.graphics.begin_frame();
-    }
-
-    pub(crate) fn finish_frame(&mut self) -> io::Result<()> {
-        self.graphics.finish_frame(&mut io::stdout().lock())
-    }
-
-    pub(crate) fn clear_graphics(&mut self) -> io::Result<()> {
-        self.graphics.clear(&mut io::stdout().lock())
-    }
-
     pub(crate) fn tick(&mut self) {
         self.counter.tick(
             self.source
@@ -379,7 +362,7 @@ impl QuickView {
             ))
     }
 
-    pub(crate) fn draw(&mut self, frame: &mut Frame, area: Rect, allow_native: bool) {
+    pub(crate) fn draw(&mut self, frame: &mut Frame, area: Rect, graphics: &mut Graphics) {
         let block = self.block();
         let mut inner = block.inner(area);
         frame.render_widget(block, area);
@@ -455,14 +438,7 @@ impl QuickView {
                     let artwork =
                         Rect::new(inner.x, inner.y + used, inner.width, inner.height - used);
                     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), text);
-                    self.graphics.draw(
-                        frame,
-                        thumbnail,
-                        artwork,
-                        self.zoom,
-                        self.color,
-                        allow_native && (still || preview.video.is_some()),
-                    );
+                    graphics.draw(frame, thumbnail, artwork, self.zoom);
                     return;
                 }
             }
