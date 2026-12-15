@@ -70,6 +70,7 @@ impl LocalSources {
 }
 
 pub(crate) enum TransferSources {
+    Sftp(crate::sftp::Workspace, Vec<crate::plugins::PanelItem>),
     Panel {
         archive: Option<Arc<Archive>>,
         paths: Vec<PathBuf>,
@@ -81,12 +82,27 @@ impl TransferSources {
     pub(crate) fn len(&self) -> usize {
         match self {
             Self::Panel { paths, .. } => paths.len(),
+            Self::Sftp(_, files) => files.len(),
             Self::Results(hits) => hits.len(),
         }
     }
 
     pub(crate) fn start(self, operation: Operation, destination: PathBuf) -> io::Result<Job> {
         match self {
+            Self::Sftp(workspace, files) => start_job("farma-sftp-download", move |worker| {
+                let root = destination.canonicalize()?;
+                let parent = root.metadata()?;
+                if !parent.is_dir() {
+                    return Err(io::Error::other(tr("Enter a destination directory.")));
+                }
+                for file in files {
+                    worker.check_cancel()?;
+                    worker
+                        .download(&workspace, &file, &root, &parent)
+                        .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", file.name)))?;
+                }
+                Ok(())
+            }),
             Self::Panel {
                 archive: Some(archive),
                 paths,

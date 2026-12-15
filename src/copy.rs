@@ -203,6 +203,27 @@ fn start_job(
     })
 }
 
+fn open_checked(path: &Path, expected: &Metadata) -> io::Result<File> {
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    check_same_version(expected, &file.metadata()?)?;
+    Ok(file)
+}
+
+fn staging_file(dir: &Path) -> io::Result<NamedTempFile> {
+    tempfile::Builder::new()
+        .prefix(".farma-copy-")
+        .tempfile_in(dir)
+}
+
+#[derive(Default)]
+struct TargetChoice {
+    rename: Option<PathBuf>,
+    append: bool,
+}
+
 struct Worker {
     cancel: Arc<AtomicBool>,
     bytes: Arc<AtomicU64>,
@@ -417,22 +438,11 @@ impl Worker {
             } else {
                 // Never extend approval for regular files to a symlink or directory.
                 let regular = original.is_file() && existing.is_file();
-                match self.resolve_conflict(target, regular)? {
-                    Decision::Rename(name) => {
-                        file_ops::validate_leaf(name.as_ref())?;
-                        renamed = Some(target.with_file_name(name));
-                    }
-                    Decision::Choose(Choice::AutoRename, _) => {
-                        renamed = Some(self.numbered_copy(target)?);
-                    }
-                    Decision::Choose(Choice::Skip, _) => {
-                        self.report.skipped += 1;
-                        return Ok(());
-                    }
-                    Decision::Choose(Choice::Append, _) => append = true,
-                    Decision::Choose(Choice::Overwrite, _) => {}
-                    Decision::Cancel => unreachable!("cancellation interrupts the worker"),
-                }
+                let Some(choice) = self.choose_target(target, regular)? else {
+                    return Ok(());
+                };
+                renamed = choice.rename;
+                append = choice.append;
             }
         }
         let existing = existing.filter(|_| renamed.is_none());
@@ -450,6 +460,27 @@ impl Worker {
             self.report.copied += 1;
         }
         Ok(())
+    }
+
+    fn choose_target(&mut self, target: &Path, regular: bool) -> io::Result<Option<TargetChoice>> {
+        let mut result = TargetChoice::default();
+        match self.resolve_conflict(target, regular)? {
+            Decision::Rename(name) => {
+                file_ops::validate_leaf(name.as_ref())?;
+                result.rename = Some(target.with_file_name(name));
+            }
+            Decision::Choose(Choice::AutoRename, _) => {
+                result.rename = Some(self.numbered_copy(target)?);
+            }
+            Decision::Choose(Choice::Skip, _) => {
+                self.report.skipped += 1;
+                return Ok(None);
+            }
+            Decision::Choose(Choice::Append, _) => result.append = true,
+            Decision::Choose(Choice::Overwrite, _) => (),
+            Decision::Cancel => unreachable!("cancellation interrupts the worker"),
+        }
+        Ok(Some(result))
     }
 
     fn numbered_copy(&self, target: &Path) -> io::Result<PathBuf> {
@@ -504,6 +535,52 @@ impl Worker {
         ))
     }
 
+    fn download(
+        &mut self,
+        workspace: &crate::sftp::Workspace,
+        item: &crate::plugins::PanelItem,
+        dir: &Path,
+        parent: &Metadata,
+    ) -> io::Result<()> {
+        file_ops::validate_leaf(item.name.as_ref())?;
+        check_directory(dir, parent)?;
+        let target = dir.join(&item.name);
+        let existing = metadata_if_exists(&target)?;
+        let choice = if let Some(before) = &existing {
+            if !before.is_file() {
+                return Err(io::Error::other(tr("Expected a regular file.")));
+            }
+            let Some(choice) = self.choose_target(&target, true)? else {
+                return Ok(());
+            };
+            choice
+        } else {
+            TargetChoice::default()
+        };
+        let before = existing.as_ref().filter(|_| choice.rename.is_none());
+        let target = choice.rename.as_deref().unwrap_or(&target);
+        self.check_publish(target, parent, before)?;
+        let mut staged = staging_file(dir)?;
+        if choice.append {
+            let original = before.expect("append requires existing file");
+            self.copy_bytes(&mut open_checked(target, original)?, &mut staged)?;
+            if staged.as_file().metadata()?.len() != original.len() {
+                return Err(io::Error::other(tr("file changed during copy")));
+            }
+        }
+        self.check_cancel()?;
+        workspace.download(item, staged.as_file_mut(), &self.bytes, &self.cancel)?;
+        if choice.append {
+            staged
+                .as_file()
+                .set_permissions(Permissions::from_mode(before.unwrap().mode() & 0o777))?;
+        }
+        staged.as_file().sync_all()?;
+        self.publish_file(staged, target, parent, before)?;
+        self.report.copied += 1;
+        Ok(())
+    }
+
     fn copy_file(
         &mut self,
         source: &Path,
@@ -514,19 +591,11 @@ impl Worker {
         append: bool,
     ) -> io::Result<Metadata> {
         self.check_publish(target, parent, existing)?;
-        let open = |path: &Path, expected: &Metadata| -> io::Result<File> {
-            let file = OpenOptions::new()
-                .read(true)
-                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-                .open(path)?;
-            check_same_version(expected, &file.metadata()?)?;
-            Ok(file)
-        };
-        let mut input = open(source, original)?;
+        let mut input = open_checked(source, original)?;
         let dir = target.parent().expect("target parent");
         let staged = if append {
             let before = existing.expect("append requires a regular target");
-            let prefix = open(target, before)?;
+            let prefix = open_checked(target, before)?;
             let staged = self.stage_file(&mut prefix.chain(&mut input), dir, before, true)?;
             if staged.as_file().metadata()?.len() != before.len() + original.len() {
                 return Err(io::Error::other(tr("file changed during copy")));
@@ -537,6 +606,20 @@ impl Worker {
         };
         check_same_version(original, &input.metadata()?)?;
         check_same_version(original, &fs::symlink_metadata(source)?)?;
+        self.publish_file(staged, target, parent, existing)
+    }
+
+    fn publish_file(
+        &self,
+        staged: NamedTempFile,
+        target: &Path,
+        parent: &Metadata,
+        existing: Option<&Metadata>,
+    ) -> io::Result<Metadata> {
+        check_same_version(
+            &staged.as_file().metadata()?,
+            &fs::symlink_metadata(staged.path())?,
+        )?;
         self.check_publish(target, parent, existing)?;
         let published = if existing.is_some() {
             staged.persist(target).map_err(|error| error.error)?
@@ -548,16 +631,7 @@ impl Worker {
         published.metadata()
     }
 
-    fn stage_file(
-        &mut self,
-        input: &mut impl Read,
-        dir: &Path,
-        original: &Metadata,
-        append: bool,
-    ) -> io::Result<NamedTempFile> {
-        let mut staged = tempfile::Builder::new()
-            .prefix(".farma-copy-")
-            .tempfile_in(dir)?;
+    fn copy_bytes(&mut self, input: &mut impl Read, staged: &mut NamedTempFile) -> io::Result<()> {
         loop {
             self.check_cancel()?;
             let count = match input.read(&mut self.buffer) {
@@ -571,6 +645,18 @@ impl Worker {
             self.bytes.fetch_add(count as u64, Ordering::Relaxed);
         }
         self.check_cancel()?;
+        Ok(())
+    }
+
+    fn stage_file(
+        &mut self,
+        input: &mut impl Read,
+        dir: &Path,
+        original: &Metadata,
+        append: bool,
+    ) -> io::Result<NamedTempFile> {
+        let mut staged = staging_file(dir)?;
+        self.copy_bytes(input, &mut staged)?;
         staged.flush()?;
         if append {
             staged

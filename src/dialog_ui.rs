@@ -530,7 +530,12 @@ impl crate::Dialog {
                 destination, draft, ..
             } => {
                 if let Some(path) = destination.to_str() {
-                    state.edit(draft.get_or_insert_with(|| path.to_owned()), key, 4096);
+                    if key.code == KeyCode::Char('u') && key.modifiers == KeyModifiers::CONTROL {
+                        *draft = Some(String::new());
+                        state.focus_field();
+                    } else {
+                        state.edit(draft.get_or_insert_with(|| path.to_owned()), key, 4096);
+                    }
                 }
             }
             _ => {}
@@ -591,7 +596,9 @@ impl crate::Dialog {
                 destination,
                 ..
             } => {
-                let (title, prompt) = if matches!(operation, Operation::Move) {
+                let (title, prompt) = if matches!(sources,crate::copy::TransferSources::Sftp(..)){
+                    ("SFTP","Download {0} file(s) to")
+                }else if matches!(operation, Operation::Move) {
                     ("Move selection", "Move {0} item(s) to")
                 } else {
                     ("Copy selection", "Copy {0} item(s) to")

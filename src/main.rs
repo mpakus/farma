@@ -406,6 +406,7 @@ impl App {
                 self.controls.areas(body)[self.active],
                 &self.footers.viewer,
             );
+            self.draw_dialog(frame);
         }
         if let Some(menu) = &mut self.plugins {
             menu.draw(frame, &self.quick_view.plugin_list());
@@ -507,7 +508,9 @@ impl App {
         if let Some(menu) = &self.menu {
             menu.draw(frame);
         }
-        self.draw_dialog(frame);
+        if self.provider_browser.is_none() {
+            self.draw_dialog(frame);
+        }
     }
 
     fn draw_panel_prompt(&self, frame: &mut Frame, prompt: Rect) {
@@ -582,7 +585,9 @@ impl App {
         if self.differences.is_some() {
             return;
         }
-        if let Some(browser) = &mut self.provider_browser {
+        if let Some(browser) = &mut self.provider_browser
+            && self.dialog.is_none()
+        {
             browser.paste(text);
             return;
         }
@@ -2004,6 +2009,9 @@ impl App {
                 self.status = i18n::tr("Enter a destination directory.").into();
                 return;
             }
+            Some(input) if matches!(sources, copy::TransferSources::Sftp(..)) => {
+                destination.join(input)
+            }
             Some(input) => self.panels[self.active].last_local_directory().join(input),
             None => destination,
         };
@@ -2559,6 +2567,13 @@ impl App {
         self.quick_view.invalidate();
         let refresh_error = self.refresh_panels().or(archive_error);
         self.status = if let Some(report) = report {
+            if !report.cancelled
+                && report.errors.is_empty()
+                && report.skipped == 0
+                && let Some(browser) = &mut self.provider_browser
+            {
+                browser.clear_marks();
+            }
             let mut status = operation.summary(&report);
             if let Some(detail) = report.errors.first().or_else(|| report.notes.first()) {
                 self.console

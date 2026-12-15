@@ -5,7 +5,7 @@ use std::{
     collections::HashSet,
     fs::File,
     io::{self, Seek, Write},
-    sync::atomic::AtomicBool,
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
     time::{Duration, Instant},
 };
 
@@ -16,6 +16,35 @@ const NAME: u8 = 104;
 const EOF: u32 = 1;
 const MAX_SIZE: u64 = 64 * 1024 * 1024;
 const CHUNK: u32 = 32 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Attributes {
+    mode: u32,
+    size: Option<u64>,
+    modified: Option<u32>,
+    owner: Option<(u32, u32)>,
+}
+impl Attributes {
+    fn kind(self) -> u32 {
+        self.mode & 0o170_000
+    }
+    fn verify(self, actual: Self) -> io::Result<()> {
+        if self.kind() != 0o100_000
+            || self.size.is_none()
+            || self.modified.is_none()
+            || self != actual
+        {
+            return Err(changed());
+        }
+        Ok(())
+    }
+}
+
+fn changed() -> io::Error {
+    io::Error::other(tr(
+        "SFTP source changed or cannot be verified. Reload the folder.",
+    ))
+}
 
 struct Cursor<'a>(&'a [u8]);
 
@@ -32,7 +61,7 @@ impl<'a> Cursor<'a> {
         let n = self.int()? as usize;
         self.take(n)
     }
-    fn attrs(&mut self) -> io::Result<(u32, Option<u64>)> {
+    fn attrs(&mut self) -> io::Result<Attributes> {
         let flags = self.int()?;
         if flags & !0x8000_000f != 0 {
             return Err(invalid());
@@ -42,20 +71,30 @@ impl<'a> Cursor<'a> {
         } else {
             None
         };
-        if flags & 2 != 0 {
-            self.take(8)?;
-        }
+        let owner = if flags & 2 != 0 {
+            Some((self.int()?, self.int()?))
+        } else {
+            None
+        };
         let mode = if flags & 4 != 0 { self.int()? } else { 0 };
-        if flags & 8 != 0 {
-            self.take(8)?;
-        }
+        let modified = if flags & 8 != 0 {
+            self.int()?; // Access time can change on every read.
+            Some(self.int()?)
+        } else {
+            None
+        };
         if flags & 0x8000_0000 != 0 {
             for _ in 0..self.int()? {
                 self.string()?;
                 self.string()?;
             }
         }
-        Ok((mode & 0o170_000, size))
+        Ok(Attributes {
+            mode,
+            size,
+            modified,
+            owner,
+        })
     }
 }
 
@@ -146,7 +185,8 @@ impl Client {
             for _ in 0..count {
                 let raw = fields.string()?;
                 fields.string()?; // Ignore server-formatted display strings.
-                let (mode, _) = fields.attrs()?;
+                let attrs = fields.attrs()?;
+                let mode = attrs.kind();
                 if raw == b"." || raw == b".." || !matches!(mode, 0o040_000 | 0o100_000) {
                     continue;
                 }
@@ -163,8 +203,10 @@ impl Client {
                 {
                     return Err(invalid());
                 }
+                let id = format!("{path}/{name}");
                 items.push(PanelItem {
-                    id: format!("{path}/{name}"),
+                    id,
+                    sftp: (mode == 0o100_000).then(|| Box::new(attrs)),
                     name: name.into(),
                     directory: mode == 0o040_000,
                 });
@@ -184,35 +226,86 @@ impl Client {
 
     pub fn read(&mut self, path: &str, cancel: &AtomicBool) -> io::Result<File> {
         self.channel.deadline = Instant::now() + Duration::from_secs(30);
-        let reply = self
-            .call(7, path.as_bytes(), &[], 105, cancel)?
-            .ok_or_else(invalid)?;
-        let (kind, size) = Cursor(&reply[5..]).attrs()?;
-        if kind != 0o100_000 || size.is_some_and(|n| n > MAX_SIZE) {
+        let attrs = self.stat(7, path.as_bytes(), cancel)?;
+        if attrs.kind() != 0o100_000 || attrs.size.is_some_and(|n| n > MAX_SIZE) {
             return Err(path_error());
         }
         let handle = self.open(3, path, &[0, 0, 0, 1, 0, 0, 0, 0], cancel)?;
         let mut file = tempfile::tempfile()?;
-        let mut offset = 0u64;
-        loop {
-            let mut extra = offset.to_be_bytes().to_vec();
-            extra.extend_from_slice(&CHUNK.to_be_bytes());
-            let Some(reply) = self.call(5, &handle, &extra, DATA, cancel)? else {
-                break;
-            };
-            let data = Cursor(&reply[5..]).string()?;
-            offset += data.len() as u64;
-            if data.is_empty() || data.len() > CHUNK as usize || offset > MAX_SIZE {
-                return Err(invalid());
-            }
-            file.write_all(data)?;
-        }
+        let size = self.stream(&handle, &mut file, MAX_SIZE, None, cancel)?;
         self.call(4, &handle, &[], STATUS, cancel)?;
-        if size.is_some_and(|n| n != offset) {
+        if attrs.size.is_some_and(|n| n != size) {
             return Err(path_error());
         }
         file.rewind()?;
         Ok(file)
+    }
+
+    fn stat(&mut self, kind: u8, id: &[u8], cancel: &AtomicBool) -> io::Result<Attributes> {
+        let reply = self.call(kind, id, &[], 105, cancel)?.ok_or_else(invalid)?;
+        let mut fields = Cursor(&reply[5..]);
+        let attrs = fields.attrs()?;
+        if !fields.0.is_empty() {
+            return Err(invalid());
+        }
+        Ok(attrs)
+    }
+
+    pub fn download(
+        &mut self,
+        item: &PanelItem,
+        file: &mut File,
+        progress: &AtomicU64,
+        cancel: &AtomicBool,
+    ) -> io::Result<()> {
+        self.channel.deadline = Instant::now() + Duration::from_secs(30);
+        let path = &item.id;
+        let expected = *item.sftp.as_deref().ok_or_else(changed)?;
+        let size = expected.size.ok_or_else(changed)?;
+        // SFTP v3 LSTAT checks the directory entry, FSTAT checks the opened object.
+        expected.verify(self.stat(7, path.as_bytes(), cancel)?)?;
+        let handle = self.open(3, path, &[0, 0, 0, 1, 0, 0, 0, 0], cancel)?;
+        expected.verify(self.stat(8, &handle, cancel)?)?;
+        let count = self.stream(&handle, file, size, Some(progress), cancel)?;
+        if count != size {
+            return Err(changed());
+        }
+        expected.verify(self.stat(8, &handle, cancel)?)?;
+        self.call(4, &handle, &[], STATUS, cancel)?;
+        expected.verify(self.stat(7, path.as_bytes(), cancel)?)
+    }
+
+    fn stream(
+        &mut self,
+        handle: &[u8],
+        file: &mut File,
+        limit: u64,
+        progress: Option<&AtomicU64>,
+        cancel: &AtomicBool,
+    ) -> io::Result<u64> {
+        let mut offset = 0u64;
+        loop {
+            let mut extra = offset.to_be_bytes().to_vec();
+            extra.extend_from_slice(&CHUNK.to_be_bytes());
+            let Some(reply) = self.call(5, handle, &extra, DATA, cancel)? else {
+                break;
+            };
+            let mut fields = Cursor(&reply[5..]);
+            let data = fields.string()?;
+            if data.is_empty() || data.len() > CHUNK as usize || !fields.0.is_empty() {
+                return Err(invalid());
+            }
+            offset = offset.checked_add(data.len() as u64).ok_or_else(invalid)?;
+            if offset > limit {
+                return Err(changed());
+            }
+            file.write_all(data)?;
+            if let Some(bytes) = progress {
+                bytes.fetch_add(data.len() as u64, Ordering::Relaxed);
+                self.channel.deadline = Instant::now() + Duration::from_secs(30);
+            }
+        }
+        Ok(offset)
     }
 }
 
@@ -225,6 +318,46 @@ mod tests {
         assert!(Cursor(&[0, 0, 0, 1, 0]).attrs().is_err());
         assert!(Cursor(&[0, 0, 0, 16]).attrs().is_err());
         let attrs = [0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 42, 0, 0, 0x81, 0xa4];
-        assert_eq!(Cursor(&attrs).attrs().unwrap(), (0o100_000, Some(42)));
+        let attrs = Cursor(&attrs).attrs().unwrap();
+        assert_eq!((attrs.kind(), attrs.size), (0o100_000, Some(42)));
+        assert!(attrs.verify(attrs).is_err());
+    }
+    #[test]
+    fn downloads_require_matching_regular_file_attributes() {
+        let listed = Attributes {
+            mode: 0o100_644,
+            size: Some(3),
+            modified: Some(22),
+            owner: Some((10, 20)),
+        };
+        assert!(listed.verify(listed).is_ok());
+        for different in [
+            Attributes {
+                size: Some(2),
+                ..listed
+            },
+            Attributes {
+                modified: Some(23),
+                ..listed
+            },
+            Attributes {
+                owner: Some((20, 10)),
+                ..listed
+            },
+            Attributes {
+                mode: 0o120_644,
+                ..listed
+            },
+            Attributes {
+                size: None,
+                ..listed
+            },
+            Attributes {
+                modified: None,
+                ..listed
+            },
+        ] {
+            assert!(listed.verify(different).is_err());
+        }
     }
 }

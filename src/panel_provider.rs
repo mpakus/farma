@@ -35,6 +35,9 @@ pub(crate) struct PanelItem {
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) directory: bool,
+    // Only the built-in browser can attach a listing snapshot. External IDs stay opaque.
+    #[serde(skip)]
+    pub(crate) sftp: Option<Box<crate::sftp::Attributes>>,
 }
 
 #[derive(Deserialize)]

@@ -30,6 +30,7 @@ pub(crate) struct Browser {
     listing: Rect,
     viewer: Option<Viewer>,
     sftp: Option<crate::sftp::Workspace>,
+    marked: std::collections::HashSet<usize>,
     safe: Option<crate::safe::Prompt>,
 }
 
@@ -38,6 +39,7 @@ impl Browser {
         Self {
             sftp: provider.is_sftp().then(crate::sftp::Workspace::default),
             safe: None,
+            marked: std::collections::HashSet::new(),
             provider,
             levels: Vec::new(),
             entries: Vec::new(),
@@ -70,8 +72,10 @@ impl Browser {
         self.listing = box_.inner(area);
         frame.render_widget(Clear, area);
         frame.render_widget(box_, area);
-        let items = self.entries.iter().map(|e| {
-            if e.directory {
+        let items = self.entries.iter().enumerate().map(|(index, e)| {
+            if self.marked.contains(&index) {
+                format!("✓ {}", e.name)
+            } else if e.directory {
                 format!("{}/", e.name)
             } else {
                 e.name.clone()
@@ -85,11 +89,16 @@ impl Browser {
             &mut self.cursor,
         );
         let footer = frame.area().rows().next_back().unwrap_or_default();
+        frame.render_widget(Clear, footer);
         frame.render_widget(
             Paragraph::new(if self.provider.is_process_inspector() {
                 i18n::tr("Type to filter  F3 View  F5 Refresh  Esc Close")
             } else if self.sftp.is_some() && self.levels.len() == 1 {
                 i18n::tr("Enter Connect  F4 Save password  F8 Forget password  Esc Close")
+            } else if self.sftp.is_some() {
+                i18n::tr(
+                    "Ins Mark  F5 Download  F3 View  Ctrl+R Reload  Ctrl+PageUp Parent  Esc Close",
+                )
             } else {
                 i18n::tr("Enter Open  F3 View  Ctrl+PageUp Parent  Esc Close")
             })
@@ -129,6 +138,7 @@ impl Browser {
         if self.sftp.is_some() && levels.len() == 2 {
             levels[1].id = ".".into();
         }
+        self.marked.clear();
         self.entries = entries;
         let cursor = levels.last().map_or(0, |level| level.cursor);
         self.levels = levels;
@@ -151,6 +161,10 @@ impl Browser {
         self.select(cursor.unwrap_or_default());
     }
 
+    pub(crate) fn clear_marks(&mut self) {
+        self.marked.clear();
+    }
+
     pub(crate) fn show_viewer(&mut self, file: ViewerFile) {
         self.viewer = Some(Viewer::new(file));
     }
@@ -167,7 +181,12 @@ impl Browser {
 impl App {
     pub(crate) fn plugin_click(&mut self, point: Position) -> bool {
         if let Some(browser) = &mut self.provider_browser {
-            browser.click(point);
+            if self.dialog.is_some() {
+                return false;
+            }
+            if self.job.is_none() {
+                browser.click(point);
+            }
         } else if let Some(menu) = &mut self.plugins {
             menu.click(point);
         } else {
@@ -233,6 +252,20 @@ impl App {
     }
 
     pub(crate) fn provider_key(&mut self, key: KeyEvent) {
+        if self.dialog.is_some() {
+            self.dialog_key(if control_c(key) || key.code == KeyCode::F(10) {
+                KeyCode::Esc.into()
+            } else {
+                key
+            });
+            return;
+        }
+        if self.job.is_some() {
+            if key.code == KeyCode::Esc || control_c(key) {
+                self.cancel_job();
+            }
+            return;
+        }
         if let Some(opening) = &self.opening {
             if key.code == KeyCode::Esc || control_c(key) {
                 opening
@@ -257,6 +290,10 @@ impl App {
             return;
         }
         let browser = self.provider_browser.as_mut().expect("active provider");
+        if browser.sftp.is_some() && browser.levels.len() > 1 && self.sftp_key(key) {
+            return;
+        }
+        let browser = self.provider_browser.as_mut().expect("active provider");
         if browser.provider.is_process_inspector() {
             match key.code {
                 KeyCode::F(5) => return self.load_provider_dir(vec![Level::default()]),
@@ -278,6 +315,77 @@ impl App {
             return;
         }
         self.navigate_provider(key);
+    }
+
+    fn sftp_key(&mut self, key: KeyEvent) -> bool {
+        use crate::{Dialog, Operation, copy::TransferSources};
+        let browser = self.provider_browser.as_mut().expect("active provider");
+        let workspace = browser.sftp.as_ref().expect("SFTP workspace");
+        match (key.code, key.modifiers) {
+            (KeyCode::Insert | KeyCode::Char(' '), KeyModifiers::NONE) => {
+                if let Some(i) = browser.cursor.selected() {
+                    if !browser.entries[i].directory && !browser.marked.insert(i) {
+                        browser.marked.remove(&i);
+                    }
+                    if key.code == KeyCode::Insert {
+                        browser.select(i + 1);
+                    }
+                }
+            }
+            (KeyCode::Char('r') | KeyCode::PageUp, KeyModifiers::CONTROL) => {
+                if !workspace.connected() {
+                    let root = browser.levels[..1].to_vec();
+                    self.load_provider_dir(root);
+                } else if key.code == KeyCode::PageUp {
+                    return false;
+                } else {
+                    let mut levels = browser.levels.clone();
+                    levels.last_mut().unwrap().cursor =
+                        browser.cursor.selected().unwrap_or_default();
+                    self.load_provider_dir(levels);
+                }
+            }
+            (KeyCode::F(5), KeyModifiers::NONE) => {
+                let side = self.active ^ 1;
+                let Some(destination) = self.panels[side]
+                    .local_directory()
+                    .filter(|_| self.temp_panels[side].is_none())
+                else {
+                    self.status = i18n::tr("Choose a local destination folder.").into();
+                    return true;
+                };
+                let files: Vec<_> = browser
+                    .entries
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, item)| {
+                        !item.directory
+                            && if browser.marked.is_empty() {
+                                Some(*index) == browser.cursor.selected()
+                            } else {
+                                browser.marked.contains(index)
+                            }
+                    })
+                    .map(|(_, entry)| entry.clone())
+                    .collect();
+                if files.is_empty() {
+                    self.status = i18n::tr("Select a regular file to download.").into();
+                } else if !workspace.connected() {
+                    self.status = crate::sftp::disconnected().to_string();
+                } else {
+                    self.status.clear();
+                    self.dialog_state = crate::dialog_ui::State::default();
+                    self.dialog = Some(Dialog::Transfer {
+                        operation: Operation::Copy,
+                        sources: TransferSources::Sftp(workspace.clone(), files),
+                        destination: destination.to_owned(),
+                        draft: None,
+                    });
+                }
+            }
+            _ => return false,
+        }
+        true
     }
 
     fn safe_key(&mut self, key: KeyEvent) -> bool {

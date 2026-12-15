@@ -1,5 +1,7 @@
 """SFTP and Safe through F11. Pass --live with AsyncSSH for a loopback-only server."""
 import asyncio
+import hashlib
+import zipfile
 import json
 import os
 from pathlib import Path
@@ -10,10 +12,11 @@ import socket
 import sys
 import tempfile
 import time
+import threading
 from unittest.mock import patch
 
 import pty_smoke
-from pty_smoke import PARENT, launch
+from pty_smoke import DOWN, END, F5, HOME, INSERT, PARENT, launch
 from pty_docker import choose, ENTER, ESC, QUIT, F3
 
 F4, F8 = b"\x1bOS", b"\x1b[19~"
@@ -155,6 +158,213 @@ def cli(binary, root):
     print("No-echo Safe CLI, redirected-input refusal and separate FTP, FTPS, SSH and SFTP records passed.")
 
 
+def downloads(binary, root, env, paused, resume):
+    """Hold the second READ open so changes happen after bytes have been staged."""
+    left, dst, remote = (root / n for n in ("left", "downloads", "remote/batch"))
+    for folder in (left, dst, remote):
+        folder.mkdir()
+    a, b, c = names = ("a [雪].dat", "b.bin", "cursor.txt")
+    data = [bytes(range(256)) * 400, b"\0B", b"cursor"]
+    for name, content in zip(names, data):
+        (remote / name).write_bytes(content)
+
+    def open_batch(t):
+        panel(t)
+        t.send(ENTER)
+        t.wait_for("batch/")
+        t.send(F5)
+        t.wait_for("Select a regular file")
+        t.send(ENTER)
+        t.wait_for("F5 Download", absent="Select a regular file")
+        t.wait_for(c)
+
+    def start(t, count=1, path=None):
+        t.send(F5)
+        t.wait_for(f"Download {count} file(s) to")
+        if path:
+            t.send(b"\x1b[Z\x15\x1b[200~" + str(path).encode() + b"\x1b[201~")
+            t.wait_for(path.name)
+        t.send(ENTER)
+
+    with launch(binary, left, dst, env=env) as t:
+        open_batch(t)
+        t.send(INSERT + INSERT + F5)
+        t.wait_for("Download 2 file(s) to")
+        t.send(ESC)
+        t.wait_for("F5 Download", absent="Download 2 file")
+        assert not list(dst.iterdir())
+        start(t, 2)
+        t.wait_for("Copy finished · 2 copied")
+        assert sorted(p.name for p in dst.iterdir()) == [a, b]
+        assert [(dst / n).read_bytes() for n in (a, b)] == data[:2]
+        sub = dst / "other folder"
+        sub.mkdir()
+        start(t, path=sub)
+        t.wait_for("Copy finished · 1 copied")
+        assert (sub / c).read_bytes() == data[2]
+        t.send(HOME)
+        for choice in (ESC, b"s", b"r", b"a", b"o"):
+            start(t)
+            t.wait_for("Destination exists")
+            t.send(choice)
+            if choice == b"r":
+                t.wait_for("New name")
+                t.send(b"renamed.dat" + ENTER)
+            if choice == ESC:
+                t.wait_for("Copy cancelled")
+            elif choice == b"s":
+                t.wait_for("1 skipped")
+            else:
+                t.wait_for("Copy finished · 1 copied")
+            assert (dst / a).read_bytes() == data[0] * (2 if choice == b"a" else 1)
+        assert (dst / "renamed.dat").read_bytes() == data[0]
+        start(t)
+        t.wait_for("Destination exists")
+        (dst / a).rename(dst / "kept")
+        (dst / a).write_bytes(b"replacement")
+        t.send(b"o")
+        t.wait_for("1 errors")
+        assert (dst / a).read_bytes() == b"replacement"
+        t.send(INSERT + INSERT)
+        start(t, 2)
+        t.wait_for("Destination exists")
+        t.send(b"mr")
+        t.wait_for("2 copied")
+        assert (dst / "a [雪] (1).dat").read_bytes() == data[0]
+        assert (dst / "b (1).bin").read_bytes() == data[1]
+        close(t)
+
+    for case in ("stale", "mtime", "replace", "cancel", "arrival", "symlink", "truncate"):
+        out = root / case
+        out.mkdir()
+        target, source = out / a, remote / a
+        source.write_bytes(data[0])
+        os.utime(source, (1500000000, 1500000000))
+        if case != "arrival":
+            target.write_bytes(b"original")
+        with launch(binary, left, out, env=env) as t:
+            open_batch(t)
+            if case == "symlink":
+                target.unlink()
+                target.symlink_to(dst / "kept")
+                start(t)
+                t.wait_for("Expected a regular file.")
+                assert target.is_symlink() and (dst / "kept").read_bytes() == data[0]
+                close(t)
+                continue
+            paused.clear()
+            resume.clear()
+            try:
+                start(t)
+                if case != "arrival":
+                    t.wait_for("Destination exists")
+                    if case == "stale":
+                        source.write_bytes(b"changed before approval")
+                    t.send(b"o")
+                if case != "stale":
+                    assert paused.wait(8), case
+                    assert list(out.glob(".farma-copy-*")), case
+                    if case == "mtime":
+                        os.utime(source, (1600000000, 1600000000))
+                    elif case == "replace":
+                        source.rename(remote / "old")
+                        source.write_bytes(b"new path")
+                    elif case == "truncate":
+                        source.write_bytes(b"short")
+                    elif case == "arrival":
+                        target.write_bytes(b"late arrival")
+                    elif case == "cancel":
+                        t.send(ESC)
+                        t.wait_for("Copy cancelled · 0 copied · 0 skipped · 0 errors", timeout=4)
+            finally:
+                resume.set()
+            if case != "cancel":
+                t.wait_for("1 errors")
+                if case != "arrival":
+                    t.wait_for("SFTP source changed")
+            assert target.read_bytes() == (b"late arrival" if case == "arrival" else b"original")
+            assert not list(out.glob(".farma-copy-*"))
+            if case == "cancel":
+                t.send(PARENT)
+                t.wait_for("demo/")
+            close(t)
+    partial = root / "partial"
+    partial.mkdir()
+    (remote / a).write_bytes(data[0])
+    (remote / "0-empty").touch()
+    with launch(binary, left, partial, env=env) as t:
+        open_batch(t)
+        t.send(INSERT + INSERT)
+        paused.clear()
+        resume.clear()
+        try:
+            start(t, 2)
+            assert paused.wait(8)
+            t.send(b"\x03")
+            t.wait_for("Copy cancelled · 1 copied · 0 skipped · 0 errors", timeout=4)
+        finally:
+            resume.set()
+        assert list(partial.iterdir()) == [partial / "0-empty"]
+        assert not (partial / "0-empty").read_bytes()
+        close(t)
+
+    packed = root / "packed"
+    packed.mkdir()
+    archive = packed / "files.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("inside.txt", "unchanged")
+    original = archive.read_bytes()
+    with launch(binary, left, packed, env=env) as t:
+        t.wait_panels()
+        t.send(b"\t" + HOME + DOWN + ENTER)
+        t.wait_for("inside.txt")
+        t.send(b"\t")
+        panel(t)
+        t.send(ENTER)
+        t.wait_for("batch/")
+        t.send(ENTER)
+        t.wait_for("0-empty")
+        t.send(F5)
+        t.wait_for("Choose a local destination folder.")
+        close(t)
+    assert archive.read_bytes() == original
+
+    with patch.object(pty_smoke, "COLS", 54), launch(
+            binary, left, dst, env={**env, "LC_ALL": "ja_JP.UTF-8"}) as t:
+        t.wait_for("設定")
+        choose(t, "SFTP")
+        t.send(ENTER)
+        t.wait_for("demo/")
+        t.send(ENTER)
+        t.wait_for("batch/")
+        t.send(ENTER)
+        t.wait_for("0-empty")
+        t.send(F5)
+        t.wait_for("ダウンロード先")
+        t.send(ESC)
+        t.wait_for("0-empty", absent="ダウンロード先")
+        t.send(ESC)
+        t.wait_for("設定", absent="0-empty")
+        t.send(QUIT)
+
+    # Stream past the F3 snapshot limit. A reload picks up the new file.
+    with launch(binary, left, dst, env=env) as t:
+        open_batch(t)
+        large = remote / "z-big"
+        with large.open("wb") as f:
+            f.seek(64 * 1024 * 1024)
+            f.write(b"end")
+        t.send(b"\x12")
+        t.wait_for("z-big")
+        t.send(END)
+        start(t)
+        t.wait_for("Copy finished · 1 copied", timeout=75)
+        with large.open("rb") as src, (dst / large.name).open("rb") as result:
+            assert hashlib.file_digest(src, "sha256").digest() == hashlib.file_digest(result, "sha256").digest()
+        close(t)
+    print("SFTP F5 selection, collision choices, stale destination, source changes, cancellation and cleanup passed.")
+
+
 async def live(binary, root):
     import asyncssh
     home = root / "remote"
@@ -191,8 +401,18 @@ async def live(binary, root):
                 return True
             return False
 
+    paused, resume = threading.Event(), threading.Event()
+    resume.set()
+
+    class Files(asyncssh.SFTPServer):
+        async def read(self, file_obj, offset, size):
+            if offset == 32768 and not resume.is_set():
+                paused.set()
+                await asyncio.to_thread(resume.wait, 12)
+            return super().read(file_obj, offset, size)
+
     server = await asyncssh.create_server(Server, "127.0.0.1", 0, server_host_keys=[hostkey],
-                                          sftp_factory=lambda chan: asyncssh.SFTPServer(chan, chroot=str(home)))
+                                          sftp_factory=lambda chan: Files(chan, chroot=str(home)))
     port = server.get_port()
     env = config(root, port)
     known = root / "known"
@@ -248,6 +468,8 @@ async def live(binary, root):
         assert json.loads((root / "profile/safe.json").read_text()) == {}
         assert note.read_text().startswith("Hello from SFTP\n")
         print("Live SFTP key and Safe password, nested Unicode names, changed host key, session reuse, F3 and removal passed.")
+
+        downloads(binary, root, env, paused, resume)
 
     async with server:
         await asyncio.to_thread(run)
