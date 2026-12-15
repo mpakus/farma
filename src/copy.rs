@@ -114,6 +114,19 @@ pub(crate) fn start_named(source: PathBuf, target: PathBuf) -> io::Result<Job> {
     })
 }
 
+pub(crate) fn start_upload(upload: crate::sftp::Upload) -> io::Result<Job> {
+    start_job("farma-sftp-upload", move |worker| {
+        let cancel = worker.cancel.clone();
+        let bytes = worker.bytes.clone();
+        let mut report = Report::default();
+        let result = upload.run(&cancel, &bytes, &mut report, |target| {
+            worker.resolve_conflict(target, true)
+        });
+        worker.report = report;
+        result
+    })
+}
+
 pub(crate) fn start_trash(sources: Vec<RemovalTarget>) -> io::Result<Job> {
     start_job("farma-trash", move |worker| {
         for source in sources {
@@ -203,7 +216,7 @@ fn start_job(
     })
 }
 
-fn open_checked(path: &Path, expected: &Metadata) -> io::Result<File> {
+pub(crate) fn open_checked(path: &Path, expected: &Metadata) -> io::Result<File> {
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -773,7 +786,7 @@ fn same_entry(before: &Metadata, now: &Metadata) -> bool {
     before.dev() == now.dev() && before.ino() == now.ino()
 }
 
-fn check_same_version(before: &Metadata, now: &Metadata) -> io::Result<()> {
+pub(crate) fn check_same_version(before: &Metadata, now: &Metadata) -> io::Result<()> {
     if same_entry(before, now)
         && before.mode() == now.mode()
         && before.len() == now.len()

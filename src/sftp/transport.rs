@@ -204,6 +204,7 @@ pub(super) struct Transport {
     child: Child,
     ask: Option<Ask>,
     pub deadline: Instant,
+    pub drain_on_cancel: bool,
 }
 
 impl Transport {
@@ -214,6 +215,7 @@ impl Transport {
                 .map_err(|_| io::Error::other(tr("OpenSSH is required for SFTP.")))?,
             ask,
             deadline: Instant::now() + Duration::from_secs(12),
+            drain_on_cancel: false,
         };
         fcntl_setfl(t.child.stdin.as_ref().unwrap(), OFlags::NONBLOCK)?;
         fcntl_setfl(t.child.stdout.as_ref().unwrap(), OFlags::NONBLOCK)?;
@@ -252,7 +254,14 @@ impl Transport {
         mut op: impl FnMut(&mut Child) -> io::Result<usize>,
     ) -> io::Result<usize> {
         loop {
-            if cancel.load(Ordering::Relaxed) || Instant::now() >= self.deadline {
+            if cancel.load(Ordering::Relaxed) {
+                if !self.drain_on_cancel {
+                    return Err(disconnected());
+                }
+                // Finish the outstanding upload packet so CLOSE and REMOVE can use this session.
+                self.deadline = self.deadline.min(Instant::now() + Duration::from_secs(2));
+            }
+            if Instant::now() >= self.deadline {
                 return Err(disconnected());
             }
             if let Some(ask) = &self.ask

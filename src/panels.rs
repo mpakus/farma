@@ -594,6 +594,12 @@ impl Panel {
         Some(mark)
     }
 
+    pub(crate) fn clear_marks(&mut self) {
+        if !self.marks.is_empty() {
+            self.previous_marks = Some(std::mem::take(&mut self.marks));
+        }
+    }
+
     pub(crate) fn mark(&mut self) {
         if let Some(entry) = self.entries.get(self.cursor)
             && entry.kind != EntryKind::Parent

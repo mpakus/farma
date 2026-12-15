@@ -1,4 +1,4 @@
-//! A read-only provider owns input until its panel or viewer is closed.
+//! A provider owns input until its panel or viewer is closed.
 use crate::{
     App, KeyEvent, Opened, Viewer, ViewerFile, classic, control_c,
     folders::Location,
@@ -31,6 +31,7 @@ pub(crate) struct Browser {
     viewer: Option<Viewer>,
     sftp: Option<crate::sftp::Workspace>,
     marked: std::collections::HashSet<usize>,
+    pub(crate) local_focus: bool,
     safe: Option<crate::safe::Prompt>,
 }
 
@@ -40,6 +41,7 @@ impl Browser {
             sftp: provider.is_sftp().then(crate::sftp::Workspace::default),
             safe: None,
             marked: std::collections::HashSet::new(),
+            local_focus: false,
             provider,
             levels: Vec::new(),
             entries: Vec::new(),
@@ -84,7 +86,11 @@ impl Browser {
         frame.render_stateful_widget(
             List::new(items)
                 .style(classic::PANEL)
-                .highlight_style(classic::SELECT),
+                .highlight_style(if self.local_focus {
+                    classic::PANEL
+                } else {
+                    classic::SELECT
+                }),
             self.listing,
             &mut self.cursor,
         );
@@ -95,10 +101,10 @@ impl Browser {
                 i18n::tr("Type to filter  F3 View  F5 Refresh  Esc Close")
             } else if self.sftp.is_some() && self.levels.len() == 1 {
                 i18n::tr("Enter Connect  F4 Save password  F8 Forget password  Esc Close")
+            } else if self.local_focus {
+                i18n::tr("F5 Upload  Ins Mark  Tab SFTP  Esc Back")
             } else if self.sftp.is_some() {
-                i18n::tr(
-                    "Ins Mark  F5 Download  F3 View  Ctrl+R Reload  Ctrl+PageUp Parent  Esc Close",
-                )
+                i18n::tr("F5 Download  Tab Local files  Ins Mark  F3 View  Ctrl+R Reload  Ctrl+PageUp Parent  Esc Close")
             } else {
                 i18n::tr("Enter Open  F3 View  Ctrl+PageUp Parent  Esc Close")
             })
@@ -118,7 +124,11 @@ impl Browser {
     }
 
     pub(crate) fn click(&mut self, point: Position) {
-        if self.safe.is_none() && self.viewer.is_none() && self.listing.contains(point) {
+        if !self.local_focus
+            && self.safe.is_none()
+            && self.viewer.is_none()
+            && self.listing.contains(point)
+        {
             self.select(self.cursor.offset() + usize::from(point.y - self.listing.y));
         }
     }
@@ -320,8 +330,25 @@ impl App {
     fn sftp_key(&mut self, key: KeyEvent) -> bool {
         use crate::{Dialog, Operation, copy::TransferSources};
         let browser = self.provider_browser.as_mut().expect("active provider");
+        if browser.local_focus {
+            return self.upload_key(key);
+        }
         let workspace = browser.sftp.as_ref().expect("SFTP workspace");
         match (key.code, key.modifiers) {
+            (KeyCode::Tab, KeyModifiers::NONE) => {
+                let side = self.active ^ 1;
+                if self.panels[side].local_directory().is_none() || self.temp_panels[side].is_some()
+                {
+                    self.status = i18n::tr("Select regular local files to upload.").into();
+                } else if !workspace.connected() {
+                    self.status = crate::sftp::disconnected().to_string();
+                } else {
+                    self.controls.hidden = None;
+                    self.console.visible = false;
+                    self.status.clear();
+                    browser.local_focus = true;
+                }
+            }
             (KeyCode::Insert | KeyCode::Char(' '), KeyModifiers::NONE) => {
                 if let Some(i) = browser.cursor.selected() {
                     if !browser.entries[i].directory && !browser.marked.insert(i) {
@@ -386,6 +413,53 @@ impl App {
             _ => return false,
         }
         true
+    }
+
+    fn upload_key(&mut self, key: KeyEvent) -> bool {
+        let browser = self.provider_browser.as_mut().expect("SFTP browser");
+        let panel = &mut self.panels[self.active ^ 1];
+        match key.code {
+            KeyCode::Tab | KeyCode::Esc | KeyCode::F(10 | 11) => browser.local_focus = false,
+            _ if control_c(key) => browser.local_focus = false,
+            _ if !key.modifiers.is_empty() => (),
+            KeyCode::Home => panel.home(),
+            KeyCode::End => panel.end(),
+            KeyCode::Up => panel.up(),
+            KeyCode::Down => panel.down(),
+            KeyCode::PageUp => panel.page_up(),
+            KeyCode::PageDown => panel.page_down(),
+            KeyCode::Char(' ') => panel.mark(),
+            KeyCode::Insert => {
+                panel.mark();
+                panel.down();
+            }
+            KeyCode::F(5) => {
+                let session = browser.sftp.clone().expect("SFTP workspace");
+                let profile = browser.levels[1].name.clone();
+                let folder = browser.levels.last().unwrap().id.clone();
+                let paths = panel.listed_sources().collect();
+                self.status.clear();
+                self.open(move |cancel| {
+                    crate::sftp::Upload::prepare(session, profile, folder, paths, cancel)
+                        .map(Opened::Upload)
+                });
+            }
+            _ => (),
+        }
+        true
+    }
+
+    pub(crate) fn refresh_sftp(&mut self) {
+        if let Some(browser) = &self.provider_browser
+            && browser
+                .sftp
+                .as_ref()
+                .is_some_and(crate::sftp::Workspace::connected)
+        {
+            let mut levels = browser.levels.clone();
+            levels.last_mut().unwrap().cursor = browser.cursor.selected().unwrap_or_default();
+            self.load_provider_dir(levels);
+        }
     }
 
     fn safe_key(&mut self, key: KeyEvent) -> bool {

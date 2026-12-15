@@ -1,4 +1,6 @@
-//! SFTP v3. The only OPEN flag emitted is `SSH_FXF_READ`.
+//! SFTP v3. Only the upload worker opens files for writing, using exclusive creation.
+#[path = "upload.rs"]
+mod upload;
 use super::{MAX_ENTRIES, PanelItem, Secret, invalid, transport::Transport};
 use crate::i18n::tr;
 use std::{
@@ -8,6 +10,7 @@ use std::{
     sync::atomic::{AtomicBool, AtomicU64, Ordering},
     time::{Duration, Instant},
 };
+pub(crate) use upload::Upload;
 
 const STATUS: u8 = 101;
 const HANDLE: u8 = 102;
@@ -105,6 +108,7 @@ fn path_error() -> io::Error {
 pub(super) struct Client {
     channel: Transport,
     seq: u32,
+    ready: bool,
 }
 
 impl Client {
@@ -114,7 +118,11 @@ impl Client {
         if !reply.starts_with(&[2, 0, 0, 0, 3]) {
             return Err(invalid());
         }
-        Ok(Self { channel, seq: 0 })
+        Ok(Self {
+            channel,
+            seq: 0,
+            ready: true,
+        })
     }
 
     fn call(
@@ -135,12 +143,25 @@ impl Client {
         packet.extend_from_slice(&len.to_be_bytes());
         packet.extend_from_slice(param);
         packet.extend_from_slice(extra);
+        if !self.ready {
+            return Err(super::disconnected());
+        }
+        self.ready = false;
         let reply = self.channel.exchange(&packet, cancel)?;
         if reply[1..5] != self.seq.to_be_bytes() {
             return Err(invalid());
         }
         if reply[0] == STATUS {
-            return match Cursor(&reply[5..]).int()? {
+            let code = Cursor(&reply[5..]).int()?;
+            self.ready = true;
+            return match code {
+                2 if kind == 7 => Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    tr("Cannot read this remote path."),
+                )),
+                _ if code != 0 && matches!(kind, 6 | 13 | 18) => {
+                    Err(io::Error::other(tr("SFTP write failed.")))
+                }
                 EOF if matches!(expected, NAME | DATA) => Ok(None),
                 0 if expected == STATUS => Ok(None),
                 _ => Err(path_error()),
@@ -149,6 +170,7 @@ impl Client {
         if reply[0] != expected || expected == STATUS {
             return Err(invalid());
         }
+        self.ready = true;
         Ok(Some(reply))
     }
 

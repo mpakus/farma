@@ -1,4 +1,4 @@
-//! One read-only OpenSSH subsystem per active SFTP browser.
+//! One OpenSSH subsystem per active SFTP browser.
 mod transport;
 mod wire;
 use crate::{i18n::tr, plugins::PanelItem, safe::Secret};
@@ -15,7 +15,7 @@ use std::{
     },
 };
 pub(crate) use transport::{askpass, endpoint};
-pub(crate) use wire::Attributes;
+pub(crate) use wire::{Attributes, Upload};
 
 pub(crate) const ID: &str = "org.farma.sftp";
 pub(crate) const FLAG: &str = "--sftp-provider";

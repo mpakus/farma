@@ -338,6 +338,7 @@ fn trash_prompt(sources: &[crate::copy::RemovalTarget]) -> String {
     i18n::format("Move {0} to Trash?\n{1}", &[&selection, &recovery])
 }
 
+const UPLOAD_CHOICES: &[Button] = &[COPY_CHOICES[0], COPY_CHOICES[1], COPY_CHOICES[2], CANCEL];
 const COPY_CHOICES: &[Button] = &[
     ("Overwrite", KeyCode::Char('o')),
     ("Skip", KeyCode::Char('s')),
@@ -378,6 +379,8 @@ impl crate::Dialog {
         use crate::zip_write::Change;
         use crate::{Dialog, Operation};
         let (buttons, field, initial): (&'static [Button], _, _) = match self {
+            Dialog::Upload(_) => (&[("Upload", KeyCode::Enter), CANCEL], false, 0),
+            Dialog::UploadConflict { .. } => (UPLOAD_CHOICES, false, 1),
             Dialog::LocalCopy(copy) => return copy.controls(),
             Dialog::Filter(_) => (SAVE_FILTER, true, 0),
             Dialog::Mask { .. } => (FILTER_KEYS, true, 0),
@@ -569,6 +572,8 @@ impl crate::Dialog {
         use crate::zip_write::Change;
         use crate::{Dialog, Operation, display_path};
         let (title, body, field, warning) = match self {
+            Dialog::Upload(plan)=>(i18n::tr("SFTP upload"),plan.prompt(),None,false),
+            Dialog::UploadConflict{target,..}=>(i18n::tr("Destination exists"),conflict_body(target,false,false),None,true),
             Dialog::Filter(form) => (i18n::tr("Named filter"),form.body(),Some(form.input()),false),
             Dialog::Attributes(form) => (i18n::tr("File attributes"), form.body(), Some(form.input()), false),
             Dialog::LocalCopy(copy) => (i18n::tr("Copy selection"), copy.description(), copy.field(), false),

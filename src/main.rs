@@ -99,6 +99,7 @@ enum Operation {
     Links,
     Attributes,
     Copy,
+    Upload,
     Move,
     Trash,
     Delete,
@@ -112,6 +113,7 @@ impl Operation {
             Self::Links => i18n::tr("Create links"),
             Self::Attributes => i18n::tr("File attributes"),
             Self::Copy => i18n::tr("Copy"),
+            Self::Upload => i18n::tr("SFTP upload"),
             Self::Move => i18n::tr("Move"),
             Self::Trash => i18n::tr("Trash"),
             Self::Delete => i18n::tr("Delete"),
@@ -125,6 +127,7 @@ impl Operation {
             Self::Links => i18n::tr("Creating links"),
             Self::Attributes => i18n::tr("Updating attributes"),
             Self::Copy => i18n::tr("Copying"),
+            Self::Upload => i18n::tr("SFTP upload"),
             Self::Move => i18n::tr("Moving"),
             Self::Trash => i18n::tr("Moving to Trash"),
             Self::Delete => i18n::tr("Deleting"),
@@ -134,7 +137,7 @@ impl Operation {
 
     fn cancelling(self) -> &'static str {
         i18n::tr(match self {
-            Self::Batch | Self::Links | Self::Attributes => "Cancelling operation",
+            Self::Batch | Self::Links | Self::Attributes | Self::Upload => "Cancelling operation",
             Self::Copy => "Cancelling copy",
             Self::Move => "Cancelling move",
             Self::Trash => "Cancelling trash",
@@ -147,8 +150,12 @@ impl Operation {
         let cancelled =
             report.cancelled && (!matches!(self, Self::Archive(_)) || report.copied == 0);
         let template = match (self, cancelled) {
-            (Self::Copy, false) => "Copy finished · {0} copied · {1} skipped · {2} errors",
-            (Self::Copy, true) => "Copy cancelled · {0} copied · {1} skipped · {2} errors",
+            (Self::Copy | Self::Upload, false) => {
+                "Copy finished · {0} copied · {1} skipped · {2} errors"
+            }
+            (Self::Copy | Self::Upload, true) => {
+                "Copy cancelled · {0} copied · {1} skipped · {2} errors"
+            }
             (Self::Move, false) => "Move finished · {0} moved · {1} skipped · {2} errors",
             (Self::Move, true) => "Move cancelled · {0} moved · {1} skipped · {2} errors",
             (Self::Trash, false) => "Trash finished · {0} trashed · {1} skipped · {2} errors",
@@ -203,6 +210,11 @@ enum MaskAction {
 }
 
 enum Dialog {
+    Upload(sftp::Upload),
+    UploadConflict {
+        target: PathBuf,
+        respond: SyncSender<Decision>,
+    },
     Filter(Box<filters::Form>),
     Attributes(Box<attributes::Form>),
     LocalCopy(copy_dialog::LocalCopy),
@@ -254,6 +266,7 @@ fn collision_key(key: KeyCode, regular: bool, remember: bool) -> Option<Decision
 }
 
 enum Opened {
+    Upload(sftp::Upload),
     Sets(working_sets::Reply),
     Batch(copy::batch::Batch),
     ProviderDirectory(Vec<provider_browser::Level>, Vec<plugins::PanelItem>),
@@ -273,6 +286,7 @@ enum Opened {
 }
 
 struct Opening {
+    upload_summary: Option<String>,
     cancel: Arc<AtomicBool>,
     task: JoinHandle<io::Result<Opened>>,
 }
@@ -433,6 +447,10 @@ impl App {
             self.controls.hidden = None;
         }
         let areas = self.controls.place(body);
+        let uploading = self
+            .provider_browser
+            .as_ref()
+            .is_some_and(|b| b.local_focus);
         if self.console.visible
             || self.controls.hidden.is_some()
             || areas.iter().any(|a| a.height < body.height)
@@ -450,6 +468,8 @@ impl App {
                 }
                 if let Some(temporary) = &mut self.temp_panels[index] {
                     temporary.draw(frame, area, index == self.active);
+                } else if uploading && index != self.active {
+                    panel.draw(frame, area, true);
                 } else if index != self.active
                     && let Some(tree) = &mut self.tree
                 {
@@ -561,6 +581,11 @@ impl App {
         } else {
             u16::try_from(self.status.lines().take(2).count()).expect("two status rows")
         }
+    }
+
+    fn show_dialog(&mut self, dialog: Dialog) {
+        self.dialog_state = dialog_ui::State::default();
+        self.dialog = Some(dialog);
     }
 
     fn draw_dialog(&mut self, frame: &mut Frame) {
@@ -1786,16 +1811,36 @@ impl App {
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&cancel);
         let task = spawn_blocking(move || operation(&flag));
-        self.opening = Some(Opening { cancel, task });
+        self.opening = Some(Opening {
+            cancel,
+            task,
+            upload_summary: None,
+        });
     }
 
     fn finish_open(&mut self, opened: io::Result<Opened>) {
         let opening = self.opening.take();
-        let committed = matches!(&opened, Ok(Opened::Sets(reply)) if reply.committed());
+        if let Some(summary) = opening.as_ref().and_then(|o| o.upload_summary.as_ref()) {
+            self.status.clone_from(summary);
+            if let Err(error) = &opened {
+                self.status.push('\n');
+                self.status.push_str(&i18n::format(
+                    "Refresh failed: {0}",
+                    &[&status_line(&error.to_string())],
+                ));
+                return;
+            }
+        }
+        let committed = opening.as_ref().is_some_and(|o| o.upload_summary.is_some())
+            || matches!(&opened, Ok(Opened::Sets(reply)) if reply.committed());
         if !committed && opening.is_some_and(|opening| opening.cancel.load(Relaxed)) {
             self.status = i18n::tr("Open cancelled.").into();
             return;
         }
+        self.apply_opened(opened);
+    }
+
+    fn apply_opened(&mut self, opened: io::Result<Opened>) {
         match opened {
             Ok(Opened::Batch(batch)) => {
                 self.batch = Some(batch::Form::new(batch));
@@ -1807,6 +1852,7 @@ impl App {
                 }
             }
             Ok(Opened::Sets(reply)) => self.finish_sets(reply),
+            Ok(Opened::Upload(plan)) => self.show_dialog(Dialog::Upload(plan)),
             Ok(Opened::SafeChanged) => self.status = i18n::tr("Safe updated.").into(),
             Ok(Opened::ProviderView(file)) => {
                 if let Some(browser) = &mut self.provider_browser {
@@ -2163,6 +2209,12 @@ impl App {
             self.dialog = Some(dialog);
             return;
         };
+        if let Dialog::UploadConflict { respond, .. } = &dialog
+            && let Some(choice) = collision_key(key.code, false, false)
+        {
+            let _ = respond.send(choice);
+            return;
+        }
         if let Dialog::Collision {
             regular,
             remember,
@@ -2249,6 +2301,9 @@ impl App {
                     self.dialog = Some(Dialog::Attributes(form));
                 }
             },
+            Dialog::Upload(plan) if key.code == KeyCode::Enter => {
+                self.start_job(Operation::Upload, copy::start_upload(plan));
+            }
             Dialog::Update(_) if key.code == KeyCode::Esc => self.defer_update(),
             Dialog::Update(offer) if key.code == KeyCode::Enter => self.accept_update(offer),
             Dialog::Update(offer) if key.code == KeyCode::F(12) => self.skip_update(&offer),
@@ -2307,7 +2362,8 @@ impl App {
             {
                 self.start_zip(change, archive);
             }
-            Dialog::Collision {
+            Dialog::UploadConflict { respond, .. }
+            | Dialog::Collision {
                 regular: true,
                 remember: false,
                 respond,
@@ -2511,7 +2567,7 @@ impl App {
                 Err(error) => i18n::format("Compare: {0}", &[&status_line(&error.to_string())]),
             };
         }
-        let Some((_, job)) = &self.job else {
+        let Some((operation, job)) = &self.job else {
             return;
         };
         match job.events.try_recv() {
@@ -2522,11 +2578,15 @@ impl App {
             }) if !job.cancel.load(Relaxed) => {
                 self.help = None;
                 self.dialog_state = dialog_ui::State::default();
-                self.dialog = Some(Dialog::Collision {
-                    regular,
-                    remember: false,
-                    target,
-                    respond,
+                self.dialog = Some(if matches!(operation, Operation::Upload) {
+                    Dialog::UploadConflict { target, respond }
+                } else {
+                    Dialog::Collision {
+                        regular,
+                        remember: false,
+                        target,
+                        respond,
+                    }
                 });
             }
             Ok(CopyEvent::Conflict { respond, .. }) => {
@@ -2572,7 +2632,11 @@ impl App {
                 && report.skipped == 0
                 && let Some(browser) = &mut self.provider_browser
             {
-                browser.clear_marks();
+                if matches!(operation, Operation::Upload) {
+                    self.panels[self.active ^ 1].clear_marks();
+                } else {
+                    browser.clear_marks();
+                }
             }
             let mut status = operation.summary(&report);
             if let Some(detail) = report.errors.first().or_else(|| report.notes.first()) {
@@ -2596,6 +2660,16 @@ impl App {
                     "Refresh failed: {0}",
                     &[&status_line(&error.to_string())],
                 ));
+            }
+            if matches!(operation, Operation::Upload)
+                && report.copied > 0
+                && report.errors.is_empty()
+            {
+                self.refresh_sftp();
+                if let Some(opening) = &mut self.opening {
+                    opening.upload_summary = Some(status);
+                    return;
+                }
             }
             status
         } else {

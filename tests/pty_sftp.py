@@ -404,7 +404,37 @@ async def live(binary, root):
     paused, resume = threading.Event(), threading.Event()
     resume.set()
 
+    fault = {}
+
     class Files(asyncssh.SFTPServer):
+        async def write(self, file_obj, offset, data):
+            if offset == 32768:
+                if fault.get("case") == "write_fail":
+                    raise asyncssh.SFTPFailure("write rejected")
+                if not resume.is_set() and fault.get("case") != "cancel_backup":
+                    paused.set()
+                    await asyncio.to_thread(resume.wait, 12)
+            return super().write(file_obj, offset, data)
+
+        def remove(self, path):
+            if path.endswith(b".bak") and fault.get("case") == "keep_backup":
+                raise asyncssh.SFTPFailure("cleanup rejected")
+            return super().remove(path)
+
+        async def rename(self, oldpath, newpath):
+            if oldpath.endswith(b".part") and fault.get("case") in ("publish_fail", "rollback_conflict"):
+                assert fault["backed_up"]
+                if fault["case"] == "rollback_conflict":
+                    (home / newpath.decode()).write_bytes(b"replacement")
+                raise asyncssh.SFTPFailure("publish rejected")
+            result = super().rename(oldpath, newpath)
+            if newpath.endswith(b".bak"):
+                fault["backed_up"] = True
+                if fault.get("case") == "cancel_backup":
+                    paused.set()
+                    await asyncio.to_thread(resume.wait, 12)
+            return result
+
         async def read(self, file_obj, offset, size):
             if offset == 32768 and not resume.is_set():
                 paused.set()
@@ -469,7 +499,10 @@ async def live(binary, root):
         assert note.read_text().startswith("Hello from SFTP\n")
         print("Live SFTP key and Safe password, nested Unicode names, changed host key, session reuse, F3 and removal passed.")
 
-        downloads(binary, root, env, paused, resume)
+        if "--uploads" not in sys.argv:
+            downloads(binary, root, env, paused, resume)
+        from pty_sftp_upload import uploads
+        uploads(binary, root, env, paused, resume, fault, panel, close)
 
     async with server:
         await asyncio.to_thread(run)
