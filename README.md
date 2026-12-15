@@ -2,7 +2,7 @@
 
 Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-**New in v0.42.0** · [Download files over SFTP](#sftp-and-farma-safe) with F5. Mark several files, choose a local folder and resolve conflicts before writing. Esc cancels an active download.
+**New in v0.43.0** · [Upload files over SFTP](#sftp-and-farma-safe). In a remote folder, press **Tab**, mark local files and press **F5**. Choose what to do with each conflict. Esc cancels the transfer.
 
 ## Install
 
@@ -34,16 +34,16 @@ Automatic checks start **off**. For background checks, choose **F9 → Options �
 
 The standalone updater verifies the archive’s SHA-256 against GitHub’s release metadata and stages the complete package before switching versions. Press **Esc** from the panels to cancel a standalone download. [Installation channels and backups](docs/install.md#updates-from-inside-farma)
 
-## Download prebuilt binaries · v0.42.0
+## Download prebuilt binaries · v0.43.0
 
 | Platform | Archive | SHA-256 |
 | --- | --- | --- |
-| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.42.0/farma-0.42.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.42.0/farma-0.42.0-aarch64-apple-darwin.tar.gz.sha256) |
-| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.42.0/farma-0.42.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.42.0/farma-0.42.0-x86_64-apple-darwin.tar.gz.sha256) |
-| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.42.0/farma-0.42.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.42.0/farma-0.42.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
-| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.42.0/farma-0.42.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.42.0/farma-0.42.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
+| macOS · Apple silicon | [Download](https://github.com/mpakus/farma/releases/download/v0.43.0/farma-0.43.0-aarch64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.43.0/farma-0.43.0-aarch64-apple-darwin.tar.gz.sha256) |
+| macOS · Intel x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.43.0/farma-0.43.0-x86_64-apple-darwin.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.43.0/farma-0.43.0-x86_64-apple-darwin.tar.gz.sha256) |
+| Linux · ARM64 | [Download](https://github.com/mpakus/farma/releases/download/v0.43.0/farma-0.43.0-aarch64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.43.0/farma-0.43.0-aarch64-unknown-linux-gnu.tar.gz.sha256) |
+| Linux · x86-64 | [Download](https://github.com/mpakus/farma/releases/download/v0.43.0/farma-0.43.0-x86_64-unknown-linux-gnu.tar.gz) | [Checksum](https://github.com/mpakus/farma/releases/download/v0.43.0/farma-0.43.0-x86_64-unknown-linux-gnu.tar.gz.sha256) |
 
-Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.42.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.42.0) · [Changelog](CHANGELOG.md)
+Verify the SHA-256 checksum, extract the archive and run `bin/farma` from the extracted directory. The macOS binaries are signed with Developer ID and notarized by Apple. [Installation guide](docs/install.md) · [v0.43.0 release and installer](https://github.com/mpakus/farma/releases/tag/v0.43.0) · [Changelog](CHANGELOG.md)
 
 ## Feature guide
 
@@ -489,13 +489,17 @@ To add another provider, install its directory under `plugins/` beside your `con
 4. To download a file, place the cursor on it and press **F5**. To download several files, use **Insert** to mark and advance or **Space** to toggle a mark. Marks take priority over the cursor.
 5. Press **Enter** to use the opposite local panel’s folder. To change it, press **Shift+Tab**, then **Ctrl+U** and type or paste an existing folder path. Relative paths start at the suggested folder.
 
-If a regular file already exists, choose **O** to overwrite, **S** to skip, **R** to rename or **A** to append. [Remember a choice](#copy-conflicts) with **M** for the current job. **Esc** or **Ctrl+C** stops the transfer. Completed files remain in place. Farma discards the partial file and leaves an existing destination intact.
+For a **download** conflict, choose **O** to overwrite, **S** to skip, **R** to rename or **A** to append. [Remember a choice](#copy-conflicts) with **M** for the current job. **Esc** or **Ctrl+C** stops the transfer. Completed files remain in place. Farma discards the partial file and leaves an existing destination intact.
+
+**To upload**, open your source folder in the opposite local panel before connecting. Browse to the remote destination, press **Tab** to focus the local files, then select a file or mark several with **Insert** or **Space**. Press **F5**, check the profile and folder, then press **Enter**. **Tab** returns to the remote listing.
+
+For each existing remote file, press **Enter** or **S** to skip, **R** to use a new name, **O** to overwrite or **Esc** to cancel. **Esc** or **Ctrl+C** during transfer stops the batch. Completed uploads stay in place. Farma stages each file privately and requests owner-only permissions, including on replacement. Overwriting briefly moves the original aside. If publication fails, Farma tries to restore it without replacing a competing file. If a connection drops or recovery fails, check the reported `.bak` or `.part` path before retrying. [Recovery steps and limits](docs/plugins.md#upload-recovery)
 
 **Ctrl+R** reloads a folder. After a dropped or interrupted read, **Ctrl+R** returns to the profile list so you can reconnect. Farma checks remote metadata and the number of bytes read. SFTP v3 can miss changes that preserve all reported attributes, including size and the modification time in whole seconds.
 
 For a password login, select the profile and press **F4** before connecting. Type the remote password, then enter and confirm a separate Safe passphrase of at least 12 characters. When you open that profile again, enter its Safe passphrase. **F8** on the profile asks for the passphrase and forgets the saved password. It leaves the remote account and files untouched.
 
-Farma Safe encrypts each saved password. Keep the passphrase somewhere safe. Farma cannot recover it. F3 snapshots are limited to 64 MiB. F5 streams larger regular files to disk. Folder downloads, uploads and remote edits remain unavailable. [SSH profile example, Safe commands and limits](docs/plugins.md#sftp-workspace-and-farma-safe)
+Farma Safe encrypts each saved password. Keep the passphrase somewhere safe. Farma cannot recover it. F3 snapshots are limited to 64 MiB. F5 streams larger regular files to disk. Transfers support regular files only. Recursive folders and remote editing remain unavailable. [SSH profile example, Safe commands and limits](docs/plugins.md#sftp-workspace-and-farma-safe)
 
 ### Docker explorer
 
@@ -713,7 +717,7 @@ The local reference checkout, when present at `Far-Manager/`, contains excerpts 
 | Document | What it covers |
 | --- | --- |
 | [Source map](docs/source-map.md) | Which code belongs to which project, how commands reach the editor and plugins, and where to check an ambiguous behavior |
-| [Feature and plugin roadmap](docs/PLAN.md) | 40 of 42 items shipped through v0.42.0. [Remaining work](docs/PLAN.md#remaining-work) covers interactive agents and patch review. |
+| [Feature and plugin roadmap](docs/PLAN.md) | 40 of 42 items shipped through v0.43.0. [Remaining work](docs/PLAN.md#remaining-work) covers interactive agents and patch review. |
 | [Far compatibility audit](docs/far-parity.md) | How the shipped keyboard, file, editor and plugin workflows compare with Far Manager |
 | [Architecture](docs/architecture.md) | Terminal and shell ownership, async scheduling, filesystem semantics, editing and memory limits |
 | [Plugin contract and format support](docs/plugins.md) | Shipped panel and preview protocols, editor integrations, archive formats and proposed API extensions |

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.43.0 · 2026-12-14
+
+- In F11 → SFTP, open the destination, press Tab to focus local files, mark files with Insert or Space and press F5. Confirm the remote profile and folder.
+- Skip, rename or overwrite each existing file. Esc or Ctrl+C cancels the batch. Earlier completed files stay in place.
+- Uploads check local and remote metadata and stage each regular file privately. Overwrites request owner-only permissions and briefly move the old file aside. If publication fails, Farma attempts to restore it. Check reported recovery paths after a disconnect or blocked rollback.
+- All upload controls are translated into the eight interface languages. Recursive transfers and remote editing remain open.
+
 ## v0.42.0 · 2026-12-14
 
 - Open F11 → SFTP and press F5 to download the cursor file or marked regular files. Choose an existing local folder and use Esc or Ctrl+C to cancel.
