@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.42.0 · 2026-12-14
+
+- Open F11 → SFTP and press F5 to download the cursor file or marked regular files. Choose an existing local folder and use Esc or Ctrl+C to cancel.
+- Handle existing files with overwrite, skip, rename or append. Completed files survive cancellation. Partial downloads are discarded.
+- Farma checks the remote path, open handle and byte count against the listing, and rechecks the destination before publishing. Changes that preserve all SFTP v3 metadata can go undetected.
+- Downloads stream past the 64 MiB viewer limit. New controls are available in all eight interface languages.
+
 ## v0.41.0 · 2026-12-14
 
 - In Alt+F8, Alt+F11 and Alt+F12, use Insert to lock or unlock an entry and Shift+Delete to remove an unlocked entry. Locked rows survive restarts and normal history rotation.

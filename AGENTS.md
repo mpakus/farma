@@ -17,6 +17,8 @@ When behavior changes, update the relevant audit row and any affected plan item.
 
 ## Regression checks
 
+- For SFTP downloads, run `python3 tests/pty_sftp.py target/debug/farma` and repeat with `--live` using AsyncSSH on macOS and Linux. The live fixture uses a disposable loopback server. Verify F5 through F11, marks A/B with C focused, stale path and handle metadata, changing destinations during confirmation and streaming, cancellation after a completed file, staging cleanup and a file over 64 MiB. Keep the SFTP snapshot private to the built-in browser. External panel IDs carry no local filesystem authority.
+
 - For history and customization changes, run `tests/pty_customization.py`, `tests/pty_folders.py`, `tests/pty_documents.py`, `tests/pty_commands.py` and `tests/pty_actions.py` on both platforms. Verify Insert and Shift+Delete inside each list, lock retention across restart and eviction, disabled recording and independent shortcut slots. Exercise nested F2 keys, duplicate siblings, remapped panel actions and F2 save in the editor. Check the original flat menu, concurrent settings changes, unrelated TOML comments, cancellation and the arguments received by a disposable command.
 
 - For copy, delete or comparison changes, exercise marks A/B with the cursor on C through the default keys and a writable ZIP. Check both comparison modes, exact marked sides, directory exclusion in metadata mode, and cancellation. Run `tests/pty_cursor_ops.py`, `tests/pty_file_ops.py` and `tests/pty_compare_plugins.py` on macOS and Linux.

@@ -1,6 +1,6 @@
 # Runtime and filesystem design
 
-Farma v0.41.0 ships one Rust terminal executable. The panel model, file jobs, viewer, editor and archive worker live in that binary. External panel and preview providers run as separate processes. The [plugin guide](plugins.md) documents their current contracts. The [compatibility audit](far-parity.md) links workflows to tests.
+Farma v0.42.0 ships one Rust terminal executable. The panel model, file jobs, viewer, editor and archive worker live in that binary. External panel and preview providers run as separate processes. The [plugin guide](plugins.md) documents their current contracts. The [compatibility audit](far-parity.md) links workflows to tests.
 
 [History entries](../src/history.rs) retain their original JSON representation when unlocked. A locked row wraps the original value in a `locked` field. [Profile writes](../src/profile_data.rs) serialize cooperating writers using a separate lock file. [Interactive customization](../src/customize.rs) checks the loaded TOML against disk under that lock, replaces one section, validates the full configuration and atomically publishes the new file before changing live settings.
 
@@ -45,7 +45,7 @@ The component choices below include proposed refinements. Concurrent file jobs, 
 
 ## Local and virtual files
 
-Today local operations use Unix paths, [archive operations](../src/archive.rs) validate indexed members, [external panels](../src/panel_provider.rs) use opaque IDs and [temporary panels](../src/temp_panel.rs) retain the provenance of each search hit. Only the host can route a temporary row back to its original file. The [SFTP browser](../src/provider_browser.rs) is read-only.
+Today local operations use Unix paths, [archive operations](../src/archive.rs) validate indexed members, [external panels](../src/panel_provider.rs) use opaque IDs and [temporary panels](../src/temp_panel.rs) retain the provenance of each search hit. Only the host can route a temporary row back to its original file. The [SFTP browser](../src/provider_browser.rs) uses read-only remote requests. F5 passes a snapshot of the selected rows to the [copy worker](../src/copy.rs), which streams through the existing SSH session into local staging files. [Transfer safeguards](plugins.md#sftp-workspace-and-farma-safe)
 
 ### Proposed shared model
 
