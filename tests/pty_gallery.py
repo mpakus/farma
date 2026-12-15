@@ -212,6 +212,15 @@ def fullscreen(binary, root):
 
 
 def review_bindings(binary, root):
+    def open_and_close(keys, title):
+        t.send(keys)
+        # Wait for the entire review footer. A partial redraw can still contain
+        # the old panel key bar, making the following Esc race the next F9.
+        t.wait_screen(title, lambda s: title in s.splitlines()[-1] and "8Delete" not in s
+                      and s.rstrip().endswith("· Esc") and "▀" in s)
+        t.send(ESC)
+        t.wait_panels(absent=title)
+
     left, right = panes(root, "bindings")
     profile = root / "review-profile"
     profile.mkdir()
@@ -221,22 +230,10 @@ def review_bindings(binary, root):
         t.wait_panels()
         t.send(HOME + DOWN + b"\x1b8")
         t.wait_for("Mark two photos")
-        t.send(INSERT + b"\x1b8")
-        t.wait_for("Compare two shots · Fit")
-        t.send(ESC)
-        t.wait_panels()
-        t.send(b"\x1b7")
-        t.wait_for("Full-screen preview")
-        t.send(ESC)
-        t.wait_panels()
-        t.send(F9 + RIGHT + END + UP + ENTER)
-        t.wait_for("Compare two shots · Fit")
-        t.send(ESC)
-        t.wait_panels()
-        t.send(F9 + RIGHT + END + UP * 2 + ENTER)
-        t.wait_for("Full-screen preview · Fit")
-        t.send(ESC)
-        t.wait_panels()
+        open_and_close(INSERT + b"\x1b8", "Compare two shots · Fit")
+        open_and_close(b"\x1b7", "Full-screen preview · Fit")
+        open_and_close(F9 + RIGHT + END + UP + ENTER, "Compare two shots · Fit")
+        open_and_close(F9 + RIGHT + END + UP * 2 + ENTER, "Full-screen preview · Fit")
         t.send(F10)
 
 
