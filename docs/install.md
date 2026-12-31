@@ -57,10 +57,9 @@ Farma 0.45.0 can use [Terminal Graphics Kit](https://github.com/terminal-graphic
 # Apple silicon
 brew install --cask terminal-graphics/tap/tgk
 
-# Run the source build with TGK enabled for this session
-cargo build --release --locked
-target/release/farma --doctor
-FARMA_GRAPHICS=tgk target/release/farma
+# Check the installed tools and enable TGK for this session
+farma --doctor
+FARMA_GRAPHICS=tgk farma
 ```
 
 Set `FARMA_TGK` to the absolute path of the TGK `tg` executable if another program has the same name. An empty value disables the helper. The doctor reports discovery only. Its exit status still depends on the five PDF and video checks.
@@ -128,7 +127,7 @@ python3 scripts/check_install.py target/dist/PACKAGE.tar.gz
 python3 scripts/check_install.py target/dist/PACKAGE.tar.gz --with-helpers
 ```
 
-The standard suite includes grid navigation, full-screen review and two-shot comparison for v0.44.0 and later. The second command requires the media helpers and exercises video and PDF previews. Add `--with-gallery-media` with the [camera tools](#optional-camera-previews) installed to check HEIC, DNG, large photos and video posters against the packaged binary. Pass `--rust-analyzer PATH` to include real language-server completion. Pass `--cross-device-dir DIR` to exercise Trash recovery and folder moves with a writable test directory on a separate mounted filesystem. Source and native test coverage, signature state, and benchmark results remain separate parts of release qualification.
+The standard suite includes grid navigation, full-screen review and two-shot comparison for v0.44.0 and later. The second command requires the media helpers and exercises video and PDF previews. From v0.45.0 it also checks TGK playback and fallback with a protocol fixture and real FFmpeg. If the system FFmpeg lacks a fixture encoder, pass `--fixture-ffmpeg PATH` to generate the media files with a separate encoder. Playback still uses FFmpeg on PATH. Add `--with-gallery-media` with the [camera tools](#optional-camera-previews) installed to check HEIC, DNG, large photos and video posters against the packaged binary. Pass `--rust-analyzer PATH` to include real language-server completion. Pass `--cross-device-dir DIR` to exercise Trash recovery and folder moves with a writable test directory on a separate mounted filesystem. Source and native test coverage, signature state, and benchmark results remain separate parts of release qualification.
 
 
 ## Publish installers for a release

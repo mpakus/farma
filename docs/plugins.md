@@ -1,6 +1,6 @@
 # Plugin API and format support
 
-Farma 0.44.0 discovers file-panel and Quick View providers by manifest. External editor actions, highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The [unified protocol](#proposed-unified-wire-contract) and extension roles below are design proposals. Use [the current entry points](PLAN.md#what-a-plugin-can-do-today) for integrations. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
+Farma 0.45.0 discovers file-panel and Quick View providers by manifest. External editor actions, highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The [unified protocol](#proposed-unified-wire-contract) and extension roles below are design proposals. Use [the current entry points](PLAN.md#what-a-plugin-can-do-today) for integrations. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
 
 ## Editor plugins in Farma
 
@@ -310,14 +310,14 @@ We evaluated the Rust `rars` 0.13.2 builder as an embedded writer. The published
 
 Ctrl+Q previews the selected entry in the other panel. Farma debounces cursor changes, cancels superseded work and retains one decoded result. Local terminals with Kitty graphics support display pixel images. Other terminals and SSH sessions use RGB half-blocks. `NO_COLOR` or a dumb terminal uses grayscale characters. [Quick View controls](../README.md#preview-files-and-update-zip-archives)
 
-| Content | Quick View in v0.44.0 | Limits and fallback |
+| Content | Quick View in v0.45.0 | Limits and fallback |
 | --- | --- | --- |
 | Text, source, binary | The [built-in preview](../src/preview.rs) reads up to 32 KiB, including UTF-16 and legacy text. | Binary data can show metadata. Open F3 for text/hex switching, wrap, search and byte navigation. |
-| PNG, JPEG, GIF, WebP | The built-in decoder bounds dimensions and decoded bytes. Still previews retain up to 1280 pixels on the longest edge for fit and centered zoom. | Animated GIF/WebP show their first frame. Unsupported terminals use character cells. |
+| PNG, JPEG, GIF, WebP | The built-in decoder bounds dimensions and decoded bytes. Still previews retain up to 1280 pixels on the longest edge for fit and centered zoom. | Animated GIF and WebP show their first frame by default. [Optional TGK](#tgk-media) plays animations, including APNG, and adds AVIF, JPEG XL and simple SVG previews. |
 | HEIC and camera RAW | Optional [camera tools](install.md#optional-camera-previews) generate the preview. | [Format and size limits](#gallery-media) apply to both Quick View and the gallery. |
 | PDF | Optional Poppler tools for a selected page’s text and a scaled raster. Page navigation starts at page 1. [Poppler](https://poppler.freedesktop.org/) | Text and raster requests report errors separately. Check helper availability with [`farma --doctor`](install.md#optional-pdf-and-video-previews). |
 | DOCX, ODT | Read bounded paragraph text from the document XML inside the ZIP container. Use an XML reader with external resolution disabled. Preserve paragraph breaks and ignore embedded active content. | Text preview on both platforms. Layout fidelity, legacy binary DOC, spreadsheets and slide rendering require separate adapters. |
-| Video | ffprobe reads stream metadata. FFmpeg decodes frames at the beginning, midpoint, end or a stepped timestamp using a seekable file descriptor. | Local videos open through the system player or `FARMA_PLAYER`. Extract archive videos before starting an external player. |
+| Video | ffprobe reads stream metadata. FFmpeg decodes frames at the beginning, midpoint, end or a stepped timestamp using a seekable file descriptor. | With [TGK](#tgk-media), Alt+6 plays a silent preview. Ctrl+P opens local videos through the system player or `FARMA_PLAYER`. Extract archive videos before starting an external player. |
 
 Local preview inputs are capped at 192 MiB for JPEG, PNG and camera files, 48 MiB for GIF and WebP, 24 MiB for DOCX/ODT, and 160 MiB for PDF. Local videos use the original open file without whole-file staging. Archive previews use the archive reader’s 64 MiB staging limit. Media helpers run in private scratch directories with bounded output and an eight-second request deadline. Linux enforces a virtual-memory limit, while macOS samples helper resident memory. Cancellation terminates and reaps the running helper. Video probing and decoding are restricted to supported local containers.
 

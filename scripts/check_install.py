@@ -179,8 +179,12 @@ def verify_install(args):
                 suites.append("pty_rich.py")
                 if major_minor >= (0, 5):
                     suites.append("pty_media.py")
+                if major_minor >= (0, 45):
+                    suites.append("pty_tgk.py")
             for suite in suites:
                 command = [sys.executable, ROOT / "tests" / suite, binary]
+                if suite == "pty_media.py" and args.fixture_ffmpeg:
+                    command.extend(("--fixture-ffmpeg", args.fixture_ffmpeg.resolve()))
                 if suite == "pty_editor.py" and args.rust_analyzer:
                     command.extend(("--rust-analyzer", args.rust_analyzer))
                 if suite == "pty_file_ops.py" and args.cross_device_dir:
@@ -196,6 +200,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--with-helpers", action="store_true", help="require and test FFmpeg and Poppler")
+    parser.add_argument("--fixture-ffmpeg", type=Path, help="use a separate encoder for media test fixtures")
     parser.add_argument("--with-gallery-media", action="store_true",
                         help="test HEIC, DNG, large photos and video posters with FFmpeg, libheif and LibRaw")
     parser.add_argument("--rust-analyzer", type=Path, help="run the editor PTY against this language server")

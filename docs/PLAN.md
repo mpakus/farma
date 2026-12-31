@@ -1,12 +1,14 @@
 # Farma roadmap
 
-**41 of 43 workflows shipped through [Farma v0.44.0][farma].** Two plugins remain planned. The IDs stay fixed across releases. Reviewed on 2026-12-15.
+**41 of 43 workflows shipped through [Farma v0.45.0][farma].** Two plugins remain planned. The IDs stay fixed across releases. Reviewed on 2026-12-31.
 
 | Track | Shipped | Partial | Planned | Total |
 | --- | ---: | ---: | ---: | ---: |
 | [Core features](#core-roadmap) | 31 | 0 | 0 | 31 |
 | [Plugins and host features](#plugin-roadmap) | 10 | 0 | 2 | 12 |
 | **Total** | **41** | **0** | **2** | **43** |
+
+**Shipped in v0.45.0** · [Optional TGK previews](install.md#optional-tgk-previews) add animated images and silent video playback to Quick View and the [thumbnail gallery](#thumbnail-gallery). Press Alt+6 to play or stop the focused preview.
 
 **Shipped in v0.44.0** · [Thumbnail gallery](#thumbnail-gallery) adds photo and video thumbnails to either local panel. Alt+4 fills the terminal with one image. Alt+5 compares two shots at the same zoom. [Screenshots and controls](../README.md#review-photos-in-a-thumbnail-grid)
 
@@ -83,7 +85,7 @@ The release column records when the first complete workflow shipped. The descrip
 
 ### Thumbnail gallery
 
-**v0.45.0 source build** extends item 31 with [optional TGK previews](install.md#optional-tgk-previews). Alt+6 starts or stops playback on the focused tile, enlarged image, full-screen image or comparison side. Quick View uses the same [worker](../src/preview/tgk.rs) and can start a video from a selected poster. [Frame and fallback tests](../tests/pty_tgk.py)
+**v0.45.0** extends item 31 with [optional TGK previews](install.md#optional-tgk-previews). Alt+6 starts or stops playback on the focused tile, enlarged image, full-screen image or comparison side. Quick View uses the same [worker](../src/preview/tgk.rs) and can start a video from a selected poster. [Frame and fallback tests](../tests/pty_tgk.py)
 
 Choose **F9 → Left or Right → Thumbnails** for either panel independently. Keep the destination visible or display thumbnails on both sides. The grid uses the panel’s cursor, marks, sort order and filter. Folders and other file types stay reachable. [Controls](../README.md#review-photos-in-a-thumbnail-grid)
 
@@ -129,7 +131,7 @@ Far exposes separate entry points for plugin metadata, panel listings, file tran
 
 ## Far Manager plugin inventory
 
-Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma v0.44.0 covers the core SameFolder workflow and part of 12 others. AutoWrap remains open. DrawLine and HlfViewer are deferred. These are the first 16 rows below. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
+Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma v0.45.0 covers the core SameFolder workflow and part of 12 others. AutoWrap remains open. DrawLine and HlfViewer are deferred. These are the first 16 rows below. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
 
 **Available** covers the stated workflow through a Farma action. **Partial** means Farma covers part of the Far workflow. **Planned** points to a numbered proposal for the main workflow. **Open** means no numbered item covers it yet. **Deferred** identifies a possible later addition. These comparisons do not add tasks to the 43-item count.
 
@@ -161,7 +163,7 @@ Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma 
 
 ## Verification
 
-The [maintenance checks](far-parity.md#maintenance-checks) cover fixes already shipped for stale deletion confirmations, ZIP timestamps and FFmpeg last-frame previews. See the [v0.44.0 audit](far-parity.md#verification-scope) for checks repeated in this review. The platform results below come from their respective feature and release runs.
+The [maintenance checks](far-parity.md#maintenance-checks) cover fixes already shipped for stale deletion confirmations, ZIP timestamps and FFmpeg last-frame previews. See the [v0.45.0 audit](far-parity.md#verification-scope) for checks repeated in this review. The platform results below come from their respective feature and release runs.
 
 The comparison and plugin terminal tests copy marked differences in both directions, compare an archive with a folder, cancel a large comparison, and install a separate preview provider into a fresh profile. They exercise F11 reload, invalid manifests, failed launches and the built-in fallback. [Comparison and plugin tests](../tests/pty_compare_plugins.py)
 
@@ -213,7 +215,7 @@ The [Git tests](../tests/pty_git.py) cover search by hash and message, detached 
 [tree]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins
 [newarc]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc
 [newarcex]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc.ex
-[farma]: https://github.com/mpakus/farma/tree/v0.44.0
+[farma]: https://github.com/mpakus/farma/tree/v0.45.0
 [netbox-project]: https://github.com/michaellukashov/Far-NetBox
 [docker]: https://docs.docker.com/reference/cli/docker/context/
 [dockerlogs]: https://docs.docker.com/reference/cli/docker/container/logs/
