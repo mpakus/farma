@@ -4,6 +4,7 @@ use std::env;
 use std::io::{self, Write};
 use std::sync::Arc;
 
+use crossterm::SynchronizedUpdate;
 use image::{ImageBuffer, Rgb, imageops};
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -216,7 +217,8 @@ impl Graphics {
     ) {
         let slot = self.slots.entry(area).or_insert_with(|| {
             let id = self.next_id;
-            self.next_id = self.next_id.wrapping_add(1);
+            // Reserve a pair of IDs so the next frame can upload off screen.
+            self.next_id = self.next_id.wrapping_add(2);
             Slot::new(id)
         });
         let current = self.player.frame_for(image).unwrap_or(image);
@@ -325,13 +327,14 @@ impl Slot {
         {
             return Ok(());
         }
+        let replacing = !existing && self.shown.is_some();
+        let id = if replacing { self.id ^ 1 } else { self.id };
         if !existing {
-            self.remove_native(out)?;
             let mut chunks = png.as_bytes().chunks(4096).peekable();
             let mut first = true;
             while let Some(chunk) = chunks.next() {
                 if first {
-                    write!(out, "\x1b_Ga=t,f=100,i={},q=2,", self.id)?;
+                    write!(out, "\x1b_Ga=t,f=100,i={id},q=2,")?;
                     first = false;
                 } else {
                     out.write_all(b"\x1b_Gq=2,")?;
@@ -341,27 +344,46 @@ impl Slot {
                 out.write_all(b"\x1b\\")?;
             }
         }
+        if replacing {
+            // Keep the upload outside the update. Place first so terminals
+            // without synchronized updates also never see an empty slot.
+            out.sync_update(|out| {
+                Self::place(out, id, placement)?;
+                Self::delete(out, self.id)
+            })??;
+        } else {
+            Self::place(out, id, placement)?;
+            out.flush()?;
+        }
+        self.id = id;
+        self.shown = Some((png, placement));
+        Ok(())
+    }
+
+    fn place(out: &mut impl Write, id: u32, placement: Placement) -> io::Result<()> {
         // C=1 prevents a scroll at the edge. Save/restore the cursor that ratatui set.
         write!(
             out,
             "\x1b7\x1b[{};{}H\x1b_Ga=p,i={},p=1,x={},y={},w={},h={},c={},r={},C=1,q=2;\x1b\\\x1b8",
             placement.screen.y + 1,
             placement.screen.x + 1,
-            self.id,
+            id,
             placement.left,
             placement.top,
             placement.width,
             placement.height,
             placement.screen.width,
             placement.screen.height
-        )?;
-        self.shown = Some((png, placement));
-        out.flush()
+        )
+    }
+
+    fn delete(out: &mut impl Write, id: u32) -> io::Result<()> {
+        write!(out, "\x1b_Ga=d,d=I,i={id},q=2;\x1b\\")
     }
 
     fn remove_native(&mut self, out: &mut impl Write) -> io::Result<()> {
         if self.shown.take().is_some() {
-            write!(out, "\x1b_Ga=d,d=I,i={},q=2;\x1b\\", self.id)?;
+            Self::delete(out, self.id)?;
             out.flush()?;
         }
         Ok(())
@@ -397,6 +419,33 @@ mod tests {
         assert_eq!(zoom.label(), "8×");
         zoom.fit();
         assert_eq!(Placement::new(bounds, &image, zoom, (8, 16)), Some(fit));
+    }
+
+    #[test]
+    fn native_frames_alternate_ids_and_swap_only_after_upload() -> io::Result<()> {
+        let mut slot = Slot::new(120);
+        let placement = Placement {
+            screen: Rect::new(0, 0, 2, 1),
+            left: 0,
+            top: 0,
+            width: 12,
+            height: 6,
+        };
+        slot.wanted = Some((Arc::from("first"), placement));
+        slot.finish_frame(&mut Vec::new())?;
+        for (old, next) in [(120, 121), (121, 120)] {
+            let mut out = Vec::new();
+            slot.wanted = Some((Arc::from("next"), placement));
+            slot.finish_frame(&mut out)?;
+            let output = String::from_utf8(out).unwrap();
+            let (upload, swap) = output.split_once("\x1b[?2026h").unwrap();
+            assert!(upload.contains(&format!("a=t,f=100,i={next},")));
+            assert!(!upload.contains("a=d"));
+            let placed = swap.find(&format!("a=p,i={next},")).unwrap();
+            let deleted = swap.find(&format!("a=d,d=I,i={old},")).unwrap();
+            assert!(placed < deleted && swap.ends_with("\x1b[?2026l"));
+        }
+        Ok(())
     }
 
     #[test]

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.45.1 · 2026-12-31
+
+- Quick View and the gallery now show the whole SVG on Retina displays with TGK enabled. No shell-wide scale override is needed.
+- Native image previews keep the previous frame visible while the next one uploads, preventing blank flashes during animations and video playback.
+
 ## v0.45.0 · 2026-12-31
 
 - Set `FARMA_GRAPHICS=tgk` to use [Terminal Graphics Kit](docs/install.md#optional-tgk-previews) for local images in Quick View and the gallery. Preview AVIF, JPEG XL and simple SVG drawings. The focused GIF, animated WebP or APNG plays automatically.

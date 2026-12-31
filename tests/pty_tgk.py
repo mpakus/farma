@@ -14,7 +14,7 @@ from unittest.mock import patch
 import pty_smoke
 
 from pty_gallery import GRID, RIGHT, FULL, COMPARE, F3, ESC, F10, PHOTOS
-from pty_media import frame_color, raw_until
+from pty_media import KITTY, frame_color, raw_until
 from pty_rich import CTRL_Q, ENTER
 from pty_smoke import DOWN, HOME, INSERT, launch
 
@@ -39,8 +39,10 @@ def fixtures(root):
                     "-c:v", "mpeg4", "-pix_fmt", "yuv420p", "-threads", "1", movie],
                    input=pixels, check=True, timeout=25)
     (left / "C.png").write_bytes(PHOTOS["A.png"])
+    # At 2x device scale, cropping the raster at its CSS size loses the green corner.
     (left / "D.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60">'
-                                '<rect width="100" height="60" fill="#00ff00"/></svg>')
+                                '<rect width="100" height="60" fill="#ff0000"/>'
+                                '<rect x="60" y="36" width="40" height="24" fill="#00ff00"/></svg>')
     with zipfile.ZipFile(left / "E.zip", "w") as archive:
         archive.writestr("member.gif", GIF)
     return left, right
@@ -52,6 +54,7 @@ def fixture_server(root):
 import os, json, sys, base64, time
 from pathlib import Path
 assert sys.argv[1:] == ['serve', '--cache', 'cache']
+assert os.environ.get('TGK_SCALE') == '1'
 log = Path({str(root / 'calls')!r})
 mode = os.environ.get('FIXTURE_MODE')
 def emit(event, **fields):
@@ -156,7 +159,18 @@ def narrow_and_native(binary, panes, fake):
         with launch(binary, *panes, env=dict(env, TERM="xterm-kitty")) as term:
             term.wait_panels()
             term.send(HOME + DOWN + CTRL_Q)
-            raw_until(term, 0, lambda b: b.count(b"a=p,") >= 3)
+            data = raw_until(term, 0, lambda b: b.count(b"a=d,d=I") >= 2)
+            # While a replacement uploads and is placed, the previous frame must stay visible.
+            visible = set()
+            for opts, _ in KITTY.findall(data):
+                fields = dict(field.split(b"=", 1) for field in opts.split(b","))
+                if fields.get(b"a") == b"t":
+                    assert fields[b"i"] not in visible
+                elif fields.get(b"a") == b"p":
+                    visible.add(fields[b"i"])
+                elif fields.get(b"a") == b"d":
+                    visible.remove(fields[b"i"])
+                    assert visible, "animation removed the displayed frame before placing its successor"
             pos = len(term.output)
             term.send(CTRL_Q)
             raw_until(term, pos, lambda b: b"a=d,d=I" in b)
@@ -165,6 +179,7 @@ def narrow_and_native(binary, panes, fake):
 
 def motion(binary, root, panes, tg, live):
     env = settings(tg)
+    env["TGK_SCALE"] = "2"
     with launch(binary, *panes, env=env) as term:
         term.wait_panels()
         term.send(HOME + DOWN + CTRL_Q)

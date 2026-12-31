@@ -102,6 +102,9 @@ impl Server {
         let mut command = Command::new(program().ok_or_else(unavailable)?);
         command
             .args(["serve", "--cache", "cache"])
+            // TGK reports SVG layout in CSS pixels. Keep the raster in the
+            // same units so removing cell padding cannot crop a Retina frame.
+            .env("TGK_SCALE", "1")
             .current_dir(dir.path())
             .stdin(Stdio::piped());
         let mut pipe = Pipe::start(&mut command)?;

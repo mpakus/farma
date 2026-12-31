@@ -85,6 +85,8 @@ The release column records when the first complete workflow shipped. The descrip
 
 ### Thumbnail gallery
 
+**v0.45.1 source build** fixes Retina SVG framing and keeps the current image visible during frame uploads in the gallery and Quick View. [Ghostty checks](far-parity.md#verification-scope) · [Renderer](../src/quick_view/images.rs) · [Playback tests](../tests/pty_tgk.py)
+
 **v0.45.0** extends item 31 with [optional TGK previews](install.md#optional-tgk-previews). Alt+6 starts or stops playback on the focused tile, enlarged image, full-screen image or comparison side. Quick View uses the same [worker](../src/preview/tgk.rs) and can start a video from a selected poster. [Frame and fallback tests](../tests/pty_tgk.py)
 
 Choose **F9 → Left or Right → Thumbnails** for either panel independently. Keep the destination visible or display thumbnails on both sides. The grid uses the panel’s cursor, marks, sort order and filter. Folders and other file types stay reachable. [Controls](../README.md#review-photos-in-a-thumbnail-grid)
