@@ -329,6 +329,7 @@ impl QuickView {
                         git::read(&source.path, &query, &signal).map(Content::Directory)
                     };
                 }
+                let local = source.archive.is_none();
                 let file = if let Some(archive) = source.archive {
                     archive.read(&source.path, &signal)?
                 } else {
@@ -341,7 +342,12 @@ impl QuickView {
                 {
                     return Ok(Content::File(preview));
                 }
-                preview::render(file, &source.path, page, seek, &signal).map(Content::File)
+                let preview = if local && preview::tgk::enabled() {
+                    preview::tgk::local_preview(file, &source.path, page, seek, &signal)
+                } else {
+                    preview::render(file, &source.path, page, seek, &signal)
+                };
+                preview.map(Content::File)
             });
             self.request = Some(Request { cancel, task });
         }
@@ -395,6 +401,12 @@ impl QuickView {
                 lines.extend(info.iter().map(|s| Line::from(s.as_str())));
             }
             Some(Ok(Content::File(preview))) => {
+                if let Some(image) = &preview.thumbnail
+                    && !self.dirty
+                    && self.request.is_none()
+                {
+                    graphics.focus(image, true, preview.video.map_or(0.0, |v| v.seconds));
+                }
                 let still = preview.is_still_image();
                 let hint = if still {
                     lines.push(Line::from(format!(
@@ -410,26 +422,26 @@ impl QuickView {
                         .map(|_| i18n::tr("[ ] Step  Alt+1/2/3 Seek  Ctrl+P Play"))
                 };
                 if let Some(hint) = hint.filter(|_| inner.height >= 6) {
-                    let hint = crate::classic::action_hints(hint, inner.width);
-                    let rows = u16::try_from(hint.height())
-                        .unwrap_or(1)
-                        .min(inner.height - 3);
-                    inner.height -= rows;
-                    let footer = Rect::new(inner.x, inner.bottom(), inner.width, rows);
-                    frame.render_widget(Paragraph::new(hint).style(crate::classic::HEADER), footer);
+                    draw_hint(frame, &mut inner, hint, graphics.hint());
                 }
                 let limit = if preview.thumbnail.is_some() {
                     usize::from(inner.height / 2).saturating_sub(2)
                 } else {
                     usize::from(inner.height).saturating_sub(2)
                 };
-                lines.extend(
-                    preview
-                        .lines
-                        .iter()
-                        .take(limit)
-                        .map(|line| Line::from(crate::status_line(line))),
-                );
+                for (i, line) in preview.lines.iter().take(limit).enumerate() {
+                    // A successful video poster ends with the seek position.
+                    if i + 1 == preview.lines.len()
+                        && let Some(seconds) = graphics.player.position()
+                    {
+                        lines.push(Line::from(i18n::format(
+                            "Position: {0} s",
+                            &[&format_args!("{seconds:.3}")],
+                        )));
+                    } else {
+                        lines.push(Line::from(crate::status_line(line)));
+                    }
+                }
                 if let Some(thumbnail) = &preview.thumbnail {
                     let used = u16::try_from(lines.len())
                         .unwrap_or(u16::MAX)
@@ -452,6 +464,17 @@ impl QuickView {
         }
         frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
     }
+}
+
+fn draw_hint(frame: &mut Frame, inner: &mut Rect, text: &str, extra: Option<String>) {
+    let label = extra.map_or_else(|| text.to_owned(), |media| format!("{media}  {text}"));
+    let hint = crate::classic::action_hints(&label, inner.width);
+    let rows = u16::try_from(hint.height())
+        .unwrap_or(1)
+        .min(inner.height - 3);
+    inner.height -= rows;
+    let footer = Rect::new(inner.x, inner.bottom(), inner.width, rows);
+    frame.render_widget(Paragraph::new(hint).style(crate::classic::HEADER), footer);
 }
 
 impl Drop for QuickView {

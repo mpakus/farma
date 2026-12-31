@@ -123,7 +123,22 @@ fn spool(mut input: impl Read, name: &str) -> io::Result<(TempDir, std::path::Pa
     Ok((scratch, path))
 }
 
-struct Running(Child, bool);
+pub(super) struct Running(Child, bool);
+
+impl Running {
+    pub(super) fn stream(command: &mut Command) -> io::Result<Self> {
+        command
+            .process_group(0)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        constrain(command, true);
+        Ok(Self(command.spawn()?, false))
+    }
+
+    pub(super) fn child(&mut self) -> &mut Child {
+        &mut self.0
+    }
+}
 
 impl Drop for Running {
     fn drop(&mut self) {
@@ -153,7 +168,16 @@ pub(super) fn run(
     invoke(&executable, default, scratch, args, limit, budget)
 }
 
-fn resolve(name: &str, default: &str) -> io::Result<PathBuf> {
+pub(super) fn optional(name: &str, default: &str) -> io::Result<PathBuf> {
+    let path = resolve(name, default)?;
+    if path.is_file() && rustix::fs::access(&path, rustix::fs::Access::EXEC_OK).is_ok() {
+        Ok(path)
+    } else {
+        Err(missing(default))
+    }
+}
+
+pub(super) fn resolve(name: &str, default: &str) -> io::Result<PathBuf> {
     let variable = format!("FARMA_{name}");
     if let Some(path) = env::var_os(&variable) {
         if path.is_empty() {
@@ -258,18 +282,17 @@ pub(crate) fn doctor() -> io::Result<bool> {
         ("HEIF_THUMBNAILER", "heif-thumbnailer"),
         ("DCRAW_EMU", "dcraw_emu"),
     ] {
-        let location = resolve(name, tool).and_then(|path| {
-            if path.is_file() && rustix::fs::access(&path, rustix::fs::Access::EXEC_OK).is_ok() {
-                Ok(crate::panels::display_path(&path))
-            } else {
-                Err(missing(tool))
-            }
-        });
+        let location = optional(name, tool).map(|path| crate::panels::display_path(&path));
         println!(
             "{tool} · FARMA_{name} · {}",
             location.unwrap_or_else(|error| error.to_string())
         );
     }
+    let tg = optional("TGK", "tg").map(|path| crate::panels::display_path(&path));
+    println!(
+        "TGK · FARMA_TGK · {}",
+        tg.unwrap_or_else(|error| error.to_string())
+    );
     Ok(healthy)
 }
 
@@ -284,7 +307,7 @@ pub(super) fn command_output(
         .process_group(0)
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    constrain(command);
+    constrain(command, false);
     let child = command.spawn().map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
             missing(default)
@@ -346,7 +369,7 @@ fn missing(tool: &str) -> io::Error {
 }
 
 #[allow(unsafe_code)]
-fn constrain(command: &mut Command) {
+fn constrain(command: &mut Command, streaming: bool) {
     let limits = [
         #[cfg(target_os = "linux")]
         (Resource::As, 2 * 1024 * MIB),
@@ -355,6 +378,10 @@ fn constrain(command: &mut Command) {
     ]
     .map(|(resource, cap)| {
         let limit = getrlimit(resource);
+        // Streaming tasks have an independent deadline for every frame.
+        if streaming && resource == Resource::Cpu {
+            return (resource, limit);
+        }
         (
             resource,
             Rlimit {

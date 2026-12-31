@@ -90,7 +90,7 @@ impl Container {
         })
     }
 
-    fn input_options(self, command: &mut Command) -> &mut Command {
+    pub(super) fn input_options(self, command: &mut Command) -> &mut Command {
         command.args([
             "-protocol_whitelist",
             "file,pipe",

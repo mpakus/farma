@@ -216,6 +216,9 @@ impl Panel {
                     enlarged: true,
                 };
                 self.gallery.load(key, &self.path, entry);
+                if index == self.cursor {
+                    self.gallery.focus(key, graphics);
+                }
                 self.gallery
                     .paint(key, frame, graphics, picture, review.zoom);
             }
@@ -235,6 +238,9 @@ impl Panel {
                     .unwrap_or_default()
             };
             let mut hint = format!("{title} · {}", review.zoom.label());
+            if let Some(media) = graphics.hint() {
+                hint = format!("{media} · {hint}");
+            }
             for field in [
                 selected,
                 "← →".to_owned(),

@@ -27,6 +27,7 @@ pub(crate) fn gallery_media(path: &Path) -> bool {
     let ext = extension(path);
     let ext = ext.as_str();
     matches!(ext, "jpg" | "jpeg" | "png" | "webp" | "gif")
+        || (matches!(ext, "avif" | "jxl" | "svg" | "apng") && super::tgk::enabled())
         || HEIF.contains(&ext)
         || RAW.contains(&ext)
         || super::video::Container::from_extension(ext).is_some()

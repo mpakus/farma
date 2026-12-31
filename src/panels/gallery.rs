@@ -83,6 +83,12 @@ impl Gallery {
         }
     }
 
+    fn focus(&self, key: Key, graphics: &mut Graphics) {
+        if let Some(Ok(image)) = self.images.get(&key) {
+            graphics.focus(image, key.enlarged, 0.0);
+        }
+    }
+
     fn paint(
         &self,
         key: Key,
@@ -354,10 +360,26 @@ impl Panel {
         }
         let enlarged = self.gallery.zoom.is_some();
         let grid = Grid::new(area, self.gallery.size, enlarged);
-        let heading = self.gallery.zoom.map_or_else(
+        if active && !graphics.prefer_quick_view && !grid.body.is_empty() {
+            self.gallery.focus(
+                Key {
+                    index: self.cursor,
+                    enlarged,
+                },
+                graphics,
+            );
+        }
+        let mut heading = self.gallery.zoom.map_or_else(
             || tr("Thumbnails").to_owned(),
             |zoom| i18n::format("Photo · {0} · ← →", &[&zoom.label()]),
         );
+        if active
+            && !graphics.prefer_quick_view
+            && let Some(hint) = graphics.hint()
+        {
+            heading.push_str(" · ");
+            heading.push_str(&hint);
+        }
         frame.render_widget(
             Line::styled(heading, HEADER).centered(),
             Rect::new(inner.x, inner.y, inner.width, 1),

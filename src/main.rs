@@ -376,6 +376,22 @@ fn panel_layout(area: Rect, status: u16, hide_keys: bool) -> [Rect; 5] {
 }
 
 impl App {
+    fn prepare_graphics(&mut self) {
+        self.graphics.begin_frame(self.panels_unobstructed());
+        self.graphics.prefer_quick_view =
+            self.quick_view.enabled() && self.controls.hidden.is_none();
+        if preview::tgk::enabled()
+            && let Some(binding) = self
+                .profile
+                .settings
+                .keymap
+                .actions(Context::Panels)
+                .find(|b| b.id == "media_play")
+        {
+            binding.keys.clone_into(&mut self.graphics.play_key);
+        }
+    }
+
     fn tick_background(&mut self) {
         self.observe_editor_path();
         self.quick_view.tick();
@@ -779,6 +795,8 @@ impl App {
                     self.navigation_result(result);
                 }
             }
+        } else if self.job.is_none() && self.toggle_inline(key) {
+            self.status.clear();
         } else if control_c(key) || matches!(key.code, Esc | F(3 | 10)) {
             if self.job.is_some() {
                 self.cancel_job();
@@ -1633,10 +1651,17 @@ impl App {
         }
     }
 
+    fn toggle_inline(&mut self, key: KeyEvent) -> bool {
+        key.code == KeyCode::Char('6')
+            && key.modifiers == KeyModifiers::ALT
+            && self.graphics.player.toggle()
+    }
+
     fn preview_key(&mut self, key: KeyEvent) -> bool {
         use preview::VideoSeek;
         if !self.console.editing()
-            && self.panels[self.active].gallery_key(key, self.quick_view.enabled())
+            && (self.toggle_inline(key)
+                || self.panels[self.active].gallery_key(key, self.quick_view.enabled()))
         {
             self.status.clear();
             return true;
@@ -2875,7 +2900,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
             app.quick_view.suspend();
         }
         app.tick_background();
-        app.graphics.begin_frame(app.panels_unobstructed());
+        app.prepare_graphics();
         terminal.draw(|frame| app.draw(frame))?;
         app.graphics.finish_frame()?;
         if !app.standalone {
@@ -2905,7 +2930,7 @@ async fn run(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Resu
                 None => return Ok(()),
             },
             () = sleep_until(next_progress),
-                if app.updates.busy() || app.console.running() || app.job.is_some() || app.comparing.is_some() || app.quick_view.pending() || app.panels.iter().any(Panel::gallery_pending) || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) || app.find.as_ref().is_some_and(|f| f.ui.running()) || app.viewer.as_ref().is_some_and(Viewer::has_pending) =>
+                if app.updates.busy() || app.console.running() || app.job.is_some() || app.comparing.is_some() || app.graphics.player.pending() || app.quick_view.pending() || app.panels.iter().any(Panel::gallery_pending) || app.editor.as_ref().is_some_and(|editor| editor.has_pending()) || app.find.as_ref().is_some_and(|f| f.ui.running()) || app.viewer.as_ref().is_some_and(Viewer::has_pending) =>
             {
                 if let Some(viewer) = &mut app.viewer {
                     viewer.poll();

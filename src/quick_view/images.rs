@@ -44,7 +44,7 @@ pub(crate) fn native_enabled() -> bool {
     }
     match env::var("FARMA_GRAPHICS").as_deref() {
         Ok("kitty") => return true,
-        Ok("auto") | Err(_) => {}
+        Ok("auto" | "tgk") | Err(_) => {}
         _ => return false,
     }
     if ["SSH_TTY", "SSH_CONNECTION", "SSH_CLIENT", "TMUX", "STY"]
@@ -166,6 +166,9 @@ type NativeImage = (Arc<str>, Placement);
 /// Quick View and both thumbnail grids share one terminal image namespace.
 pub(crate) struct Graphics {
     slots: HashMap<Rect, Slot>,
+    pub(crate) player: crate::preview::tgk::Player,
+    pub(crate) prefer_quick_view: bool,
+    pub(crate) play_key: String,
     next_id: u32,
     color: bool,
     native: bool,
@@ -175,6 +178,9 @@ impl Graphics {
     pub(crate) fn new() -> Self {
         Self {
             slots: HashMap::new(),
+            player: crate::preview::tgk::Player::default(),
+            prefer_quick_view: false,
+            play_key: String::new(),
             next_id: 0xF000_0000 | std::process::id(),
             color: env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
                 && env::var_os("TERM").is_none_or(|term| term != "dumb"),
@@ -189,6 +195,18 @@ impl Graphics {
         }
     }
 
+    pub(crate) fn focus(&mut self, image: &Thumbnail, enlarged: bool, seconds: f64) {
+        if self.native
+            && let Some(source) = &image.media
+        {
+            self.player.focus(source, enlarged, seconds);
+        }
+    }
+
+    pub(crate) fn hint(&self) -> Option<String> {
+        self.player.hint(&self.play_key)
+    }
+
     pub(crate) fn draw(
         &mut self,
         frame: &mut Frame<'_>,
@@ -201,10 +219,12 @@ impl Graphics {
             self.next_id = self.next_id.wrapping_add(1);
             Slot::new(id)
         });
-        slot.draw(frame, image, area, zoom, self.color, self.native);
+        let current = self.player.frame_for(image).unwrap_or(image);
+        slot.draw(frame, current, area, zoom, self.color, self.native);
     }
 
     pub(crate) fn finish_frame(&mut self) -> io::Result<()> {
+        self.player.finish();
         let mut out = io::stdout().lock();
         for slot in self.slots.values_mut() {
             slot.finish_frame(&mut out)?;
@@ -359,6 +379,7 @@ mod tests {
             height: 200,
             rgb: Arc::from([]),
             kitty_png: None,
+            media: None,
         };
         let bounds = Rect::new(10, 5, 32, 8);
         let mut zoom = Zoom::default();

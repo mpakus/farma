@@ -2,6 +2,7 @@ use crate::{encoding::Encoding, i18n};
 pub(crate) mod git;
 mod office;
 mod photos;
+pub(crate) mod tgk;
 mod tools;
 mod video;
 
@@ -47,6 +48,7 @@ pub(crate) struct Thumbnail {
     pub height: u32,
     pub rgb: Arc<[u8]>,
     pub kitty_png: Option<Arc<str>>,
+    pub media: Option<Arc<tgk::Source>>,
 }
 
 impl Preview {
@@ -194,12 +196,18 @@ pub(crate) fn gallery_image(
     if !metadata.is_file() || metadata.ino() != inode {
         return Ok(None);
     }
-    let mut reader = BufReader::new(file);
+    let media = tgk::Source::inspect(&file, path);
     let limit = if enlarged {
         STILL_IMAGE_SIZE
     } else {
         THUMBNAIL_SIZE
     };
+    if let Some(source) = &media
+        && let Some(extra) = source.extra(&file, limit, &budget)
+    {
+        return extra.map(|p| p.thumbnail);
+    }
+    let mut reader = BufReader::new(file);
     let prefix = reader.fill_buf()?;
     let extension = photos::extension(path);
     if let Some(camera) = photos::Camera::detect(prefix, &extension) {
@@ -207,11 +215,21 @@ pub(crate) fn gallery_image(
             .preview(reader.into_inner(), metadata.len(), limit, &budget)?
             .thumbnail);
     }
-    if let Some(kind) = video::Container::detect(prefix, &extension) {
-        return video::gallery_poster(reader.into_inner(), kind, enlarged, &budget).map(Some);
+    let mut image = if let Some(kind) = video::Container::detect(prefix, &extension) {
+        Some(video::gallery_poster(
+            reader.into_inner(),
+            kind,
+            enlarged,
+            &budget,
+        )?)
+    } else {
+        let format = image::guess_format(prefix).map_err(io::Error::other)?;
+        photos::decode(reader, metadata.len(), format, limit, &budget)?.thumbnail
+    };
+    if let Some(image) = &mut image {
+        image.media = media;
     }
-    let format = image::guess_format(prefix).map_err(io::Error::other)?;
-    Ok(photos::decode(reader, metadata.len(), format, limit, &budget)?.thumbnail)
+    Ok(image)
 }
 
 fn still_image(
@@ -320,6 +338,7 @@ fn thumbnail(
         height,
         rgb: rgb.into(),
         kitty_png,
+        media: None,
     })
 }
 

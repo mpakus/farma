@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.45.0 · 2026-12-31
+
+- Set `FARMA_GRAPHICS=tgk` to use [Terminal Graphics Kit](docs/install.md#optional-tgk-previews) for local images in Quick View and the gallery. Preview AVIF, JPEG XL and simple SVG drawings. The focused GIF, animated WebP or APNG plays automatically.
+- Press **Alt+6** to start or stop a silent video preview or toggle an animation. Quick View starts video at the selected frame. The gallery uses the focused tile or review side, independent of marks. **Ctrl+P** still opens the external player from Quick View.
+- The original renderer remains the default and supplies fallback images and video posters. `farma --doctor` reports the optional `tg` path. All eight languages include the playback commands.
+
 ## v0.44.0 · 2026-12-15
 
 - Choose F9 → Left or Right → Thumbnails to browse a local folder as a grid. Keep the destination in the opposite panel and use F5 or F6 to copy or move the files you mark.

@@ -144,6 +144,7 @@ const PANELS: &[Action] = &[
     ("video_start", "Video beginning", &["Alt+1"]),
     ("video_middle", "Video midpoint", &["Alt+2"]),
     ("video_end", "Video end", &["Alt+3"]),
+    ("media_play", "Play or stop inline preview", &["Alt+6"]),
     ("video_play", "Passive panel / play video", &["Ctrl+P"]),
     ("image_zoom_in", "Zoom image in", &["Alt+="]),
     ("image_zoom_out", "Zoom image out", &["Alt+-"]),
