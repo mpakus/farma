@@ -49,6 +49,28 @@ Run `farma --doctor` from the shell you use to start Farma. It checks `ffmpeg`, 
 
 The panels, editor, ZIP and TGZ writers, archive panels, image previews and office text previews work with the base source build.
 
+## Optional TGK previews
+
+Farma 0.45.0 can use [Terminal Graphics Kit](https://github.com/terminal-graphics/tgk) as a separate helper. Install the [upstream bundle](https://github.com/terminal-graphics/tgk/releases/tag/v0.2.0) with its Ladybird runtime and put `bin/tg` on your PATH. Keep the runtime next to the executable in the original directory structure. Upstream provides macOS 15+ Apple silicon and Linux x86-64 builds. For video, install FFmpeg and ffprobe as described above.
+
+```sh
+# Apple silicon
+brew install --cask terminal-graphics/tap/tgk
+
+# Run the source build with TGK enabled for this session
+cargo build --release --locked
+target/release/farma --doctor
+FARMA_GRAPHICS=tgk target/release/farma
+```
+
+Set `FARMA_TGK` to the absolute path of the TGK `tg` executable if another program has the same name. An empty value disables the helper. The doctor reports discovery only. Its exit status still depends on the five PDF and video checks.
+
+Open **Ctrl+Q** or [the thumbnail gallery](../README.md#review-photos-in-a-thumbnail-grid). Focused animations start automatically. Press **Alt+6** to play or stop. In Quick View, use **Alt+1**, **Alt+2**, **Alt+3** or **[** and **]** to choose a starting point. The preview has no audio. **Ctrl+P** opens the external player for normal playback.
+
+With TGK disabled or unavailable, Farma keeps its normal image and video poster paths. TGK-only formats fall back to text or file information in Quick View and a placeholder in the gallery. The terminal still uses Farma’s automatic Kitty or cell renderer. `FARMA_GRAPHICS=cells`, `FARMA_GRAPHICS=kitty` and `NO_COLOR=1` bypass TGK. [Limits and protocol](plugins.md#tgk-media)
+
+Run `python3 tests/pty_tgk.py target/debug/farma` with FFmpeg installed for the protocol fixture. Add `--tg /absolute/path/to/tg` for live decoding. [Platform results](far-parity.md#verification-scope)
+
 ## Optional camera previews
 
 [Thumbnails and full-screen review](../README.md#review-photos-in-a-thumbnail-grid) use the same camera decoders as Quick View. Install only the formats you need.

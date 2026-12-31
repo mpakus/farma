@@ -321,6 +321,15 @@ Ctrl+Q previews the selected entry in the other panel. Farma debounces cursor ch
 
 Local preview inputs are capped at 192 MiB for JPEG, PNG and camera files, 48 MiB for GIF and WebP, 24 MiB for DOCX/ODT, and 160 MiB for PDF. Local videos use the original open file without whole-file staging. Archive previews use the archive reader’s 64 MiB staging limit. Media helpers run in private scratch directories with bounded output and an eight-second request deadline. Linux enforces a virtual-memory limit, while macOS samples helper resident memory. Cancellation terminates and reaps the running helper. Video probing and decoding are restricted to supported local containers.
 
+### TGK media
+
+The [optional media worker](../src/preview/tgk.rs) calls [`tg serve` protocol 1.3](https://github.com/terminal-graphics/tgk/blob/v0.2.0/crates/tg/src/serve.rs). This is a built-in helper integration separate from the external panel protocol. It applies to regular local files only. Archive members retain the original preview and extraction workflow.
+
+- Farma displays the built-in poster while the focused preview loads. The worker verifies the open file against the cached device, inode, size and timestamps. Changing focus, closing the view or covering it with a dialog drops the live stream. Other tiles retain their stills.
+- TGK receives private copies of image inputs up to 16 MiB. The regular JPEG, PNG, GIF and WebP paths above retain their own limits. Large stills and JPEGs with detected EXIF stay on the photo path. AVIF and JPEG XL use TGK for the initial image. SVG accepts up to 1 MiB of basic shapes and text. Farma rebuilds the allowed elements and attributes before rendering. Scripts, styles and external references are unsupported.
+- [Video playback](../src/preview/tgk/video_stream.rs) uses one FFmpeg stream from the verified descriptor. It requests 10 frames per second, up to 480 pixels on the longest edge or 160 for a grid tile. A single private PNG is reused for successive frames. Playback ends at EOF or on stop and returns to the selected poster.
+- The [JSON-lines reader](../src/preview/tgk/server.rs) requests bounded inline PNGs, validates the decoded size and strips cell padding. Each frame has an eight-second deadline. Farma keeps at most one queued frame and draws through its [existing terminal renderer](../src/quick_view/images.rs). TGK does not read terminal input or place images directly. [Setup](install.md#optional-tgk-previews) · [Tests](../tests/pty_tgk.py)
+
 ### Gallery media
 
 The [gallery](../src/panels/gallery.rs) uses two decoding slots per panel. A cancelled worker occupies its slot until it stops. The cache holds the visible grid and up to two enlarged frames. The gallery opens regular local files, rejects symlinks and checks the listed inode. The camera and video helpers require a matching extension and container signature. Each reads the already open file. Private scratch directories and the eight-second request deadline apply here too.

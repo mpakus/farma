@@ -83,6 +83,8 @@ The release column records when the first complete workflow shipped. The descrip
 
 ### Thumbnail gallery
 
+**v0.45.0 source build** extends item 31 with [optional TGK previews](install.md#optional-tgk-previews). Alt+6 starts or stops playback on the focused tile, enlarged image, full-screen image or comparison side. Quick View uses the same [worker](../src/preview/tgk.rs) and can start a video from a selected poster. [Frame and fallback tests](../tests/pty_tgk.py)
+
 Choose **F9 → Left or Right → Thumbnails** for either panel independently. Keep the destination visible or display thumbnails on both sides. The grid uses the panel’s cursor, marks, sort order and filter. Folders and other file types stay reachable. [Controls](../README.md#review-photos-in-a-thumbnail-grid)
 
 - **Local photo selection.** Navigate the grid with the arrows. Space toggles a mark. Insert marks or unmarks and advances. F3 enlarges the current image in its panel. Left and Right step through images. Esc returns to the grid on the same file. Preserve the destination and all marks while reviewing photos.

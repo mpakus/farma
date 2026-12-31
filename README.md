@@ -2,7 +2,7 @@
 
 Farma is a Rust port of Far Manager’s two-panel terminal workflow for macOS and Linux. Use one panel to select files and the other as the destination. Compare folders, browse archives, edit source code, and preview images, video and documents without leaving the terminal. The keyboard controls work locally and over SSH.
 
-**New in v0.44.0** · [Sort photos in a thumbnail gallery](#review-photos-in-a-thumbnail-grid). Keep the destination folder in view, compare two shots with **Alt+5**, then copy the keepers with **F5**.
+**Source build v0.45.0** · [Optional TGK previews](docs/install.md#optional-tgk-previews) bring animated images and silent video playback to Quick View and the gallery. Press **Alt+6** to play or stop the focused preview.
 
 ## Install
 
@@ -255,6 +255,8 @@ In this example, **Shift+F8** targets only `04 Fjord.png`. **F8** targets the tw
 Alt+4 and Alt+5 also work from a local list. If your terminal intercepts them, choose **F9 → Files → Full-screen preview** or **Compare two shots**. The settings keys are `gallery_fullscreen` and `gallery_compare` in `[panels]`.
 
 **Supported media.** JPEG, PNG, WebP and GIF work out of the box. JPEG and non-interlaced PNG previews support up to 80 megapixels with [format-specific limits](docs/plugins.md#gallery-media). HEIC, camera RAW and video use [optional helpers](docs/install.md#optional-camera-previews). A **▶** marks the first frame of an MP4, M4V, MOV, WebM or MKV. Use [Quick View](#preview-files-and-update-zip-archives) to seek through a video.
+
+**Motion in the gallery.** With [TGK enabled](docs/install.md#optional-tgk-previews), focus a video and press **Alt+6** in the grid, **F3** enlargement, **Alt+4** full-screen review or **Alt+5** comparison. In comparison, **Tab** switches the live side. Only the focused preview plays. Quick View takes priority when it is visible beside the grid. Your marks still determine which files F5, F6 and F8 act on.
 
 ### Sort, filter and mark files in a panel
 
@@ -557,7 +559,7 @@ The explorer uses your existing kubeconfig and RBAC permissions. It passes the s
 
 ## Preview files and update ZIP archives
 
-Press **Ctrl+Q** on a file. Quick View follows the cursor while you navigate. PNG, JPEG, WebP and GIF open with the built-in decoder. Animated GIF and WebP previews show the first frame.
+Press **Ctrl+Q** on a file. Quick View follows the cursor while you navigate. PNG, JPEG, WebP and GIF open with the built-in decoder. Animated GIF and WebP previews show the first frame by default. [TGK](docs/install.md#optional-tgk-previews) adds animated GIF, WebP and APNG playback and previews of AVIF, JPEG XL and simple SVG drawings.
 
 | With Quick View open | Action |
 | --- | --- |
@@ -565,6 +567,7 @@ Press **Ctrl+Q** on a file. Quick View follows the cursor while you navigate. PN
 | **Alt+0** | Fit the entire image to the panel. |
 | **Alt+1** / **Alt+2** / **Alt+3** | Preview the beginning, midpoint or final frame of a video. |
 | **[** / **]** | Step backward or forward by one nominal video frame, or turn a PDF page. |
+| **Alt+6** | With TGK enabled, play a local video silently from the selected position or stop and return to the poster. Also toggles animated images. Remap with `media_play` in `[panels]`. |
 | **Ctrl+P** | Open a local video in your preferred player. For a video inside an archive, use F5 to extract a copy first. |
 
 ![Farma showing a WebP illustration at 2× zoom in Kitty](docs/screenshots/image-zoom.png)
