@@ -51,7 +51,7 @@ The panels, editor, ZIP and TGZ writers, archive panels, image previews and offi
 
 ## Optional TGK previews
 
-Farma 0.45.0 can use [Terminal Graphics Kit](https://github.com/terminal-graphics/tgk) as a separate helper. Install the [upstream bundle](https://github.com/terminal-graphics/tgk/releases/tag/v0.2.0) with its Ladybird runtime and put `bin/tg` on your PATH. Keep the runtime next to the executable in the original directory structure. Upstream provides macOS 15+ Apple silicon and Linux x86-64 builds. For video, install FFmpeg and ffprobe as described above.
+Farma 0.45.1 can use [Terminal Graphics Kit](https://github.com/terminal-graphics/tgk) as a separate helper. Install the [upstream bundle](https://github.com/terminal-graphics/tgk/releases/tag/v0.2.0) with its Ladybird runtime and put `bin/tg` on your PATH. Keep the runtime next to the executable in the original directory structure. Upstream provides macOS 15+ Apple silicon and Linux x86-64 builds. For video, install FFmpeg and ffprobe as described above.
 
 ```sh
 # Apple silicon
@@ -61,6 +61,8 @@ brew install --cask terminal-graphics/tap/tgk
 farma --doctor
 FARMA_GRAPHICS=tgk farma
 ```
+
+From v0.45.1, Farma sets the scale for its own TGK process. Retina displays no longer need a `TGK_SCALE` override.
 
 Set `FARMA_TGK` to the absolute path of the TGK `tg` executable if another program has the same name. An empty value disables the helper. The doctor reports discovery only. Its exit status still depends on the five PDF and video checks.
 

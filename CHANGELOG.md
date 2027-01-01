@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.45.1 · 2026-12-31
+## v0.45.1 · 2027-01-01
 
 - Quick View and the gallery now show the whole SVG on Retina displays with TGK enabled. No shell-wide scale override is needed.
 - Native image previews keep the previous frame visible while the next one uploads, preventing blank flashes during animations and video playback.

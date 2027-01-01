@@ -1,12 +1,14 @@
 # Farma roadmap
 
-**41 of 43 workflows shipped through [Farma v0.45.0][farma].** Two plugins remain planned. The IDs stay fixed across releases. Reviewed on 2026-12-31.
+**41 of 43 workflows shipped through [Farma v0.45.1][farma].** Two plugins remain planned. The IDs stay fixed across releases. Reviewed on 2027-01-01.
 
 | Track | Shipped | Partial | Planned | Total |
 | --- | ---: | ---: | ---: | ---: |
 | [Core features](#core-roadmap) | 31 | 0 | 0 | 31 |
 | [Plugins and host features](#plugin-roadmap) | 10 | 0 | 2 | 12 |
 | **Total** | **41** | **0** | **2** | **43** |
+
+**Fixed in v0.45.1** · [Quick View and gallery previews](#thumbnail-gallery) keep the current image visible during frame swaps and fit SVGs on Retina displays.
 
 **Shipped in v0.45.0** · [Optional TGK previews](install.md#optional-tgk-previews) add animated images and silent video playback to Quick View and the [thumbnail gallery](#thumbnail-gallery). Press Alt+6 to play or stop the focused preview.
 
@@ -85,7 +87,7 @@ The release column records when the first complete workflow shipped. The descrip
 
 ### Thumbnail gallery
 
-**v0.45.1 source build** fixes Retina SVG framing and keeps the current image visible during frame uploads in the gallery and Quick View. [Ghostty checks](far-parity.md#verification-scope) · [Renderer](../src/quick_view/images.rs) · [Playback tests](../tests/pty_tgk.py)
+**v0.45.1** fixes Retina SVG framing and keeps the current image visible during frame uploads in the gallery and Quick View. [Ghostty checks](far-parity.md#verification-scope) · [Renderer](../src/quick_view/images.rs) · [Playback tests](../tests/pty_tgk.py)
 
 **v0.45.0** extends item 31 with [optional TGK previews](install.md#optional-tgk-previews). Alt+6 starts or stops playback on the focused tile, enlarged image, full-screen image or comparison side. Quick View uses the same [worker](../src/preview/tgk.rs) and can start a video from a selected poster. [Frame and fallback tests](../tests/pty_tgk.py)
 
@@ -133,7 +135,7 @@ Far exposes separate entry points for plugin metadata, panel listings, file tran
 
 ## Far Manager plugin inventory
 
-Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma v0.45.0 covers the core SameFolder workflow and part of 12 others. AutoWrap remains open. DrawLine and HlfViewer are deferred. These are the first 16 rows below. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
+Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma v0.45.1 covers the core SameFolder workflow and part of 12 others. AutoWrap remains open. DrawLine and HlfViewer are deferred. These are the first 16 rows below. Other rows cover separately packaged or source-only projects. The local `Far-Manager/` sample mixes several projects, including a far2l Hexitor adaptation. The inventory excludes the wider third-party catalog. [Source provenance](source-map.md) · [Nightly build][nightly] · [Main plugins][build] · [Older packaging][old] · [Upstream tree][tree]
 
 **Available** covers the stated workflow through a Farma action. **Partial** means Farma covers part of the Far workflow. **Planned** points to a numbered proposal for the main workflow. **Open** means no numbered item covers it yet. **Deferred** identifies a possible later addition. These comparisons do not add tasks to the 43-item count.
 
@@ -165,7 +167,7 @@ Of the **16 plugins** in the pinned Far Group nightly build (`70bbc268`), Farma 
 
 ## Verification
 
-The [maintenance checks](far-parity.md#maintenance-checks) cover fixes already shipped for stale deletion confirmations, ZIP timestamps and FFmpeg last-frame previews. See the [v0.45.0 audit](far-parity.md#verification-scope) for checks repeated in this review. The platform results below come from their respective feature and release runs.
+The [maintenance checks](far-parity.md#maintenance-checks) cover fixes already shipped for stale deletion confirmations, ZIP timestamps and FFmpeg last-frame previews. See the [v0.45.1 audit](far-parity.md#verification-scope) for checks repeated in this review. The platform results below come from their respective feature and release runs.
 
 The comparison and plugin terminal tests copy marked differences in both directions, compare an archive with a folder, cancel a large comparison, and install a separate preview provider into a fresh profile. They exercise F11 reload, invalid manifests, failed launches and the built-in fallback. [Comparison and plugin tests](../tests/pty_compare_plugins.py)
 
@@ -217,7 +219,7 @@ The [Git tests](../tests/pty_git.py) cover search by hash and message, detached 
 [tree]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins
 [newarc]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc
 [newarcex]: https://github.com/FarGroup/FarManager/tree/70bbc2685998ad13a4f2c60dd5743e10e3e970e1/plugins/newarc.ex
-[farma]: https://github.com/mpakus/farma/tree/v0.45.0
+[farma]: https://github.com/mpakus/farma/tree/v0.45.1
 [netbox-project]: https://github.com/michaellukashov/Far-NetBox
 [docker]: https://docs.docker.com/reference/cli/docker/context/
 [dockerlogs]: https://docs.docker.com/reference/cli/docker/container/logs/

@@ -1,6 +1,6 @@
 # Plugin API and format support
 
-Farma 0.45.0 discovers file-panel and Quick View providers by manifest. External editor actions, highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The [unified protocol](#proposed-unified-wire-contract) and extension roles below are design proposals. Use [the current entry points](PLAN.md#what-a-plugin-can-do-today) for integrations. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
+Farma 0.45.1 discovers file-panel and Quick View providers by manifest. External editor actions, highlighting and Rust LSP completion use explicitly configured executables. Archives use Farma’s own worker. External programs run with the user’s OS permissions. The [unified protocol](#proposed-unified-wire-contract) and extension roles below are design proposals. Use [the current entry points](PLAN.md#what-a-plugin-can-do-today) for integrations. [Shipped capabilities and Far SDK comparison](far-parity.md#shell-customization-and-extensions)
 
 ## Editor plugins in Farma
 
@@ -310,7 +310,7 @@ We evaluated the Rust `rars` 0.13.2 builder as an embedded writer. The published
 
 Ctrl+Q previews the selected entry in the other panel. Farma debounces cursor changes, cancels superseded work and retains one decoded result. Local terminals with Kitty graphics support display pixel images. Other terminals and SSH sessions use RGB half-blocks. `NO_COLOR` or a dumb terminal uses grayscale characters. [Quick View controls](../README.md#preview-files-and-update-zip-archives)
 
-| Content | Quick View in v0.45.0 | Limits and fallback |
+| Content | Quick View in v0.45.1 | Limits and fallback |
 | --- | --- | --- |
 | Text, source, binary | The [built-in preview](../src/preview.rs) reads up to 32 KiB, including UTF-16 and legacy text. | Binary data can show metadata. Open F3 for text/hex switching, wrap, search and byte navigation. |
 | PNG, JPEG, GIF, WebP | The built-in decoder bounds dimensions and decoded bytes. Still previews retain up to 1280 pixels on the longest edge for fit and centered zoom. | Animated GIF and WebP show their first frame by default. [Optional TGK](#tgk-media) plays animations, including APNG, and adds AVIF, JPEG XL and simple SVG previews. |
@@ -330,7 +330,7 @@ The [optional media worker](../src/preview/tgk.rs) calls [`tg serve` protocol 1.
 - [Video playback](../src/preview/tgk/video_stream.rs) uses one FFmpeg stream from the verified descriptor. It requests 10 frames per second, up to 480 pixels on the longest edge or 160 for a grid tile. A single private PNG is reused for successive frames. Playback ends at EOF or on stop and returns to the selected poster.
 - The [JSON-lines reader](../src/preview/tgk/server.rs) requests bounded inline PNGs, validates the decoded size and strips cell padding. Each frame has an eight-second deadline. Farma keeps at most one queued frame and draws through its [existing terminal renderer](../src/quick_view/images.rs). TGK does not read terminal input or place images directly. [Setup](install.md#optional-tgk-previews) · [Tests](../tests/pty_tgk.py)
 
-In the **v0.45.1 source build**, Farma sets `TGK_SCALE=1` only on the helper process. SVG layout and PNG dimensions then use the same units when Farma removes cell padding. Each native image slot alternates between two IDs. The renderer uploads the next image in the background and uses a synchronized terminal update to place it and delete the old image, in that order. [Frame swaps](../src/quick_view/images.rs) · [Regression tests](../tests/pty_tgk.py)
+Farma v0.45.1 sets `TGK_SCALE=1` only on the helper process. SVG layout and PNG dimensions then use the same units when Farma removes cell padding. Each native image slot alternates between two IDs. The renderer uploads the next image in the background and uses a synchronized terminal update to place it and delete the old image, in that order. [Frame swaps](../src/quick_view/images.rs) · [Regression tests](../tests/pty_tgk.py)
 
 ### Gallery media
 
